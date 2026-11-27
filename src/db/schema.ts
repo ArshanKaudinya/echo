@@ -22,12 +22,14 @@ import {
   HOME_LANGUAGES,
   LECTURE_STATUSES,
   ROLES,
+  TRANSCRIPTION_OUTCOMES,
 } from "@/contracts/enums";
 
 export const roleEnum = pgEnum("role", ROLES);
 export const lectureStatusEnum = pgEnum("lecture_status", LECTURE_STATUSES);
 export const faqStatusEnum = pgEnum("faq_status", FAQ_STATUSES);
 export const homeLanguageEnum = pgEnum("home_language", HOME_LANGUAGES);
+export const transcriptionOutcomeEnum = pgEnum("transcription_outcome", TRANSCRIPTION_OUTCOMES);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -100,6 +102,7 @@ export const segments = pgTable(
     startMs: integer("start_ms").notNull(),
     endMs: integer("end_ms").notNull(),
     text: text("text").notNull(),
+    transcription: transcriptionOutcomeEnum("transcription").notNull(),
     audioPath: text("audio_path").notNull(),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     createdAt: createdAt(),

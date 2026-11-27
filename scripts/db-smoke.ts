@@ -63,6 +63,7 @@ async function main() {
         startMs: 0,
         endMs: 30_000,
         text: `${SMOKE_MARKER} segment`,
+        transcription: "transcribed",
         audioPath: `smoke/${SMOKE_MARKER}.webm`,
         embedding,
       })

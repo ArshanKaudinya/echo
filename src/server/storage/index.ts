@@ -35,6 +35,11 @@ type StorageSelection =
 let cachedS3: { signature: string; storage: AudioStorage } | null = null;
 let vercelBlobStorage: AudioStorage | null = null;
 
+/** The app URL that streams a stored key through the authenticated audio route. */
+export function audioUrl(key: string): string {
+  return `/api/audio/${key}`;
+}
+
 export function activeStorageKind(): ActiveStorage {
   const { kind, warning } = selectStorage();
   return { kind, warning };

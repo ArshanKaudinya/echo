@@ -33,5 +33,19 @@ export const CLASS_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 /** Fixed by the `segments.embedding` column; changing it requires a migration. */
 export const EMBEDDING_DIMENSIONS = 1536;
 
+export const TRANSCRIPTION_OUTCOMES = ["transcribed", "key_not_set", "failed"] as const;
+export type TranscriptionOutcome = (typeof TRANSCRIPTION_OUTCOMES)[number];
+
+/** The recorder stops and restarts on this interval so every chunk is a complete, playable file. */
+export const RECORDING_CHUNK_MS = 30_000;
+
+/** Segments retrieved across a class's published lectures for each question. */
+export const RETRIEVAL_TOP_K = 3;
 export const MAX_ANSWER_REFERENCES = 2;
+export const MAX_ANSWER_WORDS = 60;
+
+/** Heard text shorter than this is treated as not heard; after this many misses the student gets a text box. */
+export const MIN_HEARD_WORDS = 3;
+export const HEARING_FAILURES_BEFORE_TEXT_INPUT = 2;
+
 export const INSIGHT_BUCKET_MINUTES = 5;

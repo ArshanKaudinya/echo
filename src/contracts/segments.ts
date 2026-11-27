@@ -1,5 +1,9 @@
 import { z } from "zod";
+import { TRANSCRIPTION_OUTCOMES } from "./enums";
 import { Id } from "./common";
+
+export const TranscriptionOutcome = z.enum(TRANSCRIPTION_OUTCOMES);
+export type TranscriptionOutcome = z.infer<typeof TranscriptionOutcome>;
 
 export const Segment = z.object({
   id: Id,
@@ -7,14 +11,12 @@ export const Segment = z.object({
   position: z.number().int().nonnegative(),
   startMs: z.number().int().nonnegative(),
   endMs: z.number().int().nonnegative(),
+  /** Empty unless `transcription` is "transcribed". */
   text: z.string(),
+  transcription: TranscriptionOutcome,
   audioUrl: z.string(),
 });
 export type Segment = z.infer<typeof Segment>;
-
-export const TRANSCRIPTION_OUTCOMES = ["transcribed", "key_not_set", "failed"] as const;
-export const TranscriptionOutcome = z.enum(TRANSCRIPTION_OUTCOMES);
-export type TranscriptionOutcome = z.infer<typeof TranscriptionOutcome>;
 
 /**
  * POST /api/lectures/[lectureId]/segments (teacher), multipart/form-data:

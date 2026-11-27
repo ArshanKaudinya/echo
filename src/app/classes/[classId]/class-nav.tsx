@@ -20,7 +20,7 @@ export function ClassNav({ items }: { items: ClassNavItem[] }) {
       aria-label="Class"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto grid w-full max-w-md grid-cols-3">
+      <ul className={`mx-auto grid w-full max-w-md ${items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
         {items.map((item) => {
           const isActive = item.segment === activeSegment;
           return (

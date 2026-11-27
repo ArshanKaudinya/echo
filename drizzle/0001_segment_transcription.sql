@@ -1,0 +1,2 @@
+CREATE TYPE "public"."transcription_outcome" AS ENUM('transcribed', 'key_not_set', 'failed');--> statement-breakpoint
+ALTER TABLE "segments" ADD COLUMN "transcription" "transcription_outcome" NOT NULL;
