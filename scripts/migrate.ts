@@ -21,9 +21,9 @@ async function migrateOnce(connectionString: string, migrationsFolder: string): 
 }
 
 async function main(): Promise<number> {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!connectionString) {
-    console.warn("[migrate] DATABASE_URL is not set; skipping migrations.");
+    console.warn("[migrate] neither DATABASE_URL_UNPOOLED nor DATABASE_URL is set; skipping migrations.");
     return 0;
   }
   const migrationsFolder = path.resolve(process.env.MIGRATIONS_DIR ?? "drizzle");

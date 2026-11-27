@@ -26,7 +26,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `npm run lint` | ESLint with `--max-warnings=0` |
 | `npm test` | Vitest (`*.test.ts` next to the code) |
 | `npm run db:generate` | Generate a migration from `src/db/schema.ts` |
-| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:migrate` | Apply migrations over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` |
 | `npm run smoke:db` | Round-trip insert, vector query and cleanup against `DATABASE_URL` |
 
 ## Directory map

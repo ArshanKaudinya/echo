@@ -33,5 +33,5 @@
 
 - Next 16.4 strips `Content-Length` from route-handler responses, so audio is sent chunked. 206 + `Content-Range` is still correct; check Safari seeking on a real device once lectures exist.
 - Audio access currently needs only a session; add a class-membership check when lectures are queried.
-- Migrations run over `DATABASE_URL`. Neon recommends its direct (unpooled) URL for migrations; they work over the pooled URL today.
+- Migrations run over Neon's direct `DATABASE_URL_UNPOOLED` when set, as Neon recommends, and fall back to `DATABASE_URL`. The app itself uses the pooled `DATABASE_URL`.
 - Deepgram's 500-token keyterm limit and OpenAI's embedding batch limits are not enforced in the adapters yet; the callers that add glossaries and publishing must respect them.

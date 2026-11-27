@@ -38,7 +38,8 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Bundled Postgres under compose; unset otherwise | Postgres connection string. `neon deploy` writes Neon's URL here. |
+| `DATABASE_URL` | Bundled Postgres under compose; unset otherwise | Postgres connection string the app uses. `neon deploy` writes Neon's pooled URL here. |
+| `DATABASE_URL_UNPOOLED` | Falls back to `DATABASE_URL` | Direct connection used only for migrations. `neon deploy` writes it. |
 | `SESSION_SECRET` | Random per process | Signs the session cookie. Unset means everyone is signed out on restart. |
 | `DEEPGRAM_API_KEY` | | Speech-to-text (Deepgram, pre-recorded) |
 | `DEEPGRAM_MODEL` | `nova-3` | Deepgram model |
@@ -56,7 +57,7 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 
 ## Use Neon instead of the bundled database
 
-`neon deploy` writes `DATABASE_URL` into `.env`. Docker compose interpolates `.env`, so the next `docker compose up` points the app at Neon (the bundled `db` container still starts, unused). Migrations run on every container start against whichever `DATABASE_URL` is set; run them manually with `npm run db:migrate`. If migrations fail, the app starts anyway and `/api/health` reports the database as down.
+`neon deploy` writes `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into `.env`. Docker compose interpolates `.env`, so the next `docker compose up` points the app at Neon (the bundled `db` container still starts, unused). Migrations run on every container start over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`; run them manually with `npm run db:migrate`. If migrations fail, the app starts anyway and `/api/health` reports the database as down.
 
 ## Store audio on Cloudflare R2 or S3
 
