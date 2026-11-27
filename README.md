@@ -67,6 +67,8 @@ Storage is chosen in this order: complete `S3_*` variables, then Vercel Blob (`B
 
 ## Deploy on Vercel
 
+Live: https://echo-pi-eight.vercel.app
+
 The Vercel project `echo` is linked to this GitHub repo: pushes to `main` deploy to production, other branches get preview URLs.
 
 - `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy instead of shipping code against an old schema. Functions run in `sin1` (Singapore), next to the Neon database.

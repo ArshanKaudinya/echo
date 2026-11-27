@@ -28,6 +28,7 @@
 - `typecheck`, `lint`, `test` (84 tests) and `build` pass; every route is dynamic.
 - Against Neon: migrations applied, `/api/health` reports the database connected, sign-in and sign-out work, and `npm run smoke:db` inserts a class, lecture and segment with a 1536-d embedding, finds it by cosine similarity, then deletes everything it created.
 - `docker compose up --build` with the local `.env`: the container migrates and connects to Neon.
+- Vercel production (https://echo-pi-eight.vercel.app): the build migrated Neon over the direct URL; `/` returns 200; `/api/health` reports Neon connected, Vercel Blob storage, session secret configured and each adapter "key not set"; sign-in, `/classes` and sign-out work. Vercel Blob read whole files, bounded and open ranges, and answered a past-the-end range with 416 against the real store.
 - Fresh clone with no `.env`: `docker compose up --build` migrates the bundled Postgres; `/` returns 200, `/api/health` reports the database connected and each adapter "key not set", and both containers report healthy.
 
 ## Known issues and decisions
