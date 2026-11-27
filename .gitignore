@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# deps and build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# local audio storage
+data/
+
+# os / editor
+.DS_Store
+*.log
+.vercel
