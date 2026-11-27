@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildHealth, type HealthSources } from "./build-health";
+
+const configured = { isConfigured: () => true };
+const keyNotSet = { isConfigured: () => false };
+
+function allConfiguredSources(): HealthSources {
+  return {
+    probeDatabase: async () => ({ status: "connected", host: "db" }),
+    activeStorage: () => ({ kind: "s3", warning: null }),
+    speechToText: () => configured,
+    languageModel: () => configured,
+    embeddings: () => configured,
+    sessionSecret: () => "configured",
+  };
+}
+
+describe("buildHealth", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is ok when the database is connected and everything is configured", async () => {
+    const health = await buildHealth(allConfiguredSources());
+
+    expect(health).toEqual({
+      ok: true,
+      database: { status: "connected", host: "db" },
+      storage: { active: "s3", warning: null },
+      adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
+      session: { secret: "configured" },
+    });
+  });
+
+  it("reports key_not_set for each adapter without a key and is not ok", async () => {
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      speechToText: () => keyNotSet,
+      embeddings: () => keyNotSet,
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.adapters).toEqual({
+      speechToText: "key_not_set",
+      languageModel: "configured",
+      embeddings: "key_not_set",
+    });
+  });
+
+  it("is not ok when the database is not configured", async () => {
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      probeDatabase: async () => ({ status: "not_configured" }),
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.database).toEqual({ status: "not_configured" });
+  });
+
+  it("passes a down database through and is not ok", async () => {
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      probeDatabase: async () => ({ status: "down", host: "db", error: "ECONNREFUSED" }),
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.database).toEqual({ status: "down", host: "db", error: "ECONNREFUSED" });
+  });
+
+  it("surfaces the warning and is not ok when S3 is only partly configured", async () => {
+    const warning = "S3_BUCKET and S3_SECRET_ACCESS_KEY are not set; using local storage.";
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      activeStorage: () => ({ kind: "local", warning }),
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.storage).toEqual({ active: "local", warning });
+  });
+
+  it("is ok with local storage when no S3 variable is set", async () => {
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      activeStorage: () => ({ kind: "local", warning: null }),
+    });
+
+    expect(health.ok).toBe(true);
+    expect(health.storage).toEqual({ active: "local", warning: null });
+  });
+
+  it("is not ok when the session secret is ephemeral", async () => {
+    const health = await buildHealth({ ...allConfiguredSources(), sessionSecret: () => "ephemeral" });
+
+    expect(health.ok).toBe(false);
+    expect(health.session).toEqual({ secret: "ephemeral" });
+  });
+
+  it("resolves with the least healthy state when sources throw", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const explode = () => {
+      throw new Error("boom postgres://echo:hunter2@db/echo");
+    };
+
+    const health = await buildHealth({
+      probeDatabase: explode,
+      activeStorage: explode,
+      speechToText: explode,
+      languageModel: () => ({ isConfigured: explode }),
+      embeddings: () => configured,
+      sessionSecret: explode,
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.database).toMatchObject({ status: "down" });
+    expect(health.storage.warning).not.toBeNull();
+    expect(health.adapters).toEqual({
+      speechToText: "key_not_set",
+      languageModel: "key_not_set",
+      embeddings: "configured",
+    });
+    expect(health.session.secret).toBe("ephemeral");
+    expect(JSON.stringify(health)).not.toContain("hunter2");
+  });
+});
