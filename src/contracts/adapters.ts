@@ -47,7 +47,7 @@ export interface CompletionRequest {
   messages: readonly ChatMessage[];
   maxOutputTokens?: number;
   /** When set, the model must return JSON matching this JSON Schema; the caller validates it. */
-  jsonSchema?: { name: string; schema: Record<string, unknown> };
+  jsonSchema?: Record<string, unknown>;
 }
 
 export interface Completion {
@@ -59,10 +59,13 @@ export interface LanguageModel {
   complete(request: CompletionRequest): Promise<AdapterResult<Completion>>;
 }
 
+/** A query is a student's question; a document is lecture text that questions are matched against. */
+export type EmbeddingPurpose = "query" | "document";
+
 export interface Embeddings {
   isConfigured(): boolean;
-  /** Every vector has exactly EMBEDDING_DIMENSIONS entries. */
-  embed(texts: readonly string[]): Promise<AdapterResult<number[][]>>;
+  /** Every vector has exactly EMBEDDING_DIMENSIONS entries, in the order of `texts`. */
+  embed(texts: readonly string[], purpose: EmbeddingPurpose): Promise<AdapterResult<number[][]>>;
 }
 
 export interface ByteRange {

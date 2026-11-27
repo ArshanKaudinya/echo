@@ -14,7 +14,7 @@ This is Next.js 16, which differs from older versions: read `AGENTS.md` and the 
 
 ## Stack
 
-Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Deepgram (speech-to-text), OpenAI (language model and embeddings), S3-compatible or Vercel Blob audio storage, Vitest. One repo, one container (also deployed to Vercel), Node 24.
+Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Deepgram (speech-to-text), Google Gemini (language model and embeddings), S3-compatible or Vercel Blob audio storage, Vitest. One repo, one container (also deployed to Vercel), Node 24.
 
 ## Commands
 
@@ -37,7 +37,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/components` | Shared UI, e.g. `status-banner` |
 | `src/contracts` | zod schemas for API shapes, closed enums, adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
-| `src/server/adapters` | Deepgram and OpenAI behind the contract interfaces |
+| `src/server/adapters` | Deepgram and Gemini behind the contract interfaces |
 | `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
 | `src/server/auth` | Session cookie and session secret |
 | `src/server/health` | Builds the `/api/health` response and the status banner data |
@@ -54,4 +54,5 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - Schema changes go through `npm run db:generate` and a new migration. Never edit an applied migration.
 - `EMBEDDING_DIMENSIONS` in `src/contracts/enums.ts` is tied to the `segments.embedding` vector column; changing it needs a migration and a matching embeddings model.
 - Speech-to-text is Deepgram Nova-3 multilingual, replacing the "Wispr Flow API" named in the product spec.
+- Gemini Embedding 2 merges several inputs into one vector, so the adapter embeds each text in its own request. Questions and lecture text use different prefixes; pass the right `EmbeddingPurpose`.
 - Tests are DAMP: each test states its own inputs. Inject dependencies or use `vi.stubEnv`; no real network.

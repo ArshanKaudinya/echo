@@ -5,7 +5,7 @@
 - **Scaffolding**: Next.js 16, strict TypeScript, Tailwind v4, ESLint, Vitest, Dockerfile and compose with bundled Postgres + pgvector, migrations on container start.
 - **Schema**: every table the spec needs, in one initial migration (`drizzle/0000_init.sql`), with an HNSW index on segment embeddings.
 - **Contracts**: zod schemas for every API shape and closed enum, and the adapter interfaces (`src/contracts`).
-- **Adapters**: Deepgram Nova-3 speech-to-text, OpenAI language model and embeddings, each reporting `key_not_set` without a key.
+- **Adapters**: Deepgram Nova-3 speech-to-text, Google Gemini language model (`gemini-3.5-flash-lite`) and embeddings (`gemini-embedding-2`, 1536 dimensions), each reporting `key_not_set` without a key.
 - **Storage**: lecture audio on S3-compatible storage, Vercel Blob (private) or local disk.
 - **Vercel**: project linked to GitHub, migrations before each build, functions and Blob store in `sin1` next to Neon.
 - **Screens**: seven shells (Sign in, Create or Join class, Home, Conversation, Doubt Wall, Record, Insights) with role guards, empty states and "key not set" notices. No data queries yet.
@@ -36,4 +36,5 @@
 - Next 16.4 strips `Content-Length` from route-handler responses, so audio is sent chunked. 206 + `Content-Range` is still correct; check Safari seeking on a real device once lectures exist.
 - Audio access currently needs only a session; add a class-membership check when lectures are queried.
 - Migrations run over Neon's direct `DATABASE_URL_UNPOOLED` when set, as Neon recommends, and fall back to `DATABASE_URL`. The app itself uses the pooled `DATABASE_URL`.
-- Deepgram's 500-token keyterm limit and OpenAI's embedding batch limits are not enforced in the adapters yet; the callers that add glossaries and publishing must respect them.
+- Deepgram's 500-token keyterm limit is not enforced in the adapter yet; the caller that adds glossaries must respect it.
+- Gemini's free tier: `gemini-3.8-flash` returned 503 (high demand) on every try on 2026-11-27, and `gemini-3.6-flash` sometimes took 60 s, so the default is `gemini-3.5-flash-lite` (about 1 s when warm). Embeddings are one request per text, four at a time; free-tier rate limits apply per Google project. Free-tier content may be used by Google to improve its products; a real pilot needs the paid tier.
