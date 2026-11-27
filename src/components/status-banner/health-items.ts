@@ -9,6 +9,7 @@ export interface HealthItem {
 const STORAGE_NAMES: Record<HealthResponse["storage"]["active"], string> = {
   local: "local disk",
   s3: "S3 bucket",
+  vercel_blob: "Vercel Blob",
 };
 
 const ADAPTER_LABELS: Record<keyof HealthResponse["adapters"], string> = {

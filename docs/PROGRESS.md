@@ -6,7 +6,8 @@
 - **Schema**: every table the spec needs, in one initial migration (`drizzle/0000_init.sql`), with an HNSW index on segment embeddings.
 - **Contracts**: zod schemas for every API shape and closed enum, and the adapter interfaces (`src/contracts`).
 - **Adapters**: Deepgram Nova-3 speech-to-text, OpenAI language model and embeddings, each reporting `key_not_set` without a key.
-- **Storage**: lecture audio on local disk, or S3-compatible storage when all five `S3_*` are set.
+- **Storage**: lecture audio on S3-compatible storage, Vercel Blob (private) or local disk.
+- **Vercel**: project linked to GitHub, migrations before each build, functions and Blob store in `sin1` next to Neon.
 - **Screens**: seven shells (Sign in, Create or Join class, Home, Conversation, Doubt Wall, Record, Insights) with role guards, empty states and "key not set" notices. No data queries yet.
 - **Auth**: name-and-role sign-in (creates a `users` row) and sign-out, with an HMAC-signed, http-only session cookie.
 - **Audio playback**: `GET /api/audio/[...key]` streams from either storage with HTTP Range support.

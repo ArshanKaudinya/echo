@@ -24,7 +24,7 @@ export const HOME_LANGUAGE_NAMES: Record<HomeLanguage, string> = {
 export const FOLLOW_UP_KINDS = ["simpler", "example", "deeper"] as const;
 export type FollowUpKind = (typeof FOLLOW_UP_KINDS)[number];
 
-export const STORAGE_KINDS = ["local", "s3"] as const;
+export const STORAGE_KINDS = ["local", "s3", "vercel_blob"] as const;
 export type StorageKind = (typeof STORAGE_KINDS)[number];
 
 export const CLASS_CODE_LENGTH = 6;

@@ -9,10 +9,10 @@ import {
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
-import type { AudioStorage, ByteRange } from "@/contracts/adapters";
+import type { AudioStorage } from "@/contracts/adapters";
 import { contentTypeForKey } from "./content-types";
 import { assertValidAudioKey } from "./keys";
-import { assertWellFormedRange, UnsatisfiableRangeError } from "./ranges";
+import { assertWellFormedRange, parseContentRange, rangeHeader, UnsatisfiableRangeError } from "./ranges";
 
 export interface S3Config {
   endpoint: string;
@@ -21,8 +21,6 @@ export interface S3Config {
   accessKeyId: string;
   secretAccessKey: string;
 }
-
-const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
 
 export function createS3AudioStorage(config: S3Config): AudioStorage {
   const client = new S3Client({
@@ -93,20 +91,6 @@ export function createS3AudioStorage(config: S3Config): AudioStorage {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
   };
-}
-
-function parseContentRange(
-  header: string | undefined,
-): { range: Required<ByteRange>; size: number } | null {
-  const match = header?.match(CONTENT_RANGE);
-  if (!match) return null;
-  const [, start, end, size] = match.map(Number);
-  if (start === undefined || end === undefined || size === undefined) return null;
-  return { range: { start, end }, size };
-}
-
-function rangeHeader(range: ByteRange): string {
-  return `bytes=${range.start}-${range.end ?? ""}`;
 }
 
 function isInvalidRange(error: unknown): boolean {

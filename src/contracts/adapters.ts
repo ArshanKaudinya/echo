@@ -90,6 +90,6 @@ export interface AudioStorage {
 
 export interface ActiveStorage {
   kind: StorageKind;
-  /** Set when S3 variables are partially configured and local storage is used instead. */
+  /** Set when the configuration is incomplete or the active storage will not keep audio. */
   warning: string | null;
 }

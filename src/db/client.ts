@@ -1,5 +1,6 @@
 import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { attachDatabasePool } from "@vercel/functions";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
@@ -24,6 +25,7 @@ function connect(): { pool: Pool; db: Database } {
   if (!cached) {
     const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 5_000 });
     pool.on("error", (error) => console.error("[db] idle client error", error));
+    attachDatabasePool(pool);
     cached = { pool, db: drizzle(pool, { schema }) };
   }
   return cached;

@@ -14,7 +14,7 @@ This is Next.js 16, which differs from older versions: read `AGENTS.md` and the 
 
 ## Stack
 
-Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Deepgram (speech-to-text), OpenAI (language model and embeddings), optional S3-compatible audio storage, Vitest. One repo, one container, Node 24.
+Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Deepgram (speech-to-text), OpenAI (language model and embeddings), S3-compatible or Vercel Blob audio storage, Vitest. One repo, one container (also deployed to Vercel), Node 24.
 
 ## Commands
 
@@ -38,7 +38,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/contracts` | zod schemas for API shapes, closed enums, adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
 | `src/server/adapters` | Deepgram and OpenAI behind the contract interfaces |
-| `src/server/storage` | Lecture audio storage: local disk or S3-compatible |
+| `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
 | `src/server/auth` | Session cookie and session secret |
 | `src/server/health` | Builds the `/api/health` response and the status banner data |
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |

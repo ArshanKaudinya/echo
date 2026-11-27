@@ -1,6 +1,8 @@
 import "server-only";
 import type { ByteRange } from "@/contracts/adapters";
 
+const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
+
 /** The caller built a malformed range; parse the Range header before calling storage. */
 export class InvalidByteRangeError extends Error {
   override readonly name = "InvalidByteRangeError";
@@ -32,4 +34,18 @@ export function resolveRange(range: ByteRange, size: number): Required<ByteRange
   if (range.start >= size) throw new UnsatisfiableRangeError(size);
   const lastByte = size - 1;
   return { start: range.start, end: Math.min(range.end ?? lastByte, lastByte) };
+}
+
+export function rangeHeader(range: ByteRange): string {
+  return `bytes=${range.start}-${range.end ?? ""}`;
+}
+
+export function parseContentRange(
+  header: string | null | undefined,
+): { range: Required<ByteRange>; size: number } | null {
+  const match = header?.match(CONTENT_RANGE);
+  if (!match) return null;
+  const [, start, end, size] = match.map(Number);
+  if (start === undefined || end === undefined || size === undefined) return null;
+  return { range: { start, end }, size };
 }

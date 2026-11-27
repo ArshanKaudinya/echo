@@ -18,6 +18,8 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
     "@deepgram/sdk": "^5.20.0",
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^3.11.4",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
     "openai": "^7.65.0",
@@ -44,6 +46,6 @@
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   }
 }
