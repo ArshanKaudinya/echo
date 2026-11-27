@@ -1,0 +1,40 @@
+import { z } from "zod";
+import { CLASS_CODE_PATTERN } from "./enums";
+import { Id } from "./common";
+
+export const ClassName = z.string().trim().min(1).max(80);
+export const ClassCode = z
+  .string()
+  .trim()
+  .transform((code) => code.toUpperCase())
+  .pipe(z.string().regex(CLASS_CODE_PATTERN));
+
+export const ClassSummary = z.object({
+  id: Id,
+  name: ClassName,
+  code: z.string().regex(CLASS_CODE_PATTERN),
+  teacherName: z.string(),
+});
+export type ClassSummary = z.infer<typeof ClassSummary>;
+
+/** GET /api/classes — classes the signed-in user teaches or has joined */
+export const ListClassesResponse = z.object({ classes: z.array(ClassSummary) });
+export type ListClassesResponse = z.infer<typeof ListClassesResponse>;
+
+/** POST /api/classes (teacher) */
+export const CreateClassRequest = z.object({ name: ClassName });
+export type CreateClassRequest = z.infer<typeof CreateClassRequest>;
+
+export const CreateClassResponse = z.object({ class: ClassSummary });
+export type CreateClassResponse = z.infer<typeof CreateClassResponse>;
+
+/** POST /api/classes/join (student). Unknown code → 404 not_found. */
+export const JoinClassRequest = z.object({ code: ClassCode });
+export type JoinClassRequest = z.infer<typeof JoinClassRequest>;
+
+export const JoinClassResponse = z.object({ class: ClassSummary });
+export type JoinClassResponse = z.infer<typeof JoinClassResponse>;
+
+/** GET /api/classes/[classId] */
+export const GetClassResponse = z.object({ class: ClassSummary });
+export type GetClassResponse = z.infer<typeof GetClassResponse>;

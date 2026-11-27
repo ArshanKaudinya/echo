@@ -21,8 +21,17 @@ export const HOME_LANGUAGE_NAMES: Record<HomeLanguage, string> = {
   gu: "Gujarati",
 };
 
+export const FOLLOW_UP_KINDS = ["simpler", "example", "deeper"] as const;
+export type FollowUpKind = (typeof FOLLOW_UP_KINDS)[number];
+
+export const STORAGE_KINDS = ["local", "s3"] as const;
+export type StorageKind = (typeof STORAGE_KINDS)[number];
+
 export const CLASS_CODE_LENGTH = 6;
 export const CLASS_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 
 /** Fixed by the `segments.embedding` column; changing it requires a migration. */
 export const EMBEDDING_DIMENSIONS = 1536;
+
+export const MAX_ANSWER_REFERENCES = 2;
+export const INSIGHT_BUCKET_MINUTES = 5;
