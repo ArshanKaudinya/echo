@@ -4,6 +4,7 @@ import { readEnv } from "@/server/env";
 import { createLocalAudioStorage } from "./local";
 import { createS3AudioStorage, type S3Config } from "./s3";
 
+export { InvalidAudioKeyError } from "./keys";
 export { UnsatisfiableRangeError } from "./ranges";
 
 const DEFAULT_AUDIO_STORAGE_DIR = "./data/audio";

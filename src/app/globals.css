@@ -3,6 +3,7 @@
 @theme {
   --color-paper: #f7f1e3;
   --color-paper-deep: #efe6d2;
+  --color-paper-raised: #fcf8ef;
   --color-ink: #2b2a28;
   --color-ink-soft: #5f5a52;
   --color-line: #ddd2bb;
@@ -11,14 +12,46 @@
   --color-accent-soft: #f3dccf;
   --color-danger: #a8321f;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif;
 }
 
-html {
-  color-scheme: light;
-}
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Keep every browser default that would otherwise turn blue on-palette. */
+  :root {
+    accent-color: var(--color-accent);
+    caret-color: var(--color-accent);
+  }
+
+  :focus {
+    outline-color: var(--color-accent);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-ink);
+    box-shadow: 0 0 0 1000px var(--color-paper-raised) inset;
+  }
 }
