@@ -1,27 +1,94 @@
-import Link from "next/link";
+import { HOME_LANGUAGES, HOME_LANGUAGE_NAMES } from "@/contracts/enums";
+import { getEmbeddings, getLanguageModel, getSpeechToText } from "@/server/adapters";
+import type { Lecture } from "@/contracts/lectures";
+import { requireSession } from "@/server/auth/session";
+import { listLectures } from "@/server/lectures/lectures";
+import { ComingSoon } from "@/components/coming-soon";
+import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
-import { MicIcon } from "@/components/mic-icon";
+import { KeyNotSetNotice } from "@/components/key-not-set-notice";
+import { secondaryButton } from "@/components/styles";
+import { AskConversation } from "./ask/ask-conversation";
+import { echoBubble } from "./ask/bubble-styles";
+import { formatDayMonth } from "../format";
 
-export function StudentHome({ classId }: { classId: string }) {
+export async function StudentHome({ classId }: { classId: string }) {
+  const lectures = await loadPublishedLectures(classId);
+
   return (
     <>
-      <section className="flex flex-col items-center gap-6 pt-2 text-center">
-        <p className="rounded-3xl rounded-bl-md bg-paper-raised px-5 py-4 font-serif text-xl leading-snug shadow-sm ring-1 ring-line">
-          Hi, I&apos;m Echo. Hold the mic and ask anything from your classes.
-        </p>
-        <Link
-          href={`/classes/${classId}/conversation`}
-          className="flex size-36 flex-col items-center justify-center gap-1 rounded-full bg-accent text-paper shadow-lg ring-8 ring-accent-soft hover:bg-accent-deep"
-        >
-          <MicIcon className="size-14" />
-          <span className="font-semibold">Ask Echo</span>
-        </Link>
+      <div className="flex justify-end">
+        <HomeLanguagePicker />
+      </div>
+
+      <p className={`${echoBubble} font-serif text-xl`}>Hi, I&apos;m Echo. Hold the mic and ask anything from your classes.</p>
+
+      <section aria-labelledby="published-lectures" className="space-y-3">
+        <h2 id="published-lectures" className="font-serif text-xl font-semibold">
+          Your teacher&apos;s classes
+        </h2>
+        {lectures === null ? (
+          <DatabaseUnavailableNotice />
+        ) : lectures.length === 0 ? (
+          <EmptyState>Your teacher hasn&apos;t shared a class yet.</EmptyState>
+        ) : (
+          <ul className="space-y-2">
+            {lectures.map((lecture) => (
+              <li key={lecture.id} className="flex items-baseline justify-between gap-3 rounded-2xl border border-line bg-paper-raised px-4 py-3">
+                <span className="min-w-0 truncate font-medium">{lecture.topic}</span>
+                <time dateTime={lecture.startedAt} className="shrink-0 text-sm text-ink-soft">
+                  {formatDayMonth(lecture.startedAt)}
+                </time>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section className="space-y-3">
-        <h2 className="font-serif text-xl font-semibold">Your teacher&apos;s classes</h2>
-        <EmptyState>Your teacher hasn&apos;t shared a class yet.</EmptyState>
-      </section>
+      {!getLanguageModel().isConfigured() && (
+        <KeyNotSetNotice title="Language-model key not set">
+          Echo can&apos;t answer questions until the server has a language-model key.
+        </KeyNotSetNotice>
+      )}
+      {!getEmbeddings().isConfigured() && (
+        <KeyNotSetNotice title="Embeddings key not set">
+          Echo can&apos;t search your classes until the server has an embeddings key.
+        </KeyNotSetNotice>
+      )}
+
+      <AskConversation classId={classId} canHear={getSpeechToText().isConfigured()} />
     </>
+  );
+}
+
+async function loadPublishedLectures(classId: string): Promise<Lecture[] | null> {
+  try {
+    return await listLectures(classId, await requireSession());
+  } catch (error) {
+    console.error("[student-home] could not load published lectures", error);
+    return null;
+  }
+}
+
+function HomeLanguagePicker() {
+  return (
+    <details className="relative">
+      <summary className={`${secondaryButton} min-h-11 cursor-pointer list-none text-sm [&::-webkit-details-marker]:hidden`}>
+        + Home language
+      </summary>
+      <div className="absolute right-0 z-20 mt-2 w-56 space-y-2 rounded-2xl border border-line bg-paper-raised p-3 shadow-lg">
+        <p className="text-sm text-ink-soft">Echo can also reply in your home language.</p>
+        <ul className="grid grid-cols-2 gap-2">
+          {HOME_LANGUAGES.map((language) => (
+            <li key={language}>
+              <button type="button" disabled className={`${secondaryButton} min-h-11 w-full px-2 text-sm`}>
+                {HOME_LANGUAGE_NAMES[language]}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <ComingSoon />
+      </div>
+    </details>
   );
 }
