@@ -1,0 +1,67 @@
+import "server-only";
+import { desc, eq } from "drizzle-orm";
+import type { ClassSummary } from "@/contracts/classes";
+import type { SessionUser } from "@/contracts/session";
+import { getDb } from "@/db/client";
+import { classes, memberships, users } from "@/db/schema";
+import { generateClassCode } from "./class-code";
+
+const CODE_ATTEMPTS = 8;
+
+export class ClassCodeExhaustedError extends Error {
+  override readonly name = "ClassCodeExhaustedError";
+
+  constructor() {
+    super(`No unused class code after ${CODE_ATTEMPTS} attempts.`);
+  }
+}
+
+export async function createClass(
+  teacher: SessionUser,
+  name: string,
+  generateCode: () => string = generateClassCode,
+): Promise<ClassSummary> {
+  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
+    const [created] = await getDb()
+      .insert(classes)
+      .values({ name, code: generateCode(), teacherId: teacher.userId })
+      .onConflictDoNothing({ target: classes.code })
+      .returning({ id: classes.id, name: classes.name, code: classes.code });
+    if (created) return { ...created, teacherName: teacher.name };
+  }
+  throw new ClassCodeExhaustedError();
+}
+
+const classSummaryColumns = { id: classes.id, name: classes.name, code: classes.code, teacherName: users.name };
+
+export async function listClasses(user: SessionUser): Promise<ClassSummary[]> {
+  if (user.role === "teacher") {
+    return getDb()
+      .select(classSummaryColumns)
+      .from(classes)
+      .innerJoin(users, eq(users.id, classes.teacherId))
+      .where(eq(classes.teacherId, user.userId))
+      .orderBy(desc(classes.createdAt));
+  }
+  return getDb()
+    .select(classSummaryColumns)
+    .from(memberships)
+    .innerJoin(classes, eq(classes.id, memberships.classId))
+    .innerJoin(users, eq(users.id, classes.teacherId))
+    .where(eq(memberships.userId, user.userId))
+    .orderBy(desc(memberships.joinedAt));
+}
+
+/** Joining twice is a no-op. Resolves null when no class has that code. */
+export async function joinClassByCode(student: SessionUser, code: string): Promise<ClassSummary | null> {
+  const [found] = await getDb()
+    .select(classSummaryColumns)
+    .from(classes)
+    .innerJoin(users, eq(users.id, classes.teacherId))
+    .where(eq(classes.code, code))
+    .limit(1);
+  if (!found) return null;
+
+  await getDb().insert(memberships).values({ classId: found.id, userId: student.userId }).onConflictDoNothing();
+  return found;
+}

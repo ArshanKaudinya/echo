@@ -1,10 +1,13 @@
-import { ClassName } from "@/contracts/classes";
-import { CLASS_CODE_LENGTH } from "@/contracts/enums";
+import Link from "next/link";
+import type { ClassSummary } from "@/contracts/classes";
+import type { SessionUser } from "@/contracts/session";
 import { requireSession } from "@/server/auth/session";
-import { ComingSoon } from "@/components/coming-soon";
+import { listClasses } from "@/server/classes/classes";
+import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
 import { ScreenHeader } from "@/components/screen-header";
-import { card, primaryButton, textInput } from "@/components/styles";
+import { CreateClassForm } from "./create-class-form";
+import { JoinClassForm } from "./join-class-form";
 
 export default async function ClassesPage() {
   const user = await requireSession();
@@ -12,75 +15,56 @@ export default async function ClassesPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 space-y-8 px-4 py-6">
       <ScreenHeader title="Your classes" subtitle={`Namaste, ${user.name}.`} />
-      {user.role === "teacher" ? <TeacherClasses /> : <StudentClasses />}
+      {user.role === "teacher" ? <CreateClassForm /> : <JoinClassForm />}
+      <section className="space-y-3">
+        <h2 className="font-serif text-xl font-semibold">
+          {user.role === "teacher" ? "Classes you teach" : "Classes you've joined"}
+        </h2>
+        <ClassList user={user} />
+      </section>
     </main>
   );
 }
 
-function TeacherClasses() {
+async function ClassList({ user }: { user: SessionUser }) {
+  let classList: ClassSummary[];
+  try {
+    classList = await listClasses(user);
+  } catch (error) {
+    console.error("[classes] could not list classes", error);
+    return <DatabaseUnavailableNotice />;
+  }
+
+  if (classList.length === 0) {
+    return (
+      <EmptyState>
+        {user.role === "teacher"
+          ? "No classes yet. Create one, then share its code with your students."
+          : "Classes you join will show up here."}
+      </EmptyState>
+    );
+  }
+
   return (
-    <>
-      <form className={`${card} space-y-4`}>
-        <h2 className="font-serif text-xl font-semibold">Create a class</h2>
-        <div className="space-y-2">
-          <label htmlFor="class-name" className="block font-medium">
-            Class name
-          </label>
-          <input
-            id="class-name"
-            name="name"
-            required
-            maxLength={ClassName.maxLength ?? undefined}
-            placeholder="e.g. Class 11 Chemistry"
-            className={textInput}
-          />
-        </div>
-        <button type="submit" disabled className={`${primaryButton} w-full`}>
-          Create class
-        </button>
-        <ComingSoon />
-      </form>
-
-      <section className="space-y-3">
-        <h2 className="font-serif text-xl font-semibold">Classes you teach</h2>
-        <EmptyState>No classes yet. Create one, then share its code with your students.</EmptyState>
-      </section>
-    </>
-  );
-}
-
-function StudentClasses() {
-  return (
-    <>
-      <form className={`${card} space-y-4`}>
-        <h2 className="font-serif text-xl font-semibold">Join a class</h2>
-        <div className="space-y-2">
-          <label htmlFor="class-code" className="block font-medium">
-            Class code from your teacher
-          </label>
-          <input
-            id="class-code"
-            name="code"
-            required
-            minLength={CLASS_CODE_LENGTH}
-            maxLength={CLASS_CODE_LENGTH}
-            pattern={`[A-Za-z0-9]{${CLASS_CODE_LENGTH}}`}
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            className={`${textInput} text-center font-mono text-2xl tracking-[0.5em] uppercase`}
-          />
-        </div>
-        <button type="submit" disabled className={`${primaryButton} w-full`}>
-          Join class
-        </button>
-        <ComingSoon />
-      </form>
-
-      <section className="space-y-3">
-        <h2 className="font-serif text-xl font-semibold">Classes you&apos;ve joined</h2>
-        <EmptyState>Classes you join will show up here.</EmptyState>
-      </section>
-    </>
+    <ul className="space-y-3">
+      {classList.map((summary) => (
+        <li key={summary.id}>
+          <Link
+            href={`/classes/${summary.id}`}
+            className="flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-line bg-paper-raised px-5 py-3 hover:bg-paper-deep"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{summary.name}</span>
+              <span className="block truncate text-sm text-ink-soft">
+                {user.role === "teacher" ? "Tap to record and publish" : summary.teacherName}
+              </span>
+            </span>
+            {user.role === "teacher" && (
+              <span className="shrink-0 font-mono font-semibold tracking-widest">{summary.code}</span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
