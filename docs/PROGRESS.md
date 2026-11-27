@@ -7,8 +7,9 @@
 - **Contracts**: zod schemas for every API shape and closed enum, and the adapter interfaces (`src/contracts`).
 - **Adapters**: Deepgram Nova-3 speech-to-text, OpenAI language model and embeddings, each reporting `key_not_set` without a key.
 - **Storage**: lecture audio on local disk, or S3-compatible storage when all five `S3_*` are set.
-- **Screens**: seven screen shells.
-- **Auth**: name-and-role sign-in with a signed session cookie.
+- **Screens**: seven shells (Sign in, Create or Join class, Home, Conversation, Doubt Wall, Record, Insights) with role guards, empty states and "key not set" notices. No data queries yet.
+- **Auth**: name-and-role sign-in (creates a `users` row) and sign-out, with an HMAC-signed, http-only session cookie.
+- **Audio playback**: `GET /api/audio/[...key]` streams from either storage with HTTP Range support.
 - **Health**: `GET /api/health` and the status banner.
 
 ## What is next: the product basics
@@ -21,6 +22,16 @@
 6. Teacher insights and FAQs from real doubts.
 7. Glossary fuzzy-matching of what the student said against class terms.
 
-## Verification
+## Verification (2026-11-27)
 
-Not yet recorded.
+- `typecheck`, `lint`, `test` (84 tests) and `build` pass; every route is dynamic.
+- Against Neon: migrations applied, `/api/health` reports the database connected, sign-in and sign-out work, and `npm run smoke:db` inserts a class, lecture and segment with a 1536-d embedding, finds it by cosine similarity, then deletes everything it created.
+- `docker compose up --build` with the local `.env`: the container migrates and connects to Neon.
+- Fresh clone with no `.env`: `docker compose up --build` migrates the bundled Postgres; `/` returns 200, `/api/health` reports the database connected and each adapter "key not set", and both containers report healthy.
+
+## Known issues and decisions
+
+- Next 16.4 strips `Content-Length` from route-handler responses, so audio is sent chunked. 206 + `Content-Range` is still correct; check Safari seeking on a real device once lectures exist.
+- Audio access currently needs only a session; add a class-membership check when lectures are queried.
+- Migrations run over `DATABASE_URL`. Neon recommends its direct (unpooled) URL for migrations; they work over the pooled URL today.
+- Deepgram's 500-token keyterm limit and OpenAI's embedding batch limits are not enforced in the adapters yet; the callers that add glossaries and publishing must respect them.
