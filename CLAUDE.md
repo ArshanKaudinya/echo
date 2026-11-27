@@ -28,6 +28,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `npm run db:generate` | Generate a migration from `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` |
 | `npm run smoke:db` | Round-trip insert, vector query and cleanup against `DATABASE_URL` |
+| `npm run e2e:core` | Drives the core loop through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
 
 ## Directory map
 
@@ -56,3 +57,4 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - Speech-to-text is Deepgram Nova-3 multilingual, replacing the "Wispr Flow API" named in the product spec.
 - Gemini Embedding 2 merges several inputs into one vector, so the adapter embeds each text in its own request. Questions and lecture text use different prefixes; pass the right `EmbeddingPurpose`.
 - Tests are DAMP: each test states its own inputs. Inject dependencies or use `vi.stubEnv`; no real network.
+- DB-backed tests run only when `TEST_DATABASE_URL` points at a disposable, migrated Postgres (see `docs/PROGRESS.md`); never at Neon.

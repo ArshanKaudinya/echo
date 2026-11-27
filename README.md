@@ -31,6 +31,7 @@ npm run dev
 | `npm run db:generate` | Generate a new SQL migration in `drizzle/` from `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` (reads `.env` if present) |
 | `npm run smoke:db` | Insert a class, lecture and embedded segment, run a similarity query, then delete them |
+| `npm run e2e:core` | With a server running, create a class, upload a recorded chunk, publish it, ask a question and print the grounded answer, then delete everything it created |
 
 ## Environment variables
 
