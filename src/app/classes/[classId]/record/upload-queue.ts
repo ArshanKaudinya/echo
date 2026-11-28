@@ -1,4 +1,5 @@
 import type { TranscriptionOutcome } from "@/contracts/enums";
+import { retryDelayMs } from "../../retry";
 
 export type ChunkTiming = { position: number; startMs: number; endMs: number };
 
@@ -13,13 +14,6 @@ export type ChunkUploadState =
   | { kind: "rejected"; message: string };
 
 export type ChunkUpload = ChunkTiming & { state: ChunkUploadState };
-
-const FIRST_RETRY_DELAY_MS = 1_000;
-const MAX_RETRY_DELAY_MS = 30_000;
-
-export function retryDelayMs(failedAttempts: number): number {
-  return Math.min(MAX_RETRY_DELAY_MS, FIRST_RETRY_DELAY_MS * 2 ** (failedAttempts - 1));
-}
 
 /** Network failures, server errors, timeouts and rate limits are worth retrying; other refusals will not change. */
 export function isRetryableStatus(status: number | null): boolean {

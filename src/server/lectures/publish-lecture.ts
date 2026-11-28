@@ -1,29 +1,33 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { AdapterFailure } from "@/contracts/adapters";
 import type { Lecture } from "@/contracts/lectures";
 import type { Segment } from "@/contracts/segments";
 import { getDb } from "@/db/client";
 import { lectures, segments } from "@/db/schema";
 import { getEmbeddings } from "@/server/adapters";
-import { listSegments, readLecture } from "./lectures";
+import { readLecture } from "./lectures";
 
 export type PublishOutcome = { ok: true; lecture: Lecture } | { ok: false; reason: "still_recording" } | AdapterFailure;
 
-export function segmentsToEmbed(lectureSegments: readonly Segment[]): Segment[] {
+/** Segments students can find by asking; the rest have no transcript. */
+export function segmentsWithText(lectureSegments: readonly Segment[]): Segment[] {
   return lectureSegments.filter((segment) => segment.text.trim() !== "");
 }
 
-/** Embeds every segment with text, then marks the lecture published. Publishing twice is a no-op. */
+/**
+ * Embeds any segment that upload couldn't, then marks the lecture published. Publishing again embeds segments that
+ * are still missing, so it also repairs a published lecture.
+ */
 export async function publishLecture(lecture: Lecture): Promise<PublishOutcome> {
-  if (lecture.status === "published") return { ok: true, lecture };
   if (lecture.status === "recording") return { ok: false, reason: "still_recording" };
 
-  const toEmbed = segmentsToEmbed(await listSegments(lecture.id));
-  const embedded = toEmbed.length === 0 ? { ok: true as const, value: [] } : await embed(toEmbed);
+  const missing = await listSegmentsMissingEmbeddings(lecture.id);
+  const embedded = missing.length === 0 ? { ok: true as const, value: [] } : await embed(missing);
   if (!embedded.ok) return embedded;
 
   await getDb().transaction(async (tx) => {
+    await tx.select({ id: lectures.id }).from(lectures).where(eq(lectures.id, lecture.id)).for("update");
     for (const { segmentId, embedding } of embedded.value) {
       await tx.update(segments).set({ embedding }).where(eq(segments.id, segmentId));
     }
@@ -38,23 +42,32 @@ export async function publishLecture(lecture: Lecture): Promise<PublishOutcome> 
   return { ok: true, lecture: published };
 }
 
+type MissingEmbedding = { id: string; text: string };
 type SegmentEmbedding = { segmentId: string; embedding: number[] };
 
-async function embed(toEmbed: Segment[]): Promise<{ ok: true; value: SegmentEmbedding[] } | AdapterFailure> {
+function listSegmentsMissingEmbeddings(lectureId: string): Promise<MissingEmbedding[]> {
+  return getDb()
+    .select({ id: segments.id, text: segments.text })
+    .from(segments)
+    .where(and(eq(segments.lectureId, lectureId), ne(segments.text, ""), isNull(segments.embedding)))
+    .orderBy(segments.position);
+}
+
+async function embed(missing: MissingEmbedding[]): Promise<{ ok: true; value: SegmentEmbedding[] } | AdapterFailure> {
   const result = await getEmbeddings().embed(
-    toEmbed.map((segment) => segment.text),
+    missing.map((segment) => segment.text),
     "document",
   );
   if (!result.ok) return result;
-  if (result.value.length !== toEmbed.length) {
+  if (result.value.length !== missing.length) {
     return {
       ok: false,
       reason: "provider_error",
-      message: `Expected ${toEmbed.length} embeddings, got ${result.value.length}.`,
+      message: `Expected ${missing.length} embeddings, got ${result.value.length}.`,
     };
   }
   return {
     ok: true,
-    value: result.value.map((embedding, index) => ({ segmentId: toEmbed[index]!.id, embedding })),
+    value: result.value.map((embedding, index) => ({ segmentId: missing[index]!.id, embedding })),
   };
 }

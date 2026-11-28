@@ -22,10 +22,12 @@ export type Segment = z.infer<typeof Segment>;
  * POST /api/lectures/[lectureId]/segments (teacher), multipart/form-data:
  * `audio` (file) plus these text fields.
  */
+const MAX_LECTURE_MS = 6 * 60 * 60 * 1000;
+
 export const UploadSegmentFields = z.object({
-  position: z.coerce.number().int().nonnegative(),
-  startMs: z.coerce.number().int().nonnegative(),
-  endMs: z.coerce.number().int().nonnegative(),
+  position: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS / 1000),
+  startMs: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS),
+  endMs: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS),
 });
 export type UploadSegmentFields = z.infer<typeof UploadSegmentFields>;
 

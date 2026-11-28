@@ -108,7 +108,7 @@ export async function askQuestion(deps: AskDependencies, input: AskInput): Promi
         false,
         references.map((reference) => reference.segmentId),
       );
-      return { ok: true, response: { questionId, answer: { kind: "from_class", text: parsed.text, references } } };
+      return { ok: true, response: { questionId, answer: { kind: "from_class", text: parsed.text, references, checkedByTeacher: false } } };
     }
   }
 }

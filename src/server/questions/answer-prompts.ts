@@ -28,6 +28,9 @@ export function studentRequestText(finalText: string, followUp: FollowUpKind | n
   return followUp ? FOLLOW_UP_REQUESTS[followUp] : finalText;
 }
 
+/** Generous for a 60-word JSON reply, because thinking tokens count towards it too. */
+const ANSWER_MAX_OUTPUT_TOKENS = 1024;
+
 export function labelSegments(segments: readonly RetrievedSegment[]): Map<string, RetrievedSegment> {
   return new Map(segments.map((segment, index) => [`S${index + 1}`, segment]));
 }
@@ -54,6 +57,7 @@ export function buildClassAnswerRequest(
       ...conversationMessages(earlierTurns),
       { role: "user", content: `Class segments:\n${segmentLines.join("\n")}\n\nStudent: ${studentRequest}` },
     ],
+    maxOutputTokens: ANSWER_MAX_OUTPUT_TOKENS,
     jsonSchema: {
       type: "object",
       properties: {
@@ -76,6 +80,7 @@ export function buildTextbookAnswerRequest(
       ANSWER_STYLE,
     ].join("\n"),
     messages: [...conversationMessages(earlierTurns), { role: "user", content: `Student: ${studentRequest}` }],
+    maxOutputTokens: ANSWER_MAX_OUTPUT_TOKENS,
     jsonSchema: {
       type: "object",
       properties: { answer: { type: "string" } },

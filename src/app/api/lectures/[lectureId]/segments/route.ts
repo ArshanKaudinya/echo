@@ -2,20 +2,20 @@ import { Id } from "@/contracts/common";
 import { UploadSegmentFields, type UploadSegmentResponse } from "@/contracts/segments";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { enforceRateLimit } from "@/server/http/rate-limit";
+import { checkAudioUpload, isUploadWithinLimit, MAX_AUDIO_UPLOAD_BYTES } from "@/server/http/audio-upload";
+import { failureResponse } from "@/server/http/route-failure";
 import { findLecture } from "@/server/lectures/lectures";
-import { checkSegmentAudio, MAX_SEGMENT_AUDIO_BYTES } from "@/server/lectures/segment-audio";
 import { AudioSaveError, uploadSegment } from "@/server/lectures/upload-segment";
 
 export const maxDuration = 60;
 
-const MULTIPART_OVERHEAD_BYTES = 64_000;
 const LECTURE_NOT_FOUND = "That lecture doesn't exist.";
 
 const AUDIO_PROBLEMS = {
   not_audio: "That file isn't a supported audio recording.",
   empty: "That recording is empty.",
-  too_large: `That recording is over ${MAX_SEGMENT_AUDIO_BYTES / 1_000_000} MB.`,
+  too_large: `That recording is over ${MAX_AUDIO_UPLOAD_BYTES / 1_000_000} MB.`,
 } as const;
 
 export async function POST(request: Request, { params }: RouteContext<"/api/lectures/[lectureId]/segments">) {
@@ -25,8 +25,10 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
 
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
+  const limited = await enforceRateLimit("segmentUpload", lectureId);
+  if (limited) return limited;
 
-  if (Number(request.headers.get("content-length")) > MAX_SEGMENT_AUDIO_BYTES + MULTIPART_OVERHEAD_BYTES) {
+  if (!isUploadWithinLimit(request)) {
     return apiError(413, "invalid_request", AUDIO_PROBLEMS.too_large);
   }
   const form = await request.formData().catch(() => null);
@@ -42,7 +44,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     return apiError(400, "invalid_request", "Send a position, startMs and endMs, with endMs not before startMs.");
   }
 
-  const check = checkSegmentAudio(audio);
+  const check = checkAudioUpload(audio);
   if (!check.ok) return apiError(check.problem === "too_large" ? 413 : 400, "invalid_request", AUDIO_PROBLEMS[check.problem]);
 
   try {
@@ -50,18 +52,20 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     if (lecture.status === "published") return apiError(409, "conflict", "This lecture is already published.");
 
-    const segment = await uploadSegment(lecture, fields.data, {
+    const outcome = await uploadSegment(lecture, fields.data, {
       bytes: new Uint8Array(await audio.arrayBuffer()),
       contentType: check.contentType,
       extension: check.extension,
     });
+    if (!outcome.ok) return apiError(409, "conflict", "This lecture is already published.");
+    const { segment } = outcome;
     return Response.json({ segment, transcription: segment.transcription } satisfies UploadSegmentResponse);
   } catch (error) {
     if (error instanceof AudioSaveError) {
       console.error("[segments] audio storage failed", error);
       return apiError(502, "provider_error", "Couldn't save the recording to storage.");
     }
-    return databaseUnavailable("segments", error);
+    return failureResponse("segments", error);
   }
 }
 

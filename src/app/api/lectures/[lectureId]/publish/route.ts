@@ -2,7 +2,8 @@ import { Id } from "@/contracts/common";
 import type { LectureResponse } from "@/contracts/lectures";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { enforceRateLimit } from "@/server/http/rate-limit";
+import { failureResponse } from "@/server/http/route-failure";
 import { findLecture } from "@/server/lectures/lectures";
 import { publishLecture } from "@/server/lectures/publish-lecture";
 
@@ -21,6 +22,8 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
   try {
     const lecture = await findLecture(lectureId, user);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
+    const limited = await enforceRateLimit("teacherModelCall", user.userId);
+    if (limited) return limited;
 
     const outcome = await publishLecture(lecture);
     if (outcome.ok) return Response.json({ lecture: outcome.lecture } satisfies LectureResponse);
@@ -38,6 +41,6 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
         return apiError(502, "provider_error", "Echo couldn't prepare this lecture for answers. It stays a draft; try again.");
     }
   } catch (error) {
-    return databaseUnavailable("lectures", error);
+    return failureResponse("lectures", error);
   }
 }

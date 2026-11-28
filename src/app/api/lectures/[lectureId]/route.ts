@@ -2,7 +2,7 @@ import { Id } from "@/contracts/common";
 import type { GetLectureResponse } from "@/contracts/lectures";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 import { findLecture, listSegments } from "@/server/lectures/lectures";
 
 const LECTURE_NOT_FOUND = "That lecture doesn't exist.";
@@ -19,6 +19,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/lect
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     return Response.json({ lecture, segments: await listSegments(lecture.id) } satisfies GetLectureResponse);
   } catch (error) {
-    return databaseUnavailable("lectures", error);
+    return failureResponse("lectures", error);
   }
 }

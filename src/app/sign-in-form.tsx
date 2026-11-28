@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState } from "react";
-import type { ApiError } from "@/contracts/common";
+import { SignInResponse } from "@/contracts/session";
+import { callApi, jsonPost } from "@/app/call-api";
 import { ROLES, type Role } from "@/contracts/enums";
 import { card, primaryButton, textInput } from "@/components/styles";
 
 const ROLE_LABELS: Record<Role, string> = { teacher: "Teacher", student: "Student" };
-const UNREACHABLE_MESSAGE = "Couldn't reach Echo. Check your connection and try again.";
 
 type SignInState = { error: string | null; name: string; role: string };
 
@@ -18,14 +18,8 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
 
   async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
     const submitted = { name: String(form.get("name") ?? ""), role: String(form.get("role") ?? "") };
-    const response = await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(submitted),
-    }).catch(() => null);
-
-    if (!response) return { ...submitted, error: UNREACHABLE_MESSAGE };
-    if (!response.ok) return { ...submitted, error: await readErrorMessage(response) };
+    const result = await callApi("/api/session", jsonPost(submitted), SignInResponse);
+    if (!result.ok) return { ...submitted, error: result.failure.message };
 
     router.replace("/classes");
     router.refresh();
@@ -85,9 +79,4 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
       </button>
     </form>
   );
-}
-
-async function readErrorMessage(response: Response): Promise<string> {
-  const body = (await response.json().catch(() => null)) as Partial<ApiError> | null;
-  return body?.error?.message ?? UNREACHABLE_MESSAGE;
 }

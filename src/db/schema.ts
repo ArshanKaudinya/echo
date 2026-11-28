@@ -19,6 +19,7 @@ import {
   CLASS_CODE_LENGTH,
   EMBEDDING_DIMENSIONS,
   FAQ_STATUSES,
+  FOLLOW_UP_KINDS,
   HOME_LANGUAGES,
   LECTURE_STATUSES,
   ROLES,
@@ -30,6 +31,7 @@ export const lectureStatusEnum = pgEnum("lecture_status", LECTURE_STATUSES);
 export const faqStatusEnum = pgEnum("faq_status", FAQ_STATUSES);
 export const homeLanguageEnum = pgEnum("home_language", HOME_LANGUAGES);
 export const transcriptionOutcomeEnum = pgEnum("transcription_outcome", TRANSCRIPTION_OUTCOMES);
+export const followUpKindEnum = pgEnum("follow_up_kind", FOLLOW_UP_KINDS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -86,6 +88,7 @@ export const lectures = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    glossaryBuiltAt: timestamp("glossary_built_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("lectures_class_status_idx").on(t.classId, t.status)],
@@ -127,8 +130,11 @@ export const questions = pgTable(
     parentQuestionId: uuid("parent_question_id").references((): AnyPgColumn => questions.id, {
       onDelete: "cascade",
     }),
+    followUpKind: followUpKindEnum("follow_up_kind"),
     heardText: text("heard_text").notNull(),
     finalText: text("final_text").notNull(),
+    /** Set on root questions only; follow-ups reuse their root's. */
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     answer: text("answer"),
     notCovered: boolean("not_covered").notNull().default(false),
     teacherAnswer: text("teacher_answer"),
@@ -138,6 +144,15 @@ export const questions = pgTable(
   (t) => [
     index("questions_class_created_idx").on(t.classId, t.createdAt),
     index("questions_parent_idx").on(t.parentQuestionId),
+    index("questions_class_teacher_answer_idx").on(t.classId).where(sql`${t.teacherAnswer} is not null`),
+    check(
+      "questions_teacher_correction_pair",
+      sql`(${t.teacherAnswer} is null) = (${t.teacherCorrectedAt} is null)`,
+    ),
+    check(
+      "questions_follow_up_has_parent",
+      sql`${t.followUpKind} is null or ${t.parentQuestionId} is not null`,
+    ),
   ],
 );
 
@@ -202,6 +217,7 @@ export const faqs = pgTable(
     question: text("question").notNull(),
     answer: text("answer").notNull(),
     status: faqStatusEnum("status").notNull().default("draft"),
+    askedCount: integer("asked_count").notNull().default(0),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -215,8 +231,24 @@ export const glossaryTerms = pgTable(
     classId: uuid("class_id")
       .notNull()
       .references(() => classes.id, { onDelete: "cascade" }),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
     term: text("term").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("glossary_terms_class_term_unique").on(t.classId, t.term)],
+  (t) => [
+    uniqueIndex("glossary_terms_class_lower_term_unique").on(t.classId, sql`lower(${t.term})`),
+    index("glossary_terms_lecture_idx").on(t.lectureId),
+  ],
+);
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 );

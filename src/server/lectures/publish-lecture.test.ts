@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Segment } from "@/contracts/segments";
-import { segmentsToEmbed } from "./publish-lecture";
+import { segmentsWithText } from "./publish-lecture";
 
 function segment(position: number, text: string, transcription: Segment["transcription"]): Segment {
   return {
@@ -15,9 +15,9 @@ function segment(position: number, text: string, transcription: Segment["transcr
   };
 }
 
-describe("segmentsToEmbed", () => {
+describe("segmentsWithText", () => {
   it("keeps segments with text, in order", () => {
-    const kept = segmentsToEmbed([
+    const kept = segmentsWithText([
       segment(0, "Pressure shifts it.", "transcribed"),
       segment(1, "", "key_not_set"),
       segment(2, "", "failed"),
@@ -29,6 +29,6 @@ describe("segmentsToEmbed", () => {
   });
 
   it("returns nothing when no segment has text", () => {
-    expect(segmentsToEmbed([segment(0, "", "key_not_set")])).toEqual([]);
+    expect(segmentsWithText([segment(0, "", "key_not_set")])).toEqual([]);
   });
 });

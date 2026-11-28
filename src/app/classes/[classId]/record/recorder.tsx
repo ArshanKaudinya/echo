@@ -6,7 +6,7 @@ import { RECORDING_CHUNK_MS } from "@/contracts/enums";
 import { LectureResponse, LectureTopic, type Lecture } from "@/contracts/lectures";
 import { UploadSegmentResponse } from "@/contracts/segments";
 import { card, primaryButton, secondaryButton, textInput } from "@/components/styles";
-import { callApi, jsonPost } from "../../call-api";
+import { callApi, jsonPost } from "@/app/call-api";
 import { formatClock } from "../../format";
 import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
 import { startLevelMeter } from "./level-meter";
@@ -83,7 +83,7 @@ function uploadChunkTo(lectureId: string) {
     const result = await callApi(`/api/lectures/${lectureId}/segments`, { method: "POST", body: form }, UploadSegmentResponse);
     return result.ok
       ? { ok: true, transcription: result.data.transcription }
-      : { ok: false, retryable: isRetryableStatus(result.status), message: result.message };
+      : { ok: false, retryable: isRetryableStatus(result.failure.status), message: result.failure.message };
   };
 }
 
@@ -155,7 +155,7 @@ export function Recorder({ classId }: { classId: string }) {
     if (!started.ok) {
       for (const track of stream.getTracks()) track.stop();
       void audioContext.close().catch(() => undefined);
-      setPhase({ kind: "setup", error: started.message });
+      setPhase({ kind: "setup", error: started.failure.message });
       return;
     }
 
@@ -222,7 +222,7 @@ export function Recorder({ classId }: { classId: string }) {
     setPhase({ kind: "finishing", lecture, error: null });
     const ended = await callApi(`/api/lectures/${lecture.id}/end`, { method: "POST" }, LectureResponse);
     if (!ended.ok) {
-      setPhase({ kind: "finishing", lecture, error: ended.message });
+      setPhase({ kind: "finishing", lecture, error: ended.failure.message });
       return;
     }
     sessionRef.current = null;

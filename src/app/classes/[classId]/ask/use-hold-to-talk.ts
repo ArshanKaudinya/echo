@@ -143,7 +143,6 @@ function startRecording(stream: MediaStream, onLevel: (level: number) => void): 
   };
 }
 
-/** 0 for silence, 1 for loud speech; time-domain bytes are centred on 128. */
 function stopTracks(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
 }

@@ -3,7 +3,7 @@ import { getAudioStorage, InvalidAudioKeyError, UnsatisfiableRangeError } from "
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
 import { parseByteRange } from "@/server/http/byte-range";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 import { findLecture } from "@/server/lectures/lectures";
 import { lectureIdFromAudioKey } from "@/server/lectures/segment-audio";
 
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/audio
   try {
     if (!(await findLecture(lectureId, user))) return apiError(404, "not_found", RECORDING_NOT_FOUND);
   } catch (error) {
-    return databaseUnavailable("audio", error);
+    return failureResponse("audio", error);
   }
 
   const range = parseByteRange(request.headers.get("range"));

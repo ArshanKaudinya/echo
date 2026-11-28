@@ -3,7 +3,7 @@ import type { HealthResponse } from "@/contracts/health";
 import { getPool } from "@/db/client";
 import { getEmbeddings, getLanguageModel, getSpeechToText } from "@/server/adapters";
 import { sessionSecretStatus } from "@/server/auth/session-secret";
-import { activeStorageKind } from "@/server/storage";
+import { activeStorage } from "@/server/storage";
 import { buildHealth } from "./build-health";
 import { probeDatabase } from "./probe-database";
 
@@ -11,7 +11,7 @@ import { probeDatabase } from "./probe-database";
 export function checkHealth(): Promise<HealthResponse> {
   return buildHealth({
     probeDatabase: () => probeDatabase(process.env.DATABASE_URL, () => getPool().query("select 1")),
-    activeStorage: activeStorageKind,
+    activeStorage,
     speechToText: getSpeechToText,
     languageModel: getLanguageModel,
     embeddings: getEmbeddings,

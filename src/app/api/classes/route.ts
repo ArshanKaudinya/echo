@@ -2,7 +2,7 @@ import { CreateClassRequest, type CreateClassResponse, type ListClassesResponse 
 import { getSession } from "@/server/auth/session";
 import { createClass, listClasses } from "@/server/classes/classes";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 
 export async function GET() {
   const user = await getSession();
@@ -11,7 +11,7 @@ export async function GET() {
   try {
     return Response.json({ classes: await listClasses(user) } satisfies ListClassesResponse);
   } catch (error) {
-    return databaseUnavailable("classes", error);
+    return failureResponse("classes", error);
   }
 }
 
@@ -27,6 +27,6 @@ export async function POST(request: Request) {
     const created = await createClass(user, body.data.name);
     return Response.json({ class: created } satisfies CreateClassResponse, { status: 201 });
   } catch (error) {
-    return databaseUnavailable("classes", error);
+    return failureResponse("classes", error);
   }
 }

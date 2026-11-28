@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STORAGE_KINDS } from "./enums";
+import { SESSION_SECRET_STATUSES, STORAGE_KINDS } from "./enums";
 
 export const ADAPTER_STATUSES = ["configured", "key_not_set"] as const;
 export const AdapterStatus = z.enum(ADAPTER_STATUSES);
@@ -26,7 +26,7 @@ export const HealthResponse = z.object({
     embeddings: AdapterStatus,
   }),
   session: z.object({
-    secret: z.enum(["configured", "ephemeral"]),
+    secret: z.enum(SESSION_SECRET_STATUSES),
   }),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;

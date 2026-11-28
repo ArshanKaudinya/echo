@@ -13,6 +13,8 @@ export const Lecture = z.object({
   startedAt: IsoDateTime,
   endedAt: IsoDateTime.nullable(),
   publishedAt: IsoDateTime.nullable(),
+  /** When Echo last learned this lecture's terms; null until the glossary has been built. */
+  glossaryBuiltAt: IsoDateTime.nullable(),
   segmentCount: z.number().int().nonnegative(),
 });
 export type Lecture = z.infer<typeof Lecture>;

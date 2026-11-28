@@ -1,7 +1,6 @@
 import type { ActiveStorage } from "@/contracts/adapters";
+import type { SessionSecretStatus } from "@/contracts/enums";
 import type { AdapterStatus, DatabaseHealth, HealthResponse } from "@/contracts/health";
-
-export type SessionSecretStatus = HealthResponse["session"]["secret"];
 
 interface ConfigurableAdapter {
   isConfigured(): boolean;

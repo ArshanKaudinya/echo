@@ -27,7 +27,6 @@ export type GetSessionResponse = z.infer<typeof GetSessionResponse>;
 
 /** DELETE /api/session → 204 */
 
-/** GET /api/me */
 export const Profile = z.object({
   id: Id,
   name: PersonName,
@@ -36,14 +35,11 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
-export const GetProfileResponse = z.object({ profile: Profile });
-export type GetProfileResponse = z.infer<typeof GetProfileResponse>;
-
 /** PATCH /api/me */
 export const UpdateProfileRequest = z.object({
   homeLanguage: z.enum(HOME_LANGUAGES).nullable(),
 });
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
 
-export const UpdateProfileResponse = GetProfileResponse;
-export type UpdateProfileResponse = GetProfileResponse;
+export const UpdateProfileResponse = z.object({ profile: Profile });
+export type UpdateProfileResponse = z.infer<typeof UpdateProfileResponse>;

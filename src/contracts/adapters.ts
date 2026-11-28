@@ -12,9 +12,9 @@ export interface AudioInput {
 }
 
 export interface TranscribeOptions {
-  /** Added alongside English; currently unused by callers. */
+  /** Home languages Deepgram listens for alongside English. */
   languageHints?: readonly HomeLanguage[];
-  /** Domain terms to boost, e.g. the class glossary; currently unused by callers. */
+  /** Domain terms to boost, e.g. the class glossary. */
   keyTerms?: readonly string[];
 }
 
@@ -45,7 +45,8 @@ export interface ChatMessage {
 export interface CompletionRequest {
   instructions: string;
   messages: readonly ChatMessage[];
-  maxOutputTokens?: number;
+  /** Caps the reply, including any thinking the model does. */
+  maxOutputTokens: number;
   /** When set, the model must return JSON matching this JSON Schema; the caller validates it. */
   jsonSchema?: Record<string, unknown>;
 }

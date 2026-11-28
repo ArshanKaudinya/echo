@@ -1,17 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createUploadQueue, isRetryableStatus, retryDelayMs, type ChunkUpload, type UploadOutcome } from "./upload-queue";
+import { createUploadQueue, isRetryableStatus, type ChunkUpload, type UploadOutcome } from "./upload-queue";
 
 function chunk(position: number) {
   return { position, startMs: position * 30_000, endMs: (position + 1) * 30_000 };
 }
-
-describe("retryDelayMs", () => {
-  it("doubles from one second and caps at thirty", () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 20].map(retryDelayMs)).toEqual([
-      1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000,
-    ]);
-  });
-});
 
 describe("isRetryableStatus", () => {
   it("retries network failures, server errors, timeouts and rate limits", () => {

@@ -1,8 +1,10 @@
-import { HOME_LANGUAGES, HOME_LANGUAGE_NAMES } from "@/contracts/enums";
+import { HOME_LANGUAGES, HOME_LANGUAGE_NAMES, type HomeLanguage } from "@/contracts/enums";
 import { getEmbeddings, getLanguageModel, getSpeechToText } from "@/server/adapters";
 import type { Lecture } from "@/contracts/lectures";
+import type { SessionUser } from "@/contracts/session";
 import { requireSession } from "@/server/auth/session";
 import { listLectures } from "@/server/lectures/lectures";
+import { findHomeLanguage } from "@/server/users/profile";
 import { ComingSoon } from "@/components/coming-soon";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
@@ -13,7 +15,9 @@ import { echoBubble } from "./ask/bubble-styles";
 import { formatDayMonth } from "../format";
 
 export async function StudentHome({ classId }: { classId: string }) {
-  const lectures = await loadPublishedLectures(classId);
+  const student = await requireSession();
+  const loaded = await loadStudentHome(classId, student);
+  const lectures = loaded?.lectures ?? null;
 
   return (
     <>
@@ -56,16 +60,26 @@ export async function StudentHome({ classId }: { classId: string }) {
         </KeyNotSetNotice>
       )}
 
-      <AskConversation classId={classId} canHear={getSpeechToText().isConfigured()} />
+      <AskConversation
+        classId={classId}
+        canHear={getSpeechToText().isConfigured()}
+        homeLanguage={loaded?.homeLanguage ?? null}
+      />
     </>
   );
 }
 
-async function loadPublishedLectures(classId: string): Promise<Lecture[] | null> {
+type StudentHomeData = { lectures: Lecture[]; homeLanguage: HomeLanguage | null };
+
+async function loadStudentHome(classId: string, student: SessionUser): Promise<StudentHomeData | null> {
   try {
-    return await listLectures(classId, await requireSession());
+    const [lectures, homeLanguage] = await Promise.all([
+      listLectures(classId, student),
+      findHomeLanguage(student.userId),
+    ]);
+    return { lectures, homeLanguage };
   } catch (error) {
-    console.error("[student-home] could not load published lectures", error);
+    console.error("[student-home] could not load the student's home", error);
     return null;
   }
 }

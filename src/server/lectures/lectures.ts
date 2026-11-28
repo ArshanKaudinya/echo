@@ -16,6 +16,7 @@ const lectureColumns = {
   startedAt: lectures.startedAt,
   endedAt: lectures.endedAt,
   publishedAt: lectures.publishedAt,
+  glossaryBuiltAt: lectures.glossaryBuiltAt,
   segmentCount: sql<number>`(select count(*)::int from ${segments} where ${qualified(segments, segments.lectureId)} = ${qualified(lectures, lectures.id)})`,
 };
 
@@ -35,6 +36,7 @@ function toLecture(row: LectureRow): Lecture {
     startedAt: row.startedAt.toISOString(),
     endedAt: row.endedAt?.toISOString() ?? null,
     publishedAt: row.publishedAt?.toISOString() ?? null,
+    glossaryBuiltAt: row.glossaryBuiltAt?.toISOString() ?? null,
     segmentCount: row.segmentCount,
   };
 }
@@ -114,14 +116,31 @@ export async function findSegmentAt(lectureId: string, position: number): Promis
   return row ? toSegment(row) : null;
 }
 
-/** Resolves null when the lecture already has a segment at that position. */
-export async function insertSegment(values: typeof segments.$inferInsert): Promise<Segment | null> {
-  const [row] = await getDb()
-    .insert(segments)
-    .values(values)
-    .onConflictDoNothing({ target: [segments.lectureId, segments.position] })
-    .returning(segmentColumns);
-  return row ? toSegment(row) : null;
+export type SegmentInsert =
+  | { kind: "inserted"; segment: Segment }
+  | { kind: "position_taken" }
+  | { kind: "lecture_closed" };
+
+/**
+ * Locks the lecture row so a segment can't slip in while the lecture is being published; publishing takes the
+ * same lock. A published or missing lecture accepts no new segments.
+ */
+export async function insertSegment(values: typeof segments.$inferInsert): Promise<SegmentInsert> {
+  return getDb().transaction(async (tx) => {
+    const [lecture] = await tx
+      .select({ status: lectures.status })
+      .from(lectures)
+      .where(eq(lectures.id, values.lectureId))
+      .for("update");
+    if (!lecture || lecture.status === "published") return { kind: "lecture_closed" };
+
+    const [row] = await tx
+      .insert(segments)
+      .values(values)
+      .onConflictDoNothing({ target: [segments.lectureId, segments.position] })
+      .returning(segmentColumns);
+    return row ? { kind: "inserted", segment: toSegment(row) } : { kind: "position_taken" };
+  });
 }
 
 export async function startLecture(classId: string, topic: string): Promise<Lecture> {

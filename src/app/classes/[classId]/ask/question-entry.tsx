@@ -3,13 +3,13 @@
 import type { FollowUpKind } from "@/contracts/enums";
 import { QuestionText, type Answer, type AnswerReference } from "@/contracts/questions";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
-import type { ApiFailure } from "./api-client";
+import type { ApiFailure } from "@/app/call-api";
 import { DECLINED_TEXTBOOK_LINE, NOT_COVERED_LINE, NOT_FROM_CLASS_BADGE } from "./ask-copy";
 import { echoBubble, studentBubble } from "./bubble-styles";
 import { formatDayMonth, formatClock } from "../../format";
 import type { PlaybackStatus } from "./use-lecture-playback";
 
-type SpokenAnswer = Extract<Answer, { kind: "from_class" | "from_textbook" }>;
+type SpokenAnswer = Exclude<Answer, { kind: "not_covered" }>;
 
 export type Reply =
   | { status: "waiting" }

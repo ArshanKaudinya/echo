@@ -2,7 +2,7 @@ import { JoinClassRequest, type JoinClassResponse } from "@/contracts/classes";
 import { getSession } from "@/server/auth/session";
 import { joinClassByCode } from "@/server/classes/classes";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 
 export async function POST(request: Request) {
   const user = await getSession();
@@ -17,6 +17,6 @@ export async function POST(request: Request) {
     if (!joined) return apiError(404, "not_found", "No class has that code.");
     return Response.json({ class: joined } satisfies JoinClassResponse);
   } catch (error) {
-    return databaseUnavailable("classes", error);
+    return failureResponse("classes", error);
   }
 }

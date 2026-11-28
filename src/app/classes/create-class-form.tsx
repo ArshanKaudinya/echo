@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState } from "react";
 import { ClassName, CreateClassResponse, type ClassSummary } from "@/contracts/classes";
 import { card, primaryButton, textInput } from "@/components/styles";
-import { callApi, jsonPost } from "./call-api";
+import { callApi, jsonPost } from "@/app/call-api";
 
 type CreateState = { created: ClassSummary | null; error: string | null; name: string };
 
@@ -16,7 +16,7 @@ export function CreateClassForm() {
   async function create(_previous: CreateState, form: FormData): Promise<CreateState> {
     const name = String(form.get("name") ?? "");
     const result = await callApi("/api/classes", jsonPost({ name }), CreateClassResponse);
-    if (!result.ok) return { created: null, error: result.message, name };
+    if (!result.ok) return { created: null, error: result.failure.message, name };
     router.refresh();
     return { created: result.data.class, error: null, name: "" };
   }

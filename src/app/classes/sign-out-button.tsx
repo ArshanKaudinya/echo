@@ -2,12 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import type { Role } from "@/contracts/enums";
 
-export function SignOutButton() {
+/** Sign-in has no password, so signing back in creates a new account without the old one's classes. */
+const SIGN_OUT_WARNINGS: Record<Role, string> = {
+  teacher: "Signing out loses access to your classes on this device. Sign out anyway?",
+  student: "Signing out means joining your classes again with their codes, and your earlier questions stay behind. Sign out anyway?",
+};
+
+export function SignOutButton({ role }: { role: Role }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function signOut() {
+    if (!window.confirm(SIGN_OUT_WARNINGS[role])) return;
     startTransition(async () => {
       const response = await fetch("/api/session", { method: "DELETE" }).catch(() => null);
       if (!response?.ok) return;

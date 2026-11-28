@@ -1,7 +1,7 @@
 import { Id } from "@/contracts/common";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 import { deleteOwnedSegment } from "@/server/lectures/delete-segment";
 
 const SEGMENT_NOT_FOUND = "That recording doesn't exist.";
@@ -18,6 +18,6 @@ export async function DELETE(_request: Request, { params }: RouteContext<"/api/s
     if (!(await deleteOwnedSegment(segmentId, user))) return apiError(404, "not_found", SEGMENT_NOT_FOUND);
     return new Response(null, { status: 204 });
   } catch (error) {
-    return databaseUnavailable("segments", error);
+    return failureResponse("segments", error);
   }
 }

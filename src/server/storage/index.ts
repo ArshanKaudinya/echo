@@ -1,6 +1,6 @@
 import "server-only";
 import type { ActiveStorage, AudioStorage } from "@/contracts/adapters";
-import type { StorageKind } from "@/contracts/enums";
+import { STORAGE_KIND_NAMES } from "@/contracts/enums";
 import { readEnv } from "@/server/env";
 import { createLocalAudioStorage } from "./local";
 import { createS3AudioStorage, type S3Config } from "./s3";
@@ -19,12 +19,6 @@ const S3_ENV_VARS = {
   secretAccessKey: "S3_SECRET_ACCESS_KEY",
 } as const satisfies Record<keyof S3Config, string>;
 
-const STORAGE_NAMES: Record<StorageKind, string> = {
-  local: "local storage",
-  s3: "S3 storage",
-  vercel_blob: "Vercel Blob storage",
-};
-
 const LOCAL_ON_VERCEL_WARNING =
   "Local disk does not persist on Vercel, so recorded audio would be lost. Connect a Vercel Blob store to the project.";
 
@@ -40,7 +34,7 @@ export function audioUrl(key: string): string {
   return `/api/audio/${key}`;
 }
 
-export function activeStorageKind(): ActiveStorage {
+export function activeStorage(): ActiveStorage {
   const { kind, warning } = selectStorage();
   return { kind, warning };
 }
@@ -67,7 +61,7 @@ function selectStorage(): StorageSelection {
   if (s3IsPartial) {
     return {
       kind,
-      warning: `S3 storage is partially configured (missing ${s3.missing.join(", ")}); using ${STORAGE_NAMES[kind]} instead.`,
+      warning: `S3 storage is partially configured (missing ${s3.missing.join(", ")}); using ${STORAGE_KIND_NAMES[kind]} instead.`,
     };
   }
   if (kind === "local" && readEnv("VERCEL")) return { kind, warning: LOCAL_ON_VERCEL_WARNING };

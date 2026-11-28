@@ -1,3 +1,4 @@
+import { STORAGE_KIND_NAMES } from "@/contracts/enums";
 import type { AdapterStatus, DatabaseHealth, HealthResponse } from "@/contracts/health";
 
 export interface HealthItem {
@@ -5,12 +6,6 @@ export interface HealthItem {
   detail: string;
   needsAttention: boolean;
 }
-
-const STORAGE_NAMES: Record<HealthResponse["storage"]["active"], string> = {
-  local: "local disk",
-  s3: "S3 bucket",
-  vercel_blob: "Vercel Blob",
-};
 
 const ADAPTER_LABELS: Record<keyof HealthResponse["adapters"], string> = {
   speechToText: "Speech-to-text",
@@ -24,7 +19,7 @@ const ADAPTER_DETAILS: Record<AdapterStatus, string> = {
 };
 
 export function storageName(health: HealthResponse): string {
-  return STORAGE_NAMES[health.storage.active];
+  return STORAGE_KIND_NAMES[health.storage.active];
 }
 
 export function healthItems(health: HealthResponse): HealthItem[] {

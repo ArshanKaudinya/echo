@@ -6,7 +6,7 @@ import type { Segment } from "@/contracts/segments";
 import { getEmbeddings } from "@/server/adapters";
 import { requireSession } from "@/server/auth/session";
 import { findLecture, listSegments } from "@/server/lectures/lectures";
-import { segmentsToEmbed } from "@/server/lectures/publish-lecture";
+import { segmentsWithText } from "@/server/lectures/publish-lecture";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
@@ -89,7 +89,7 @@ function LectureStatusPanel({ lecture, segments }: { lecture: Lecture; segments:
               Publishing needs an embeddings key on the server. Until it is set, this lecture stays a draft.
             </KeyNotSetNotice>
           )}
-          {segmentsToEmbed(segments).length === 0 && (
+          {segmentsWithText(segments).length === 0 && (
             <p role="status" className="rounded-xl bg-accent-soft px-4 py-3">
               None of these recordings has any text, so Echo can&apos;t answer questions from this lecture. You can still
               publish it.

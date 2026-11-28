@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDate, formatDayMonth } from "./format";
+import { formatClock, formatDate, formatDayLongMonth, formatDayMonth } from "./format";
 
 describe("formatClock", () => {
   it("shows minutes and seconds, rounding down", () => {
@@ -26,5 +26,15 @@ describe("formatDayMonth", () => {
 
   it("uses the date in India for a class that started before midnight UTC", () => {
     expect(formatDayMonth("2026-11-09T20:00:00.000Z")).toBe("10 Nov");
+  });
+});
+
+describe("formatDayLongMonth", () => {
+  it("spells out the month", () => {
+    expect(formatDayLongMonth("2026-10-29T04:30:00.000Z")).toBe("29 October");
+  });
+
+  it("uses the India date for a lecture late in the UTC evening", () => {
+    expect(formatDayLongMonth("2026-10-29T20:00:00.000Z")).toBe("30 October");
   });
 });

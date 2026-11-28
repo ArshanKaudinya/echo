@@ -13,7 +13,8 @@ import { describeError, keyNotSet, providerError } from "./failures";
 
 const API_KEY_ENV = "DEEPGRAM_API_KEY";
 const LISTEN_URL = "https://api.deepgram.com/v1/listen";
-const REQUEST_TIMEOUT_MS = 120_000;
+/** Short enough that a slow transcription is saved as failed within the 60 s function limit. */
+const REQUEST_TIMEOUT_MS = 40_000;
 
 const deepgramWordSchema = z.object({
   word: z.string(),

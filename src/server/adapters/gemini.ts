@@ -19,7 +19,10 @@ const DEFAULT_EMBEDDINGS_MODEL = "gemini-embedding-2";
 const DEFAULT_THINKING_LEVEL = "low";
 const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh"] as const;
 type ThinkingLevel = (typeof THINKING_LEVELS)[number];
-const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+/** Gemini's free tier answers 429 and 503 under load; each delay is one more try, with up to half again as jitter. */
+const RETRY_DELAYS_MS = [400, 1_200];
+const RETRYABLE_STATUSES = new Set([429, 503]);
 /** Gemini Embedding 2 merges a multi-input request into one vector, so each text is its own request. */
 const EMBEDDING_CONCURRENCY = 4;
 
@@ -47,7 +50,8 @@ async function complete(request: CompletionRequest): Promise<AdapterResult<Compl
   }
 
   try {
-    const interaction = await createClient(apiKey).interactions.create({
+    const client = createClient(apiKey);
+    const interaction = await withRetry(() => client.interactions.create({
       model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
       system_instruction: request.instructions,
       input: request.messages.map(toStep),
@@ -58,7 +62,7 @@ async function complete(request: CompletionRequest): Promise<AdapterResult<Compl
         schema: request.jsonSchema,
       },
       store: false,
-    });
+    }));
 
     if (interaction.status !== "completed") {
       const detail = interaction.errors?.map((error) => error.message).filter(Boolean).join("; ");
@@ -84,11 +88,13 @@ async function embed(
 
   try {
     const vectors = await mapWithConcurrency(texts, EMBEDDING_CONCURRENCY, async (text) => {
-      const response = await client.models.embedContent({
-        model,
-        contents: formatForRetrieval(text, purpose),
-        config: { outputDimensionality: EMBEDDING_DIMENSIONS },
-      });
+      const response = await withRetry(() =>
+        client.models.embedContent({
+          model,
+          contents: formatForRetrieval(text, purpose),
+          config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+        }),
+      );
       return response.embeddings?.[0]?.values ?? [];
     });
 
@@ -140,6 +146,19 @@ async function mapWithConcurrency<T, R>(
 
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
+}
+
+async function withRetry<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const delayMs = RETRY_DELAYS_MS[attempt];
+      const status = httpStatusOf(error);
+      if (delayMs === undefined || status === undefined || !RETRYABLE_STATUSES.has(status)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs * (1 + Math.random() / 2)));
+    }
+  }
 }
 
 function isThinkingLevel(value: string): value is ThinkingLevel {

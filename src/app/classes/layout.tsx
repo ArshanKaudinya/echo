@@ -14,7 +14,7 @@ export default async function SignedInLayout({ children }: LayoutProps<"/classes
           </Link>
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-sm text-ink-soft">{user.name}</span>
-            <SignOutButton />
+            <SignOutButton role={user.role} />
           </div>
         </div>
       </header>

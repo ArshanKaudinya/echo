@@ -4,7 +4,7 @@ import type { SessionUser } from "@/contracts/session";
 import { getSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 
 export type StudentAccess = { ok: true; student: SessionUser } | { ok: false; response: Response };
 
@@ -26,6 +26,6 @@ export async function authorizeClassStudent(classId: string): Promise<StudentAcc
   try {
     return (await findAccessibleClass(classId, access.student)) ? access : notFound;
   } catch (error) {
-    return { ok: false, response: databaseUnavailable("questions", error) };
+    return { ok: false, response: await failureResponse("questions", error) };
   }
 }

@@ -1,6 +1,6 @@
 import { Id } from "@/contracts/common";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 import { askDependencies } from "@/server/questions/ask-dependencies";
 import { askFailureResponse } from "@/server/questions/ask-failure-response";
 import { answerFromTextbook, type AskOutcome } from "@/server/questions/ask-service";
@@ -16,7 +16,7 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/que
   try {
     outcome = await answerFromTextbook(askDependencies(), { questionId, studentId: access.student.userId });
   } catch (error) {
-    return databaseUnavailable("questions", error);
+    return failureResponse("questions", error);
   }
   return outcome.ok ? Response.json(outcome.response) : askFailureResponse(outcome.failure);
 }

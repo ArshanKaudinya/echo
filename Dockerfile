@@ -18,7 +18,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     AUDIO_STORAGE_DIR=/data/audio
-RUN addgroup -S echo && adduser -S echo -G echo && mkdir -p /data/audio && chown echo:echo /data/audio
+RUN addgroup -S echo && adduser -S echo -G echo && mkdir -p /data/audio /data/secrets && chown echo:echo /data/audio /data/secrets
 COPY --from=build --chown=echo:echo /app/.next/standalone ./
 COPY --from=build --chown=echo:echo /app/.next/static ./.next/static
 COPY --from=build --chown=echo:echo /app/public ./public

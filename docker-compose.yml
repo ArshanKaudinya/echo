@@ -27,13 +27,12 @@ services:
       DATABASE_URL_UNPOOLED: ${DATABASE_URL_UNPOOLED:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
-      DEEPGRAM_MODEL: ${DEEPGRAM_MODEL:-nova-3}
-      DEEPGRAM_LANGUAGE: ${DEEPGRAM_LANGUAGE:-multi}
+      DEEPGRAM_MODEL: ${DEEPGRAM_MODEL:-}
+      DEEPGRAM_LANGUAGE: ${DEEPGRAM_LANGUAGE:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
-      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-low}
-      GEMINI_EMBEDDINGS_MODEL: ${GEMINI_EMBEDDINGS_MODEL:-gemini-embedding-2}
-      AUDIO_STORAGE_DIR: /data/audio
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-}
+      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-}
+      GEMINI_EMBEDDINGS_MODEL: ${GEMINI_EMBEDDINGS_MODEL:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -42,6 +41,7 @@ services:
       BLOB_READ_WRITE_TOKEN: ${BLOB_READ_WRITE_TOKEN:-}
     volumes:
       - audio:/data/audio
+      - secrets:/data/secrets
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
       interval: 10s
@@ -52,3 +52,4 @@ services:
 volumes:
   pgdata:
   audio:
+  secrets:

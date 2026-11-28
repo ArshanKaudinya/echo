@@ -48,6 +48,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     vi.stubEnv("VERCEL_OIDC_TOKEN", "");
     adapters.speechToText.transcribe.mockReset();
     adapters.embeddings.embed.mockReset();
+    adapters.embeddings.embed.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["GEMINI_API_KEY"] });
   });
 
   afterEach(async () => {
@@ -87,7 +88,8 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     form.set("position", String(fields.position));
     form.set("startMs", String(fields.startMs));
     form.set("endMs", String(fields.endMs));
-    return new Request("http://echo.test", { method: "POST", body: form });
+    // Browsers always declare the length of a FormData body; the route refuses uploads that don't.
+    return new Request("http://echo.test", { method: "POST", body: form, headers: { "content-length": "1024" } });
   }
 
   async function startRecording(teacher: SessionUser, classId: string): Promise<string> {
@@ -205,15 +207,16 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(response.status).toBe(409);
   });
 
-  it("embeds only segments with text, then publishes; publishing again changes nothing", async () => {
+  it("embeds each transcribed chunk as it uploads, so publishing makes no embedding call", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const lectureId = await startRecording(teacher, await createClassFor(teacher));
     transcribesAs("Pressure shifts the equilibrium.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
     await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
     adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "provider_error", message: "boom" });
     await uploadSegment(uploadRequest({ position: 1, startMs: 30_000, endMs: 60_000 }), lectureParams(lectureId));
     const ended = await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
-    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.embeddings.embed.mockClear();
 
     const published = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
     const again = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
@@ -224,8 +227,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
       .orderBy(segments.position);
 
     expect(LectureResponse.parse(await ended.json()).lecture).toMatchObject({ status: "draft", endedAt: expect.any(String) });
-    expect(adapters.embeddings.embed).toHaveBeenCalledTimes(1);
-    expect(adapters.embeddings.embed).toHaveBeenCalledWith(["Pressure shifts the equilibrium."], "document");
+    expect(adapters.embeddings.embed).not.toHaveBeenCalled();
     const { lecture } = LectureResponse.parse(await published.json());
     expect(lecture).toMatchObject({ status: "published", publishedAt: expect.any(String), segmentCount: 2 });
     expect(LectureResponse.parse(await again.json()).lecture).toEqual(lecture);
@@ -233,6 +235,44 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
       { position: 0, transcription: "transcribed", embedded: true },
       { position: 1, transcription: "failed", embedded: false },
     ]);
+  });
+
+  it("embeds at publish the chunks whose embedding failed at upload", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    transcribesAs("Pressure shifts the equilibrium.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: false, reason: "provider_error", message: "HTTP 429" });
+    await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    adapters.embeddings.embed.mockReset();
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+
+    const response = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    const [stored] = await getDb()
+      .select({ embedded: isNotNull(segments.embedding) })
+      .from(segments)
+      .where(eq(segments.lectureId, lectureId));
+
+    expect(response.status).toBe(200);
+    expect(adapters.embeddings.embed).toHaveBeenCalledExactlyOnceWith(["Pressure shifts the equilibrium."], "document");
+    expect(stored).toEqual({ embedded: true });
+  });
+
+  it("refuses a chunk for a lecture that was published while it uploaded, and removes its audio", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    adapters.speechToText.transcribe.mockImplementation(async () => {
+      await getDb().update(lectures).set({ status: "published" }).where(eq(lectures.id, lectureId));
+      return { ok: true, value: { text: "Late chunk.", words: [], detectedLanguages: ["en"] } };
+    });
+
+    const response = await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
+    const stored = await getDb().select().from(segments).where(eq(segments.lectureId, lectureId));
+
+    expect(response.status).toBe(409);
+    expect(stored).toEqual([]);
+    expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([]);
   });
 
   it("deletes a segment and its stored audio", async () => {

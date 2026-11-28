@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { MicIcon } from "@/components/mic-icon";
 
 export type ClassNavItem = {
   label: string;
   href: string;
   /** The child route segment this item opens; null for the class home. */
   segment: string | null;
-  icon: "home" | "mic" | "record" | "wall";
+  icon: "home" | "record" | "wall";
 };
 
 export function ClassNav({ items }: { items: ClassNavItem[] }) {
@@ -44,7 +43,6 @@ export function ClassNav({ items }: { items: ClassNavItem[] }) {
 }
 
 function NavIcon({ icon }: { icon: ClassNavItem["icon"] }) {
-  if (icon === "mic") return <MicIcon className="size-6" />;
   return (
     <svg
       viewBox="0 0 24 24"

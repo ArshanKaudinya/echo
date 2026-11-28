@@ -31,7 +31,7 @@ describe("Gemini language model", () => {
 
     expect(languageModel.isConfigured()).toBe(false);
     await expect(
-      languageModel.complete({ instructions: "Be brief.", messages: [{ role: "user", content: "Hi" }] }),
+      languageModel.complete({ instructions: "Be brief.", messages: [{ role: "user", content: "Hi" }], maxOutputTokens: 100 }),
     ).resolves.toEqual({ ok: false, reason: "key_not_set", missing: ["GEMINI_API_KEY"] });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -85,6 +85,7 @@ describe("Gemini language model", () => {
     const result = await getLanguageModel().complete({
       instructions: "Be brief.",
       messages: [{ role: "user", content: "Hi" }],
+      maxOutputTokens: 100,
     });
 
     expect(result).toEqual({
@@ -108,6 +109,7 @@ describe("Gemini language model", () => {
     const result = await getLanguageModel().complete({
       instructions: "Be brief.",
       messages: [{ role: "user", content: "Hi" }],
+      maxOutputTokens: 100,
     });
 
     expect(result).toEqual({
@@ -133,6 +135,7 @@ describe("Gemini language model", () => {
     const result = await getLanguageModel().complete({
       instructions: "Be brief.",
       messages: [{ role: "user", content: "Hi" }],
+      maxOutputTokens: 100,
     });
 
     expect(result).toEqual({
@@ -214,6 +217,33 @@ describe("Gemini embeddings", () => {
       reason: "provider_error",
       message: `Gemini returned a 3072-dimension embedding; expected ${EMBEDDING_DIMENSIONS}.`,
     });
+  });
+
+  it("retries a request Gemini rejects as overloaded", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
+      .mockResolvedValueOnce(embeddingResponse(1));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getEmbeddings().embed(["Plants need light."], "document");
+
+    expect(result.ok).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a request Gemini rejects as invalid", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ error: { code: 400, message: "Bad input", status: "INVALID_ARGUMENT" } }, 400));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getEmbeddings().embed(["Plants need light."], "document");
+
+    expect(result.ok).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("stops starting new requests after one fails", async () => {

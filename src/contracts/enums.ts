@@ -27,6 +27,12 @@ export type FollowUpKind = (typeof FOLLOW_UP_KINDS)[number];
 export const STORAGE_KINDS = ["local", "s3", "vercel_blob"] as const;
 export type StorageKind = (typeof STORAGE_KINDS)[number];
 
+export const STORAGE_KIND_NAMES: Record<StorageKind, string> = {
+  local: "local disk",
+  s3: "S3 storage",
+  vercel_blob: "Vercel Blob",
+};
+
 export const CLASS_CODE_LENGTH = 6;
 export const CLASS_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 
@@ -49,3 +55,17 @@ export const MIN_HEARD_WORDS = 3;
 export const HEARING_FAILURES_BEFORE_TEXT_INPUT = 2;
 
 export const INSIGHT_BUCKET_MINUTES = 5;
+
+/** While the mic is held this long without speech, Echo says it is listening. */
+export const SILENT_HOLD_PROMPT_MS = 6_000;
+/** While recording, a level this long below speech shows "Move the phone closer". */
+export const QUIET_RECORDING_WARNING_MS = 10_000;
+
+export const MAX_DRAFT_FAQS = 5;
+export const MIN_QUESTIONS_FOR_FAQ_DRAFT = 2;
+
+/** Teacher-corrected answers to similar questions offered to the model alongside the segments. */
+export const TEACHER_ANSWERS_TOP_K = 2;
+
+export const SESSION_SECRET_STATUSES = ["configured", "ephemeral"] as const;
+export type SessionSecretStatus = (typeof SESSION_SECRET_STATUSES)[number];

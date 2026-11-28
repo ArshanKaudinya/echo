@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { activeStorageKind, getAudioStorage } from "@/server/storage";
+import { activeStorage, getAudioStorage } from "@/server/storage";
 
 function stubS3Env(values: {
   endpoint: string;
@@ -33,7 +33,7 @@ describe("audio storage selection", () => {
   it("uses local storage without a warning when no S3 variable is set", () => {
     stubS3Env({ endpoint: "", region: "", bucket: "", accessKeyId: "", secretAccessKey: "" });
 
-    expect(activeStorageKind()).toEqual({ kind: "local", warning: null });
+    expect(activeStorage()).toEqual({ kind: "local", warning: null });
     expect(getAudioStorage().kind).toBe("local");
   });
 
@@ -46,7 +46,7 @@ describe("audio storage selection", () => {
       secretAccessKey: "super-secret-value",
     });
 
-    expect(activeStorageKind()).toEqual({ kind: "s3", warning: null });
+    expect(activeStorage()).toEqual({ kind: "s3", warning: null });
     expect(getAudioStorage().kind).toBe("s3");
   });
 
@@ -59,11 +59,11 @@ describe("audio storage selection", () => {
       secretAccessKey: "   ",
     });
 
-    const active = activeStorageKind();
+    const active = activeStorage();
 
     expect(active.kind).toBe("local");
     expect(active.warning).toBe(
-      "S3 storage is partially configured (missing S3_BUCKET, S3_SECRET_ACCESS_KEY); using local storage instead.",
+      "S3 storage is partially configured (missing S3_BUCKET, S3_SECRET_ACCESS_KEY); using local disk instead.",
     );
     expect(getAudioStorage().kind).toBe("local");
   });
@@ -77,7 +77,7 @@ describe("audio storage selection", () => {
       secretAccessKey: "",
     });
 
-    const { warning } = activeStorageKind();
+    const { warning } = activeStorage();
 
     expect(warning).not.toBeNull();
     expect(warning).not.toContain("account-id");
@@ -90,7 +90,7 @@ describe("audio storage selection", () => {
     stubS3Env(noS3);
     stubVercelEnv({ vercel: "1", oidcToken: "oidc-token", blobStoreId: "store_abc123", blobReadWriteToken: "" });
 
-    expect(activeStorageKind()).toEqual({ kind: "vercel_blob", warning: null });
+    expect(activeStorage()).toEqual({ kind: "vercel_blob", warning: null });
     expect(getAudioStorage().kind).toBe("vercel_blob");
   });
 
@@ -98,21 +98,21 @@ describe("audio storage selection", () => {
     stubS3Env(noS3);
     stubVercelEnv({ vercel: "", oidcToken: "", blobStoreId: "", blobReadWriteToken: "vercel_blob_rw_abc_secret" });
 
-    expect(activeStorageKind()).toEqual({ kind: "vercel_blob", warning: null });
+    expect(activeStorage()).toEqual({ kind: "vercel_blob", warning: null });
   });
 
   it("does not treat an OIDC token without a store id as Vercel Blob", () => {
     stubS3Env(noS3);
     stubVercelEnv({ vercel: "", oidcToken: "oidc-token", blobStoreId: "", blobReadWriteToken: "" });
 
-    expect(activeStorageKind()).toEqual({ kind: "local", warning: null });
+    expect(activeStorage()).toEqual({ kind: "local", warning: null });
   });
 
   it("warns that local disk loses audio when running on Vercel without a Blob store", () => {
     stubS3Env(noS3);
     stubVercelEnv({ vercel: "1", oidcToken: "oidc-token", blobStoreId: "", blobReadWriteToken: "" });
 
-    expect(activeStorageKind()).toEqual({
+    expect(activeStorage()).toEqual({
       kind: "local",
       warning:
         "Local disk does not persist on Vercel, so recorded audio would be lost. Connect a Vercel Blob store to the project.",
@@ -129,17 +129,17 @@ describe("audio storage selection", () => {
     });
     stubVercelEnv({ vercel: "1", oidcToken: "oidc-token", blobStoreId: "store_abc123", blobReadWriteToken: "" });
 
-    expect(activeStorageKind()).toEqual({ kind: "s3", warning: null });
+    expect(activeStorage()).toEqual({ kind: "s3", warning: null });
   });
 
   it("falls back to Vercel Blob and says so when S3 is partially set", () => {
     stubS3Env({ endpoint: "https://account-id.r2.cloudflarestorage.com", region: "", bucket: "", accessKeyId: "", secretAccessKey: "" });
     stubVercelEnv({ vercel: "1", oidcToken: "oidc-token", blobStoreId: "store_abc123", blobReadWriteToken: "" });
 
-    expect(activeStorageKind()).toEqual({
+    expect(activeStorage()).toEqual({
       kind: "vercel_blob",
       warning:
-        "S3 storage is partially configured (missing S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY); using Vercel Blob storage instead.",
+        "S3 storage is partially configured (missing S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY); using Vercel Blob instead.",
     });
   });
 });

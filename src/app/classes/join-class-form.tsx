@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { JoinClassResponse } from "@/contracts/classes";
 import { CLASS_CODE_LENGTH } from "@/contracts/enums";
 import { card, primaryButton, textInput } from "@/components/styles";
-import { callApi, jsonPost } from "./call-api";
+import { callApi, jsonPost } from "@/app/call-api";
 import { JOIN_CLASS_COPY } from "./join-class-copy";
 
 type JoinState = { joinedName: string | null; error: string | null; code: string };
@@ -19,7 +19,7 @@ export function JoinClassForm() {
     const code = String(form.get("code") ?? "");
     const result = await callApi("/api/classes/join", jsonPost({ code }), JoinClassResponse);
     if (!result.ok) {
-      return { joinedName: null, error: result.code === "not_found" ? JOIN_CLASS_COPY.codeNotFound : result.message, code };
+      return { joinedName: null, error: result.failure.code === "not_found" ? JOIN_CLASS_COPY.codeNotFound : result.failure.message, code };
     }
     router.refresh();
     return { joinedName: result.data.class.name, error: null, code: "" };

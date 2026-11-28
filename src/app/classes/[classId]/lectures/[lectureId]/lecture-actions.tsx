@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { z } from "zod";
 import { LectureResponse } from "@/contracts/lectures";
 import { primaryButton, secondaryButton } from "@/components/styles";
-import { callApi, type ApiCall } from "../../../call-api";
+import { callApi, type ApiCall } from "@/app/call-api";
 
 function useLectureAction() {
   const router = useRouter();
@@ -17,7 +17,7 @@ function useLectureAction() {
       setError(null);
       const result = await action();
       if (!result.ok) {
-        setError(result.message);
+        setError(result.failure.message);
         return;
       }
       router.refresh();

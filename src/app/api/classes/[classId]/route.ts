@@ -3,7 +3,7 @@ import type { GetClassResponse } from "@/contracts/classes";
 import { getSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 
 export async function GET(_request: Request, { params }: RouteContext<"/api/classes/[classId]">) {
   const user = await getSession();
@@ -17,6 +17,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/clas
     if (!found) return apiError(404, "not_found", "That class doesn't exist.");
     return Response.json({ class: found } satisfies GetClassResponse);
   } catch (error) {
-    return databaseUnavailable("classes", error);
+    return failureResponse("classes", error);
   }
 }

@@ -8,6 +8,7 @@ export const Faq = z.object({
   question: z.string(),
   answer: z.string(),
   status: z.enum(FAQ_STATUSES),
+  askedCount: z.number().int().nonnegative(),
   approvedAt: IsoDateTime.nullable(),
 });
 export type Faq = z.infer<typeof Faq>;
@@ -29,3 +30,5 @@ export type UpdateFaqRequest = z.infer<typeof UpdateFaqRequest>;
 /** POST /api/faqs/[faqId]/approve (teacher) — "Approve" pins it to the Doubt Wall */
 export const FaqResponse = z.object({ faq: Faq });
 export type FaqResponse = z.infer<typeof FaqResponse>;
+
+/** DELETE /api/faqs/[faqId] (teacher) → 204 */

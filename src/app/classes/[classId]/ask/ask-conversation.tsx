@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { FOLLOW_UP_KINDS, HEARING_FAILURES_BEFORE_TEXT_INPUT, type FollowUpKind } from "@/contracts/enums";
+import {
+  FOLLOW_UP_KINDS,
+  HEARING_FAILURES_BEFORE_TEXT_INPUT,
+  type FollowUpKind,
+  type HomeLanguage,
+} from "@/contracts/enums";
 import { QuestionText, type AskQuestionRequest } from "@/contracts/questions";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { primaryButton, textInput } from "@/components/styles";
@@ -35,7 +40,14 @@ function newQuestionEntry(heardText: string, finalText: string): EntryContent {
   };
 }
 
-export function AskConversation({ classId, canHear }: { classId: string; canHear: boolean }) {
+type AskConversationProps = {
+  classId: string;
+  canHear: boolean;
+  /** The language the student added alongside English, used to pick a voice. */
+  homeLanguage: HomeLanguage | null;
+};
+
+export function AskConversation({ classId, canHear }: AskConversationProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [hearingFailures, setHearingFailures] = useState(0);
   const [speechToTextMissing, setSpeechToTextMissing] = useState(!canHear);
@@ -98,7 +110,7 @@ export function AskConversation({ classId, canHear }: { classId: string; canHear
   }
 
   function askNewQuestion(id: number, heardText: string, finalText: string) {
-    void send(id, { heardText, finalText, parentQuestionId: null, followUp: null, replyLanguage: null });
+    void send(id, { heardText, finalText, parentQuestionId: null, followUp: null });
   }
 
   function countHearingFailure(id: number, text: string) {
@@ -144,7 +156,6 @@ export function AskConversation({ classId, canHear }: { classId: string; canHear
       finalText,
       parentQuestionId: question.followUp?.parentQuestionId ?? null,
       followUp: question.followUp?.kind ?? null,
-      replyLanguage: null,
     });
   }
 
@@ -161,7 +172,7 @@ export function AskConversation({ classId, canHear }: { classId: string; canHear
         reply: { status: "waiting" },
       },
     });
-    void send(id, { heardText: "", finalText: label, parentQuestionId, followUp: kind, replyLanguage: null });
+    void send(id, { heardText: "", finalText: label, parentQuestionId, followUp: kind });
   }
 
   async function answerFromTextbook(id: number, questionId: string) {
@@ -171,7 +182,6 @@ export function AskConversation({ classId, canHear }: { classId: string; canHear
       setReply(id, { status: "not_covered", questionId, offer: "open", error: result.failure.message });
       return;
     }
-    if (result.data.answer.kind !== "from_textbook") return;
     setReply(id, { status: "answered", questionId, answer: result.data.answer });
     speech.speak(String(id), result.data.answer.text);
   }

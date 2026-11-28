@@ -80,7 +80,12 @@ describe("askQuestion", () => {
       ok: true,
       response: {
         questionId: LOGGED_QUESTION_ID,
-        answer: { kind: "from_class", text: "It shifts to fewer gas moles.", references: [moles.reference, pressure.reference] },
+        answer: {
+          kind: "from_class",
+          text: "It shifts to fewer gas moles.",
+          references: [moles.reference, pressure.reference],
+          checkedByTeacher: false,
+        },
       },
     });
     expect(fake.embed).toHaveBeenCalledWith(["Pressure badhane se kya hota hai?"], "query");

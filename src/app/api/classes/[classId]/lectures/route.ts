@@ -3,7 +3,7 @@ import { StartLectureRequest, type LectureResponse, type ListLecturesResponse } 
 import { getSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { apiError } from "@/server/http/api-error";
-import { databaseUnavailable } from "@/server/http/database-unavailable";
+import { failureResponse } from "@/server/http/route-failure";
 import { listLectures, startLecture } from "@/server/lectures/lectures";
 
 const CLASS_NOT_FOUND = "That class doesn't exist.";
@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/clas
     if (!(await findAccessibleClass(classId, user))) return apiError(404, "not_found", CLASS_NOT_FOUND);
     return Response.json({ lectures: await listLectures(classId, user) } satisfies ListLecturesResponse);
   } catch (error) {
-    return databaseUnavailable("lectures", error);
+    return failureResponse("lectures", error);
   }
 }
 
@@ -39,6 +39,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
     const lecture = await startLecture(classId, body.data.topic);
     return Response.json({ lecture } satisfies LectureResponse, { status: 201 });
   } catch (error) {
-    return databaseUnavailable("lectures", error);
+    return failureResponse("lectures", error);
   }
 }
