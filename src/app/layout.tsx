@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Literata, Mukta } from "next/font/google";
+import type { AppLanguage } from "@/contracts/enums";
+import { getMessages } from "@/i18n/messages";
+import { viewerLanguageOrEnglish } from "./viewer-language-or-english";
 import "./globals.css";
 
 const literata = Literata({ weight: ["500", "600"], subsets: ["latin"], display: "swap", variable: "--font-literata" });
@@ -17,10 +20,15 @@ const plexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
 });
 
+const { shell } = getMessages("en");
+
 export const metadata: Metadata = {
-  title: "Echo",
-  description: "Replay your teacher's lectures and ask doubts about any line.",
+  title: { default: shell.appName, template: `%s · ${shell.appName}` },
+  description: shell.description,
+  openGraph: { title: shell.appName, description: shell.description, siteName: shell.appName, type: "website" },
 };
+
+const LANG_TAG: Record<AppLanguage, string> = { en: "en-IN", hi: "hi" };
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -28,9 +36,10 @@ export const viewport: Viewport = {
   themeColor: "#faf8f3",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const language = await viewerLanguageOrEnglish();
   return (
-    <html lang="en-IN" className={`${literata.variable} ${mukta.variable} ${plexMono.variable} h-full`}>
+    <html lang={LANG_TAG[language]} className={`${literata.variable} ${mukta.variable} ${plexMono.variable} h-full`}>
       <body className="flex min-h-full flex-col bg-canvas font-sans text-ink">
         {children}
       </body>

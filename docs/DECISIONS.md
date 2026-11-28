@@ -95,6 +95,7 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 - **Context:** The design comes with exact colours, sizes and fonts.
 - **Decision:** Tailwind v4 `@theme` tokens in `src/app/globals.css` with the default palette reset, a three-line `cx`, and variant maps in `src/components/ui`. No clsx, cva or tailwind-merge. Fonts through `next/font`: Literata, Mukta and IBM Plex Mono.
 - **Consequences:** Off-token colours don't compile, and there are no styling dependencies. Conflicting classes aren't merged, so building blocks take variants rather than arbitrary class overrides.
+- **Hex exceptions:** browsers read some colours outside CSS, so these copy token values by hand: `viewport.themeColor` in `src/app/layout.tsx`, `background_color` and `theme_color` in `src/app/manifest.ts` (`canvas`), and `src/app/icon.svg` (`ink`, `canvas`, `highlight-strong`). The PNG icons in `src/app/apple-icon.png` and `public/icons/` are rendered from `icon.svg`; re-render them when it changes.
 
 ### Mukta's Devanagari subset preloads for everyone
 

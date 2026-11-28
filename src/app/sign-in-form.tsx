@@ -14,10 +14,13 @@ type SignInState = { error: string | null; name: string };
 
 const INITIAL_STATE: SignInState = { error: null, name: "" };
 
-/** Tailwind's `sm`: from here a student lands on a lecture beside the list rather than on the list alone. */
-const WIDE_SCREEN_QUERY = "(min-width: 40rem)";
+type SignInFormProps = {
+  nameMaxLength: number | undefined;
+  /** A student goes here after signing in; already checked by `safeNextPath`. */
+  next: string | null;
+};
 
-export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefined }) {
+export function SignInForm({ nameMaxLength, next }: SignInFormProps) {
   const { shell } = useMessages();
   const router = useRouter();
   const [role, setRole] = useState<Role>("student");
@@ -27,11 +30,8 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
     const result = await callApi("/api/session", jsonPost({ name, role: form.get("role") }), SignInResponse);
     if (!result.ok) return { name, error: result.failure.message };
 
-    if (result.data.user.role === "student" && window.matchMedia(WIDE_SCREEN_QUERY).matches) {
-      router.replace("/lectures?open=continue");
-    } else {
-      router.refresh();
-    }
+    router.replace(result.data.user.role === "student" && next ? next : "/");
+    router.refresh();
     return { name, error: null };
   }
 
@@ -48,17 +48,22 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
         maxLength={nameMaxLength}
         defaultValue={state.name}
       />
-      <SegmentedControl
-        legend={shell.roleLegend}
-        name="role"
-        layout="fill"
-        options={[
-          { value: "teacher", label: shell.roleTeacher },
-          { value: "student", label: shell.roleStudent },
-        ]}
-        value={role}
-        onChange={setRole}
-      />
+      <div className="flex flex-col gap-2">
+        <SegmentedControl
+          legend={shell.roleLegend}
+          name="role"
+          layout="fill"
+          options={[
+            { value: "teacher", label: shell.roleTeacher },
+            { value: "student", label: shell.roleStudent },
+          ]}
+          value={role}
+          onChange={setRole}
+        />
+        <p className="text-14 leading-normal text-ink-soft">
+          {role === "teacher" ? shell.roleHintTeacher : shell.roleHintStudent}
+        </p>
+      </div>
       {state.error && (
         <p role="alert" className="text-14 leading-normal text-danger">
           {state.error}
@@ -67,6 +72,7 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
       <Button type="submit" variant="primary" size={48} pending={isPending}>
         {shell.signIn}
       </Button>
+      <p className="text-13 leading-normal text-ink-faint">{shell.noPasswordNote}</p>
     </form>
   );
 }

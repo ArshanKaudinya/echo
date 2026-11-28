@@ -9,7 +9,13 @@ export type ApiCall<T> = { ok: true; data: T } | { ok: false; failure: ApiFailur
 const UNREACHABLE = "Couldn't reach Echo. Check your connection and try again.";
 const UNEXPECTED = "Echo sent a reply it didn't understand. Please try again.";
 
-/** The one way the browser calls Echo's API. Never throws: network failures, error replies and malformed bodies all come back as `ok: false`. */
+const SIGN_IN_URL = "/api/session";
+const SESSION_EXPIRED_PATH = "/?expired=1";
+
+/**
+ * The one way the browser calls Echo's API. Never throws: network failures, error replies and malformed bodies all come back as `ok: false`.
+ * An expired session also sends the browser back to sign-in with a full page load, which drops every page cached for the old session.
+ */
 export async function callApi<T>(url: string, init: RequestInit, schema: z.ZodType<T>): Promise<ApiCall<T>> {
   const response = await fetch(url, init).catch(() => null);
   if (!response) return failed(null, null, UNREACHABLE);
@@ -17,6 +23,9 @@ export async function callApi<T>(url: string, init: RequestInit, schema: z.ZodTy
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = ApiError.safeParse(body);
+    if (error.success && isSessionExpiry(url, response.status, error.data.error.code)) {
+      window.location.assign(new URL(SESSION_EXPIRED_PATH, window.location.origin));
+    }
     return error.success
       ? failed(response.status, error.data.error.code, error.data.error.message)
       : failed(response.status, null, UNEXPECTED);
@@ -36,6 +45,10 @@ export function jsonPost(body: unknown): RequestInit {
 
 export function jsonRequest(method: "POST" | "PUT" | "PATCH", body: unknown): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+function isSessionExpiry(url: string, status: number, code: ApiErrorCode): boolean {
+  return status === 401 && code === "unauthenticated" && url !== SIGN_IN_URL;
 }
 
 function failed(status: number | null, code: ApiErrorCode | null, message: string): ApiCall<never> {
