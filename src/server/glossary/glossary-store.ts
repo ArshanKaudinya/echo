@@ -1,23 +1,21 @@
 import "server-only";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
-import type { GlossaryTerm } from "@/contracts/glossary";
 import type { Lecture } from "@/contracts/lectures";
 import { getDb } from "@/db/client";
 import { glossaryTerms, lectures, segments } from "@/db/schema";
 
 export type GlossaryLecture = Pick<Lecture, "id" | "classId">;
 
-const termColumns = { id: glossaryTerms.id, term: glossaryTerms.term };
 const byTerm = asc(sql`lower(${glossaryTerms.term})`);
 
 /**
  * Replaces the lecture's terms and marks its glossary built. A term the class already has from another lecture stays
  * with that lecture, so each term is stored once per class and is listed under the lecture that first taught it.
  */
-export async function replaceLectureTerms(lecture: GlossaryLecture, terms: readonly string[]): Promise<GlossaryTerm[]> {
-  return getDb().transaction(async (tx) => {
+export async function replaceLectureTerms(lecture: GlossaryLecture, terms: readonly string[]): Promise<void> {
+  await getDb().transaction(async (tx) => {
     const [locked] = await tx.select({ id: lectures.id }).from(lectures).where(eq(lectures.id, lecture.id)).for("update");
-    if (!locked) return [];
+    if (!locked) return;
 
     await tx.delete(glossaryTerms).where(eq(glossaryTerms.lectureId, lecture.id));
     if (terms.length > 0) {
@@ -27,12 +25,7 @@ export async function replaceLectureTerms(lecture: GlossaryLecture, terms: reado
         .onConflictDoNothing();
     }
     await tx.update(lectures).set({ glossaryBuiltAt: new Date() }).where(eq(lectures.id, lecture.id));
-    return tx.select(termColumns).from(glossaryTerms).where(eq(glossaryTerms.lectureId, lecture.id)).orderBy(byTerm);
   });
-}
-
-export function listLectureTerms(lectureId: string): Promise<GlossaryTerm[]> {
-  return getDb().select(termColumns).from(glossaryTerms).where(eq(glossaryTerms.lectureId, lectureId)).orderBy(byTerm);
 }
 
 /** Terms from the class's published lectures, newest lecture first. */

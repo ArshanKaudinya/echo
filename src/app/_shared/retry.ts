@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 const FIRST_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 30_000;
 
@@ -19,22 +17,4 @@ export function waitForRetry(ms: number): Promise<void> {
     const timer = setTimeout(finish, ms);
     window.addEventListener("online", finish);
   });
-}
-
-function subscribeToConnectivity(onChange: () => void): () => void {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-}
-
-/** Whether the browser believes it is online; server rendering assumes it is. */
-export function useOnline(): boolean {
-  return useSyncExternalStore(
-    subscribeToConnectivity,
-    () => navigator.onLine,
-    () => true,
-  );
 }

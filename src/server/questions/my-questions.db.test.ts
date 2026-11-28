@@ -160,22 +160,15 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
     expect(statuses).toEqual({ [cleared.id]: "cleared", [waiting.id]: "unclear" });
   });
 
-  it("leaves out follow-ups, questions without a lecture and other students' questions", async () => {
+  it("leaves out questions without a lecture and other students' questions", async () => {
     const student = await createUser("Aarav", "student");
     const classmate = await createUser("Diya", "student");
     const plants = await createLecture("Nutrition in Plants");
-    const root = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
-    await createQuestion({
-      classId: plants.classId,
-      studentId: student.id,
-      lectureId: plants.id,
-      parentQuestionId: root.id,
-      followUpKind: "simpler",
-    });
+    const own = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
     await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: null });
     await createQuestion({ classId: plants.classId, studentId: classmate.id, lectureId: plants.id });
 
-    expect((await listMyQuestions(student.id)).map((question) => question.id)).toEqual([root.id]);
+    expect((await listMyQuestions(student.id)).map((question) => question.id)).toEqual([own.id]);
   });
 
   it("narrows the list to one lecture", async () => {

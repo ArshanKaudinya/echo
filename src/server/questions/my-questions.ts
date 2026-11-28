@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LineRef } from "@/contracts/lines";
 import type { MyQuestion, MyQuestionListItem } from "@/contracts/student";
@@ -28,7 +28,7 @@ export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<
   return { id: row.id, createdAt: row.createdAt.toISOString() };
 }
 
-/** The student's questions about lectures, newest first; follow-ups and questions from before lectures are left out. */
+/** The student's questions about lectures, newest first; questions from before lectures are left out. */
 export async function listMyQuestions(
   studentId: string,
   options: { lectureId?: string } = {},
@@ -72,7 +72,7 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
     .leftJoin(contextLines, eq(contextLines.id, questions.contextLineId))
     .leftJoin(citedLines, eq(citedLines.id, questions.citedLineId))
     .leftJoin(doubts, eq(doubts.questionId, questions.id))
-    .where(and(eq(questions.studentId, studentId), isNull(questions.parentQuestionId), condition))
+    .where(and(eq(questions.studentId, studentId), condition))
     .orderBy(desc(questions.createdAt), desc(questions.id));
 }
 

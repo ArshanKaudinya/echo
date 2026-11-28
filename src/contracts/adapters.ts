@@ -1,4 +1,4 @@
-import type { HomeLanguage, StorageKind } from "./enums";
+import type { SpeechHintLanguage, StorageKind } from "./enums";
 
 export type AdapterFailure =
   | { ok: false; reason: "key_not_set"; missing: readonly string[] }
@@ -12,8 +12,8 @@ export interface AudioInput {
 }
 
 export interface TranscribeOptions {
-  /** Home languages Deepgram listens for alongside English. */
-  languageHints?: readonly HomeLanguage[];
+  /** Languages Deepgram listens for alongside English. */
+  languageHints?: readonly SpeechHintLanguage[];
   /** Domain terms to boost, e.g. the class glossary. */
   keyTerms?: readonly string[];
 }

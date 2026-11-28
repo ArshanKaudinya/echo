@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { QuestionStatus } from "@/contracts/enums";
 import type { MyQuestion, QuestionOutcomeRequest } from "@/contracts/student";
 import { getDb } from "@/db/client";
@@ -31,7 +31,6 @@ export async function recordQuestionOutcome(
     eq(questions.id, questionId),
     eq(questions.studentId, studentId),
     isNotNull(questions.lectureId),
-    isNull(questions.parentQuestionId),
   );
 
   const recorded = await getDb().transaction(async (tx) => {

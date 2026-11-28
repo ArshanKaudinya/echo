@@ -29,6 +29,13 @@
       "when": 1795876014022,
       "tag": "0003_lecture_replay",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795879760913,
+      "tag": "0004_retire_old_features",
+      "breakpoints": true
     }
   ]
 }

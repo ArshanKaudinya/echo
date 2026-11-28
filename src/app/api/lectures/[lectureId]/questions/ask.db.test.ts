@@ -206,7 +206,6 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
       contextLineId: pores.id,
       citedLineId: pores.id,
       status: "answered",
-      parentQuestionId: null,
     });
   });
 

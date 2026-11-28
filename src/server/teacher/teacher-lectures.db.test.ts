@@ -90,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)("listTeacherLectures against a real database",
     ]);
   });
 
-  it("counts root questions about each lecture, not follow-ups, and measures it by its last segment", async () => {
+  it("counts the questions about each lecture and measures it by its last segment", async () => {
     const teacherId = await createUser("Mr Rao", "teacher");
     const studentId = await createUser("Asha", "student");
     const classId = await createClass(teacherId);
@@ -104,23 +104,13 @@ describe.skipIf(!testDatabaseUrl)("listTeacherLectures against a real database",
         { lectureId: lecture!.id, position: 0, startMs: 0, endMs: 30_000, text: "Inertia.", transcription: "transcribed", audioPath: "a/0" },
         { lectureId: lecture!.id, position: 1, startMs: 30_000, endMs: 54_500, text: "Force.", transcription: "transcribed", audioPath: "a/1" },
       ]);
-    const [root] = await getDb()
+    await getDb()
       .insert(questions)
       .values([
         { classId, studentId, lectureId: lecture!.id, heardText: "What is inertia?", finalText: "What is inertia?" },
         { classId, studentId, lectureId: lecture!.id, heardText: "What is force?", finalText: "What is force?" },
         { classId, studentId, heardText: "Unrelated", finalText: "Unrelated" },
-      ])
-      .returning({ id: questions.id });
-    await getDb().insert(questions).values({
-      classId,
-      studentId,
-      lectureId: lecture!.id,
-      parentQuestionId: root!.id,
-      followUpKind: "simpler",
-      heardText: "Simpler please",
-      finalText: "Simpler please",
-    });
+      ]);
 
     const [summary] = await listTeacherLectures(classId);
 

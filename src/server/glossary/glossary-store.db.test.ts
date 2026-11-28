@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { LectureStatus } from "@/contracts/enums";
 import { getDb, getPool } from "@/db/client";
 import { classes, glossaryTerms, lectures, segments, users } from "@/db/schema";
-import { listClassTerms, listLectureTerms, readLectureTranscript, replaceLectureTerms } from "./glossary-store";
+import { listClassTerms, readLectureTranscript, replaceLectureTerms } from "./glossary-store";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -38,16 +38,21 @@ describe.skipIf(!testDatabaseUrl)("glossary store against a real database", () =
     return { id: row.id, classId };
   }
 
+  async function termsOf(lectureId: string): Promise<string[]> {
+    const rows = await getDb().select({ term: glossaryTerms.term }).from(glossaryTerms).where(eq(glossaryTerms.lectureId, lectureId));
+    return rows.map((row) => row.term).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  }
+
   it("stores a term once per class whatever its case, under the lecture that first had it", async () => {
     const classId = await createClass();
     const first = await createLecture(classId, "published", new Date("2026-10-01T10:00:00Z"));
     const second = await createLecture(classId, "published", new Date("2026-10-08T10:00:00Z"));
 
-    const firstTerms = await replaceLectureTerms(first, ["Le Chatelier", "Catalyst"]);
-    const secondTerms = await replaceLectureTerms(second, ["catalyst", "CATALYST", "enthalpy"]);
+    await replaceLectureTerms(first, ["Le Chatelier", "Catalyst"]);
+    await replaceLectureTerms(second, ["catalyst", "CATALYST", "enthalpy"]);
 
-    expect(firstTerms.map((term) => term.term)).toEqual(["Catalyst", "Le Chatelier"]);
-    expect(secondTerms.map((term) => term.term)).toEqual(["enthalpy"]);
+    expect(await termsOf(first.id)).toEqual(["Catalyst", "Le Chatelier"]);
+    expect(await termsOf(second.id)).toEqual(["enthalpy"]);
     expect(await listClassTerms(classId)).toEqual(["enthalpy", "Catalyst", "Le Chatelier"]);
   });
 
@@ -56,11 +61,10 @@ describe.skipIf(!testDatabaseUrl)("glossary store against a real database", () =
     const lecture = await createLecture(classId, "published", new Date());
 
     await replaceLectureTerms(lecture, ["catalyst", "enthalpy"]);
-    const rebuilt = await replaceLectureTerms(lecture, ["entropy"]);
+    await replaceLectureTerms(lecture, ["entropy"]);
     const [row] = await getDb().select({ glossaryBuiltAt: lectures.glossaryBuiltAt }).from(lectures).where(eq(lectures.id, lecture.id));
 
-    expect(rebuilt).toEqual([{ id: expect.any(String), term: "entropy" }]);
-    expect(await listLectureTerms(lecture.id)).toEqual(rebuilt);
+    expect(await termsOf(lecture.id)).toEqual(["entropy"]);
     expect(row?.glossaryBuiltAt).toBeInstanceOf(Date);
   });
 
@@ -68,10 +72,10 @@ describe.skipIf(!testDatabaseUrl)("glossary store against a real database", () =
     const classId = await createClass();
     const lecture = await createLecture(classId, "published", new Date());
 
-    const terms = await replaceLectureTerms(lecture, []);
+    await replaceLectureTerms(lecture, []);
     const [row] = await getDb().select({ glossaryBuiltAt: lectures.glossaryBuiltAt }).from(lectures).where(eq(lectures.id, lecture.id));
 
-    expect(terms).toEqual([]);
+    expect(await termsOf(lecture.id)).toEqual([]);
     expect(row?.glossaryBuiltAt).toBeInstanceOf(Date);
   });
 
@@ -100,7 +104,9 @@ describe.skipIf(!testDatabaseUrl)("glossary store against a real database", () =
     const lecture = await createLecture(classId, "published", new Date());
     await getDb().delete(lectures).where(eq(lectures.id, lecture.id));
 
-    expect(await replaceLectureTerms(lecture, ["catalyst"])).toEqual([]);
+    await replaceLectureTerms(lecture, ["catalyst"]);
+
+    expect(await getDb().select().from(glossaryTerms).where(eq(glossaryTerms.classId, classId))).toEqual([]);
   });
 
   it("reads a lecture's transcribed text in recording order, skipping empty chunks", async () => {

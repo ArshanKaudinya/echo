@@ -13,16 +13,12 @@ import {
   uuid,
   varchar,
   vector,
-  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import {
   ANSWER_LANGUAGES,
   APP_LANGUAGES,
   CLASS_CODE_LENGTH,
   EMBEDDING_DIMENSIONS,
-  FAQ_STATUSES,
-  FOLLOW_UP_KINDS,
-  HOME_LANGUAGES,
   LECTURE_STATUSES,
   QUESTION_STATUSES,
   ROLES,
@@ -32,10 +28,7 @@ import {
 
 export const roleEnum = pgEnum("role", ROLES);
 export const lectureStatusEnum = pgEnum("lecture_status", LECTURE_STATUSES);
-export const faqStatusEnum = pgEnum("faq_status", FAQ_STATUSES);
-export const homeLanguageEnum = pgEnum("home_language", HOME_LANGUAGES);
 export const transcriptionOutcomeEnum = pgEnum("transcription_outcome", TRANSCRIPTION_OUTCOMES);
-export const followUpKindEnum = pgEnum("follow_up_kind", FOLLOW_UP_KINDS);
 export const questionStatusEnum = pgEnum("question_status", QUESTION_STATUSES);
 export const appLanguageEnum = pgEnum("app_language", APP_LANGUAGES);
 export const answerLanguageEnum = pgEnum("answer_language", ANSWER_LANGUAGES);
@@ -48,7 +41,6 @@ export const users = pgTable("users", {
   id: id(),
   name: text("name").notNull(),
   role: roleEnum("role").notNull(),
-  homeLanguage: homeLanguageEnum("home_language"),
   appLanguage: appLanguageEnum("app_language").notNull().default("en"),
   answerLanguage: answerLanguageEnum("answer_language").notNull().default("en"),
   textSize: textSizeEnum("text_size").notNull().default("M"),
@@ -186,51 +178,17 @@ export const questions = pgTable(
     contextLineId: uuid("context_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     status: questionStatusEnum("status").notNull().default("answered"),
-    parentQuestionId: uuid("parent_question_id").references((): AnyPgColumn => questions.id, {
-      onDelete: "cascade",
-    }),
-    followUpKind: followUpKindEnum("follow_up_kind"),
     heardText: text("heard_text").notNull(),
     finalText: text("final_text").notNull(),
-    /** Set on root questions only; follow-ups reuse their root's. */
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     answer: text("answer"),
     notCovered: boolean("not_covered").notNull().default(false),
-    teacherAnswer: text("teacher_answer"),
-    teacherCorrectedAt: timestamp("teacher_corrected_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     index("questions_class_created_idx").on(t.classId, t.createdAt),
     index("questions_lecture_idx").on(t.lectureId),
     index("questions_student_created_idx").on(t.studentId, t.createdAt),
-    index("questions_parent_idx").on(t.parentQuestionId),
-    index("questions_class_teacher_answer_idx").on(t.classId).where(sql`${t.teacherAnswer} is not null`),
-    check(
-      "questions_teacher_correction_pair",
-      sql`(${t.teacherAnswer} is null) = (${t.teacherCorrectedAt} is null)`,
-    ),
-    check(
-      "questions_follow_up_has_parent",
-      sql`${t.followUpKind} is null or ${t.parentQuestionId} is not null`,
-    ),
-  ],
-);
-
-export const questionSegments = pgTable(
-  "question_segments",
-  {
-    questionId: uuid("question_id")
-      .notNull()
-      .references(() => questions.id, { onDelete: "cascade" }),
-    segmentId: uuid("segment_id")
-      .notNull()
-      .references(() => segments.id, { onDelete: "cascade" }),
-    rank: integer("rank").notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.questionId, t.segmentId] }),
-    index("question_segments_segment_idx").on(t.segmentId),
   ],
 );
 
@@ -273,23 +231,6 @@ export const doubtVotes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.doubtId, t.userId] })],
-);
-
-export const faqs = pgTable(
-  "faqs",
-  {
-    id: id(),
-    lectureId: uuid("lecture_id")
-      .notNull()
-      .references(() => lectures.id, { onDelete: "cascade" }),
-    question: text("question").notNull(),
-    answer: text("answer").notNull(),
-    status: faqStatusEnum("status").notNull().default("draft"),
-    askedCount: integer("asked_count").notNull().default(0),
-    approvedAt: timestamp("approved_at", { withTimezone: true }),
-    createdAt: createdAt(),
-  },
-  (t) => [index("faqs_lecture_status_idx").on(t.lectureId, t.status)],
 );
 
 export const glossaryTerms = pgTable(

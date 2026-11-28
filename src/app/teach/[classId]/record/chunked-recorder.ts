@@ -1,11 +1,8 @@
-import { elapsedMs, IDLE_CLOCK, pauseClock, runClock } from "./recording-clock";
 import type { ChunkTiming } from "./upload-queue";
 
 export type RecordedChunk = ChunkTiming & { audio: Blob };
 
 export type ChunkedRecorder = {
-  pause(): void;
-  resume(): void;
   /** Resolves after the final chunk has been handed to `onChunk`. */
   stop(): Promise<void>;
   elapsedMs(): number;
@@ -14,8 +11,8 @@ export type ChunkedRecorder = {
 const AUDIO_BITS_PER_SECOND = 64_000;
 
 /**
- * Records `stream` as a series of standalone files: every `chunkMs` of recorded time, and on every pause,
- * the current MediaRecorder is stopped and a fresh one started, so each chunk plays on its own.
+ * Records `stream` as a series of standalone files: every `chunkMs` the current MediaRecorder is stopped
+ * and a fresh one started, so each chunk plays on its own.
  */
 export function startChunkedRecorder({
   stream,
@@ -30,13 +27,14 @@ export function startChunkedRecorder({
   onChunk: (chunk: RecordedChunk) => void;
   onError: (error: unknown) => void;
 }): ChunkedRecorder {
-  let clock = runClock(IDLE_CLOCK, performance.now());
+  const startedAt = performance.now();
+  let stoppedAt: number | null = null;
   let nextPosition = 0;
   let finishCurrentChunk: (() => Promise<void>) | null = null;
   let rotationTimer: ReturnType<typeof setTimeout> | undefined;
 
   function recordedMs() {
-    return elapsedMs(clock, performance.now());
+    return Math.round((stoppedAt ?? performance.now()) - startedAt);
   }
 
   function startChunk() {
@@ -84,25 +82,9 @@ export function startChunkedRecorder({
   startChunk();
 
   return {
-    pause() {
-      if (!finishCurrentChunk) return;
-      void finishChunk();
-      clock = pauseClock(clock, performance.now());
-    },
-    /** Throws when recording can't restart, e.g. because the microphone was taken; the clock stays paused. */
-    resume() {
-      if (finishCurrentChunk) return;
-      clock = runClock(clock, performance.now());
-      try {
-        startChunk();
-      } catch (error) {
-        clock = pauseClock(clock, performance.now());
-        throw error;
-      }
-    },
     async stop() {
       const finished = finishChunk();
-      clock = pauseClock(clock, performance.now());
+      stoppedAt ??= performance.now();
       await finished;
     },
     elapsedMs: recordedMs,

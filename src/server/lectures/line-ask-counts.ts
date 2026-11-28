@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { questions } from "@/db/schema";
 
@@ -12,7 +12,7 @@ export async function countAsksByLine(lectureId: string): Promise<Record<string,
   const rows = await getDb()
     .select({ lineId, count: sql<number>`count(*)::int` })
     .from(questions)
-    .where(and(eq(questions.lectureId, lectureId), isNull(questions.parentQuestionId)))
+    .where(eq(questions.lectureId, lectureId))
     .groupBy(lineId);
   return Object.fromEntries(rows.flatMap(({ lineId, count }) => (lineId === null ? [] : [[lineId, count]])));
 }

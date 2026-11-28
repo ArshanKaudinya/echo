@@ -6,7 +6,7 @@ import { qualifiedColumn } from "@/db/qualified-column";
 import { lectures, questions } from "@/db/schema";
 import { lectureDurationMsSql } from "@/server/lectures/lecture-duration";
 
-const rootQuestionCount = sql<number>`(select count(*) from ${questions} where ${questions.lectureId} = ${qualifiedColumn(lectures.id)} and ${questions.parentQuestionId} is null)::int`;
+const questionCount = sql<number>`(select count(*) from ${questions} where ${questions.lectureId} = ${qualifiedColumn(lectures.id)})::int`;
 
 export function selectTeacherLectureSummaries() {
   return getDb()
@@ -18,7 +18,7 @@ export function selectTeacherLectureSummaries() {
       startedAt: lectures.startedAt,
       publishedAt: lectures.publishedAt,
       durationMs: lectureDurationMsSql(lectures.id),
-      askCount: rootQuestionCount,
+      askCount: questionCount,
     })
     .from(lectures)
     .$dynamic();

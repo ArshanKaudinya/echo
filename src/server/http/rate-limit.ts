@@ -14,7 +14,7 @@ export const RATE_LIMITS = {
   transcription: { limit: 30, windowMs: MINUTE_MS },
   /** Per teacher and lecture: a chunk every 30 s, plus retries and a resent backlog. */
   segmentUpload: { limit: 20, windowMs: MINUTE_MS },
-  /** Per teacher: publishing, building a glossary, drafting FAQs. */
+  /** Per teacher: publishing, which embeds the lecture and then builds its glossary. */
   teacherModelCall: { limit: 10, windowMs: HOUR_MS },
 } as const satisfies Record<string, RateLimitPolicy>;
 
