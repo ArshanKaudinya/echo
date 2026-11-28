@@ -5,7 +5,7 @@ set -u
 if [ -z "${SESSION_SECRET:-}" ]; then
   secret_file=/data/secrets/session-secret
   if [ ! -s "$secret_file" ]; then
-    node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))" > "$secret_file"
+    (umask 077 && node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))" > "$secret_file")
   fi
   SESSION_SECRET=$(cat "$secret_file")
   export SESSION_SECRET
