@@ -58,7 +58,12 @@ Design decisions and the cut list are in [DECISIONS.md](DECISIONS.md); flows and
   - Everything the runs created was deleted.
 - Fresh clone of `phase-2` with no `.env`, `docker compose up --build`: both containers healthy, migrations 0000–0002 applied, the session secret generated on the `secrets` volume (health reports it as configured), and the main page returned 200. With no keys: a chunk upload saved audio as `key_not_set`, publishing worked, Insights returned an empty bucket, Draft FAQs refused with 409 (too few questions), home language saved, asking returned 503 "Embeddings key not set", transcribing returned 503 "Speech-to-text key not set", the Doubt Wall was empty, every teacher and student page returned 200 with its key notices, sessions survived `docker compose restart app`, and the server logged no errors.
 - Vercel preview build of `phase-2` succeeded (preview deployments have no database variables, so they never migrate production).
-- **Production:** results to be added after the merge to `main`.
+- **Production** (`main` at `f5c245d`, https://echo-pi-eight.vercel.app): `/api/health` reports the database connected, Vercel Blob storage, all three adapters and the session secret configured. Migration 0002 is applied on Neon. `e2e:core` and `e2e:features` both passed against production:
+  - transcribe: stt 586 ms, total 634 ms;
+  - typed question: embed 373 ms, retrieve 6 ms, llm 1020 ms, total 1416 ms; follow-up total 586 ms (embedding reused);
+  - "This builds on the 29 October class." appeared; the glossary was built by `after()` from the publish;
+  - doubt rules, anonymity, FAQ draft ("asked by 3"), approve and pin all behaved as expected; a paraphrase used the teacher's correction at cosine distance 0.063;
+  - afterwards Neon's content tables were back to their earlier counts (1 lecture, 3 questions, 2 users, no doubts, FAQs or glossary terms).
 
 ### Not yet verified (needs a phone)
 
