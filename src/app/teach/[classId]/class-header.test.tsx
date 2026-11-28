@@ -2,7 +2,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TeacherHeader } from "./teacher-header";
+import { ClassHeader } from "./class-header";
+import { ClassChoiceProvider } from "./class-picker";
 
 const push = vi.hoisted(() => vi.fn());
 
@@ -21,22 +22,28 @@ const classes = [
   { id: "c2", name: "Class 8-C", subject: null },
 ];
 
-describe("TeacherHeader", () => {
-  it("labels the current class with its subject and marks Lectures as the current tab", () => {
-    render(<TeacherHeader teacherName="Ms. Verma" classId="c1" classes={classes} />);
+function renderHeader() {
+  return render(
+    <ClassChoiceProvider classId="c1" classes={classes}>
+      <ClassHeader teacherName="Ms. Verma" classId="c1" />
+    </ClassChoiceProvider>,
+  );
+}
 
-    const [widePicker] = screen.getAllByRole("combobox", { name: "Class" });
-    expect(widePicker!.textContent).toBe("Class 7-B · Science");
+describe("ClassHeader", () => {
+  it("labels the current class with its subject and marks Lectures as the current tab", () => {
+    renderHeader();
+
+    expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Class 7-B · Science");
     expect(screen.getByRole("link", { name: "Lectures" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Record" }).getAttribute("href")).toBe("/teach/c1/record");
   });
 
   it("goes to the picked class", async () => {
     const user = userEvent.setup();
-    render(<TeacherHeader teacherName="Ms. Verma" classId="c1" classes={classes} />);
+    renderHeader();
 
-    const [widePicker] = screen.getAllByRole("combobox", { name: "Class" });
-    await user.click(widePicker!);
+    await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(screen.getByRole("option", { name: "Class 8-C" }));
 
     expect(push).toHaveBeenCalledWith("/teach/c2");
@@ -44,10 +51,9 @@ describe("TeacherHeader", () => {
 
   it("goes to class creation from the last option", async () => {
     const user = userEvent.setup();
-    render(<TeacherHeader teacherName="Ms. Verma" classId="c1" classes={classes} />);
+    renderHeader();
 
-    const [, phonePicker] = screen.getAllByRole("combobox", { name: "Class" });
-    await user.click(phonePicker!);
+    await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(screen.getByRole("option", { name: "+ New class" }));
 
     expect(push).toHaveBeenCalledWith("/teach/new");

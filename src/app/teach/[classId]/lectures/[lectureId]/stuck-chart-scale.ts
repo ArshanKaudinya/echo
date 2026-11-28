@@ -4,6 +4,7 @@ const HIGH_SHARE = 0.6;
 const MEDIUM_SHARE = 0.3;
 const AXIS_FRACTIONS = [0, 0.25, 0.5, 0.75, 1];
 const MINUTE_MS = 60_000;
+const SECOND_MS = 1000;
 
 export type StuckTone = "high" | "medium" | "low";
 
@@ -19,7 +20,12 @@ export function stuckBar(value: number, max: number): StuckBar {
   };
 }
 
-/** Whole minutes at 0, 25, 50, 75 and 100% of the lecture. */
-export function stuckAxisMinutes(durationMs: number): number[] {
-  return AXIS_FRACTIONS.map((fraction) => Math.round((fraction * durationMs) / MINUTE_MS));
+export type StuckAxis = { unit: "minutes"; ticks: number[] } | { unit: "clock"; ticksMs: number[] };
+
+/** Whole minutes at 0, 25, 50, 75 and 100% of the lecture; when those repeat (under 4 minutes), whole seconds instead, each shown once. */
+export function stuckAxis(durationMs: number): StuckAxis {
+  const minutes = AXIS_FRACTIONS.map((fraction) => Math.round((fraction * durationMs) / MINUTE_MS));
+  if (new Set(minutes).size === minutes.length) return { unit: "minutes", ticks: minutes };
+  const seconds = AXIS_FRACTIONS.map((fraction) => Math.floor((fraction * durationMs) / SECOND_MS));
+  return { unit: "clock", ticksMs: [...new Set(seconds)].map((second) => second * SECOND_MS) };
 }

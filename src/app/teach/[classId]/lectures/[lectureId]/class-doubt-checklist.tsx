@@ -46,8 +46,9 @@ export function ClassDoubtChecklist({ doubts }: { doubts: TeacherClassDoubt[] })
                     {doubt.text}
                   </span>
                   <span className="text-13 text-ink-soft">
-                    {doubt.cleared ? copy.takenUpInClass : copy.votes(doubt.voteCount)}
-                    {isNewDoubt(doubt, shownAtMs) && copy.newSuffix}
+                    {doubt.cleared
+                      ? copy.takenUpInClass
+                      : `${copy.votes(doubt.voteCount)}${isNewDoubt(doubt, shownAtMs) ? copy.newSuffix : ""}`}
                   </span>
                 </span>
               </label>

@@ -5,8 +5,9 @@ import { requireSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { listClasses } from "@/server/classes/classes";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
+import { ClassChoiceProvider, type TeacherClass } from "./class-picker";
+import { ClassHeader } from "./class-header";
 import { TeacherBottomNav } from "./teacher-bottom-nav";
-import { TeacherHeader, type TeacherClass } from "./teacher-header";
 
 export default async function TeacherClassLayout({ children, params }: LayoutProps<"/teach/[classId]">) {
   const { classId } = await params;
@@ -29,10 +30,10 @@ export default async function TeacherClassLayout({ children, params }: LayoutPro
   const classes: TeacherClass[] = classList.map(({ id, name, subject }) => ({ id, name, subject }));
 
   return (
-    <>
-      <TeacherHeader teacherName={user.name} classId={classId} classes={classes} />
+    <ClassChoiceProvider classId={classId} classes={classes}>
+      <ClassHeader teacherName={user.name} classId={classId} />
       <main className="min-h-0 flex-1">{children}</main>
       <TeacherBottomNav classId={classId} />
-    </>
+    </ClassChoiceProvider>
   );
 }

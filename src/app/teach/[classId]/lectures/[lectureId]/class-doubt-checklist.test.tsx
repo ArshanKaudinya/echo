@@ -113,6 +113,14 @@ describe("ClassDoubtChecklist", () => {
     expect(screen.getByRole("checkbox", { name: "Why is the leaf green? 2 votes · new" })).toBeDefined();
   });
 
+  it("drops the new mark once a doubt is taken up in class", () => {
+    renderChecklist([
+      { id: "d1", text: "Why is the leaf green?", voteCount: 2, cleared: true, createdAt: new Date().toISOString() },
+    ]);
+
+    expect(screen.getByRole("checkbox", { name: "Why is the leaf green? Taken up in class" })).toBeDefined();
+  });
+
   it("explains the empty list", () => {
     renderChecklist([]);
 

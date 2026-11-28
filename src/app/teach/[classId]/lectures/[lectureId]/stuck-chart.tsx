@@ -1,7 +1,8 @@
 import { useId } from "react";
+import { formatClock } from "@/app/_shared/format";
 import { cx } from "@/components/ui/cx";
 import { getMessages } from "@/i18n/messages";
-import { stuckAxisMinutes, stuckBar, type StuckTone } from "./stuck-chart-scale";
+import { stuckAxis, stuckBar, type StuckAxis, type StuckTone } from "./stuck-chart-scale";
 
 const toneClass: Record<StuckTone, string> = {
   high: "bg-highlight-strong",
@@ -11,12 +12,17 @@ const toneClass: Record<StuckTone, string> = {
 
 type StuckChartProps = { stuckByMinute: number[]; durationMs: number };
 
+function axisLabels(axis: StuckAxis, lastMinuteLabel: (minutes: number) => string): string[] {
+  if (axis.unit === "clock") return axis.ticksMs.map(formatClock);
+  const lastIndex = axis.ticks.length - 1;
+  return axis.ticks.map((minutes, index) => (index === lastIndex ? lastMinuteLabel(minutes) : String(minutes)));
+}
+
 export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
   const copy = getMessages("en").teacherOverview;
   const headingId = useId();
   const max = Math.max(0, ...stuckByMinute);
-  const axisMinutes = stuckAxisMinutes(durationMs);
-  const lastAxisIndex = axisMinutes.length - 1;
+  const labels = axisLabels(stuckAxis(durationMs), copy.axisLastMinute);
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
@@ -38,8 +44,8 @@ export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
             })}
           </div>
           <div className="flex justify-between font-mono text-11 font-medium text-ink-soft">
-            {axisMinutes.map((minutes, index) => (
-              <span key={index}>{index === lastAxisIndex ? copy.axisLastMinute(minutes) : minutes}</span>
+            {labels.map((label) => (
+              <span key={label}>{label}</span>
             ))}
           </div>
         </div>

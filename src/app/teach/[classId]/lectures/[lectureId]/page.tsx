@@ -8,6 +8,8 @@ import { requireSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { getLectureOverview } from "@/server/teacher/lecture-overview";
 import { listTeacherLectures } from "@/server/teacher/teacher-lectures";
+import { ClassCodeCard } from "../../class-code-card";
+import { ClassPicker } from "../../class-picker";
 import { LectureListColumn } from "../../lecture-list-column";
 import { LecturePicker } from "../../lecture-picker";
 import { parseLectureView } from "./lecture-view";
@@ -62,7 +64,8 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
       />
       <div className="sm:overflow-y-auto">
         <div className="flex max-w-260 flex-col gap-7 px-4 pt-5 pb-10 sm:px-8 sm:pt-7 sm:pb-12">
-          <div className="sm:hidden">
+          <div className="flex flex-col gap-2.5 sm:hidden">
+            <ClassPicker />
             <LecturePicker
               classId={classId}
               lectures={lectures.map(({ id, title, status }) => ({ id, title, status }))}
@@ -91,6 +94,7 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
               t={t}
             />
           )}
+          <ClassCodeCard code={taughtClass.code} t={t} className="sm:hidden" />
         </div>
       </div>
     </div>

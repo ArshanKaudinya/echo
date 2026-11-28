@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stuckAxisMinutes, stuckBar } from "./stuck-chart-scale";
+import { stuckAxis, stuckBar } from "./stuck-chart-scale";
 
 describe("stuckBar", () => {
   it("draws the busiest minute at full height in the strongest highlight", () => {
@@ -29,12 +29,20 @@ describe("stuckBar", () => {
   });
 });
 
-describe("stuckAxisMinutes", () => {
+describe("stuckAxis", () => {
   it("labels quarters of a 42-minute lecture in whole minutes", () => {
-    expect(stuckAxisMinutes(42 * 60_000)).toEqual([0, 11, 21, 32, 42]);
+    expect(stuckAxis(42 * 60_000)).toEqual({ unit: "minutes", ticks: [0, 11, 21, 32, 42] });
   });
 
-  it("rounds a part-minute duration to the nearest minute", () => {
-    expect(stuckAxisMinutes(90_000)).toEqual([0, 0, 1, 1, 2]);
+  it("rounds a part-minute duration to the nearest minute when no label repeats", () => {
+    expect(stuckAxis(4 * 60_000 + 50_000)).toEqual({ unit: "minutes", ticks: [0, 1, 2, 4, 5] });
+  });
+
+  it("labels a lecture too short for distinct minutes in whole seconds", () => {
+    expect(stuckAxis(90_000)).toEqual({ unit: "clock", ticksMs: [0, 22_000, 45_000, 67_000, 90_000] });
+  });
+
+  it("shows each second once on a lecture of a few seconds", () => {
+    expect(stuckAxis(2_000)).toEqual({ unit: "clock", ticksMs: [0, 1_000, 2_000] });
   });
 });

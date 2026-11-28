@@ -5,6 +5,7 @@ import { viewerLanguage } from "@/i18n/viewer-language";
 import { getSpeechToText } from "@/server/adapters";
 import { requireSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
+import { ClassPicker } from "../class-picker";
 import { Recorder } from "./recorder";
 
 export default async function RecordPage({ params }: PageProps<"/teach/[classId]/record">) {
@@ -21,8 +22,9 @@ export default async function RecordPage({ params }: PageProps<"/teach/[classId]
       <div className="mx-auto flex max-w-160 flex-col gap-5 px-5 pt-8 pb-12">
         <header className="flex flex-col gap-1">
           <h1 className="font-serif text-28 font-semibold">{copy.title}</h1>
-          <p className="text-15 text-ink-soft">{copy.forClass(classroomLabel)}</p>
+          <p className="text-15 leading-6.25 text-ink-soft">{copy.forClass(classroomLabel)}</p>
         </header>
+        <ClassPicker className="sm:hidden in-data-recording:hidden" />
         {!getSpeechToText().isConfigured() && <KeyNotSetNotice title={copy.keyNotSetTitle}>{copy.keyNotSetBody}</KeyNotSetNotice>}
         <Recorder classroom={{ id: classroom.id, name: classroom.name }} classroomLabel={classroomLabel} />
       </div>
