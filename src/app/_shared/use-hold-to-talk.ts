@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SILENT_HOLD_PROMPT_MS } from "@/contracts/enums";
-import { SPEECH_DETECTION, createSpeechDetector, levelOf, pickRecorderMimeType } from "../audio-capture";
+import { SPEECH_DETECTION, createSpeechDetector, levelOf, pickRecorderMimeType } from "./audio-capture";
 
 const MIN_RECORDING_MS = 600;
 const LEVEL_INTERVAL_MS = 60;

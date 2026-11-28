@@ -8,8 +8,8 @@ import { LectureResponse, LectureTopic, type Lecture } from "@/contracts/lecture
 import { UploadSegmentResponse } from "@/contracts/segments";
 import { card, primaryButton, secondaryButton, textInput } from "@/components/styles";
 import { callApi, jsonPost } from "@/app/call-api";
-import { formatClock } from "../../format";
-import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "../audio-capture";
+import { formatClock } from "@/app/_shared/format";
+import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
 import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
 import { startLevelMeter } from "./level-meter";
 import { openPendingChunkStore, type PendingChunk } from "./pending-chunks";

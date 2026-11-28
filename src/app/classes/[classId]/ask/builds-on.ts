@@ -1,5 +1,5 @@
 import type { AnswerReference } from "@/contracts/questions";
-import { formatDayLongMonth } from "../../format";
+import { formatDayLongMonth } from "@/app/_shared/format";
 import { buildsOnLine } from "./ask-copy";
 
 export interface ArrangedReferences {

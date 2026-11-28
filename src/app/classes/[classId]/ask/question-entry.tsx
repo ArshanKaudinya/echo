@@ -22,7 +22,7 @@ import type { AskedQuestion, DoubtOffer, PromptKind, SpokenAnswer } from "./conv
 import type { ReplyIntent } from "./reply-intent";
 import type { SpeechLanguage } from "./speech-language";
 import type { PlaybackStatus } from "./use-lecture-playback";
-import { formatClock, formatDayMonth } from "../../format";
+import { formatClock, formatDayMonth } from "@/app/_shared/format";
 
 const chip =
   "min-h-11 rounded-full border border-accent/40 bg-paper-raised px-5 text-sm font-medium text-accent-deep hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60";

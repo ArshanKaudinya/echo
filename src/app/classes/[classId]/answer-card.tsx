@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { callApi, jsonRequest } from "@/app/call-api";
 import { CorrectAnswerResponse, type ReviewedQuestion } from "@/contracts/questions";
 import { card, primaryButton, secondaryButton } from "@/components/styles";
-import { formatClock } from "../format";
+import { formatClock } from "@/app/_shared/format";
 import { ActionError, useRefreshingAction } from "@/components/refreshing-action";
 
 /** One answer Echo gave, for the teacher to check and correct. `lectureId` names the lecture being reviewed, if any. */

@@ -1,5 +1,5 @@
 import { isOffline, type ApiCall } from "@/app/call-api";
-import { retryDelayMs } from "../../retry";
+import { retryDelayMs } from "@/app/_shared/retry";
 
 export interface RetryControls {
   /** Waits before the next attempt; resolves early when the browser comes back online. */

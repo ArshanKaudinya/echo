@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { AskConversation } from "./ask/ask-conversation";
 import { echoBubble } from "./ask/bubble-styles";
-import { formatDayMonth } from "../format";
+import { formatDayMonth } from "@/app/_shared/format";
 import { HomeLanguagePicker } from "./home-language-picker";
 
 export async function StudentHome({ classId }: { classId: string }) {

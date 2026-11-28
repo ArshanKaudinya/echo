@@ -1,5 +1,5 @@
 import type { TranscriptionOutcome } from "@/contracts/enums";
-import { retryDelayMs, waitForRetry } from "../../retry";
+import { retryDelayMs, waitForRetry } from "@/app/_shared/retry";
 
 export type ChunkTiming = { position: number; startMs: number; endMs: number };
 

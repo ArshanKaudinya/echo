@@ -11,7 +11,7 @@ import { QuestionText, type AskQuestionRequest, type GlossaryAmbiguity } from "@
 import type { ApiCall } from "@/app/call-api";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { primaryButton, textInput } from "@/components/styles";
-import { waitForRetry } from "../../retry";
+import { waitForRetry } from "@/app/_shared/retry";
 import { askQuestion, postDoubt, requestTextbookAnswer, transcribeQuestion } from "./api-client";
 import {
   DECLINED_TEXTBOOK_LINE,
@@ -44,7 +44,7 @@ import { isHeardClearly } from "./question-text";
 import { classifyReply, type ReplyIntent } from "./reply-intent";
 import { sendWhenOnline } from "./send-when-online";
 import { speechLanguageOf } from "./speech-language";
-import type { MicNotice } from "./use-hold-to-talk";
+import type { MicNotice } from "@/app/_shared/use-hold-to-talk";
 import { useLecturePlayback } from "./use-lecture-playback";
 import { useSpeech } from "./use-speech";
 

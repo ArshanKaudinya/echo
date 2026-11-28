@@ -3,6 +3,7 @@ import { shellMessages } from "./messages/shell";
 import { lecturesMessages } from "./messages/lectures";
 import { playerMessages } from "./messages/player";
 import { transcriptMessages } from "./messages/transcript";
+import { accountMessages } from "./messages/account";
 import { askMessages } from "./messages/ask";
 import { doubtsMessages } from "./messages/doubts";
 import { myDoubtsMessages } from "./messages/my-doubts";
@@ -12,6 +13,7 @@ import { recordMessages } from "./messages/record";
 
 /** One entry per feature; each feature owns its own file under ./messages. */
 const catalogs = {
+  account: accountMessages,
   shell: shellMessages,
   lectures: lecturesMessages,
   player: playerMessages,

@@ -15,7 +15,7 @@ import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { ScreenHeader } from "@/components/screen-header";
 import { card, secondaryButton } from "@/components/styles";
 import { WrongRoleNotice } from "@/components/wrong-role-notice";
-import { formatClock, formatDate } from "../../../format";
+import { formatClock, formatDate } from "@/app/_shared/format";
 import { BuildGlossaryButton, DeleteSegmentButton, EndLectureButton, PublishLectureButton } from "./lecture-actions";
 
 export default async function LectureReviewPage({ params }: PageProps<"/classes/[classId]/lectures/[lectureId]">) {

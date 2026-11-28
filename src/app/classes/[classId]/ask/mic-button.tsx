@@ -3,7 +3,7 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { MicIcon } from "@/components/mic-icon";
 import { SILENT_HOLD_LINE } from "./ask-copy";
-import { LEVEL_HISTORY_LENGTH, useHoldToTalk, type HoldToTalkCallbacks, type MicPhase } from "./use-hold-to-talk";
+import { LEVEL_HISTORY_LENGTH, useHoldToTalk, type HoldToTalkCallbacks, type MicPhase } from "@/app/_shared/use-hold-to-talk";
 
 const HOLDABLE: CSSProperties = {
   touchAction: "none",

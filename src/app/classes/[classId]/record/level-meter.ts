@@ -1,4 +1,4 @@
-import { levelOf } from "../audio-capture";
+import { levelOf } from "@/app/_shared/audio-capture";
 
 const SAMPLE_INTERVAL_MS = 100;
 

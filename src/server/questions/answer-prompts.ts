@@ -1,4 +1,4 @@
-import { formatDayLongMonth } from "@/app/classes/format";
+import { formatDayLongMonth } from "@/app/_shared/format";
 import type { ChatMessage, CompletionRequest } from "@/contracts/adapters";
 import { MAX_ANSWER_WORDS, type FollowUpKind } from "@/contracts/enums";
 import type { RetrievedSegment } from "./retrieval";

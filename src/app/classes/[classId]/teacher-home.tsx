@@ -10,7 +10,7 @@ import { DatabaseUnavailableNotice } from "@/components/database-unavailable-not
 import { EmptyState } from "@/components/empty-state";
 import { ScreenHeader } from "@/components/screen-header";
 import { primaryButton } from "@/components/styles";
-import { formatDate } from "../format";
+import { formatDate } from "@/app/_shared/format";
 import { AnswerCard } from "./answer-card";
 
 const STATUS_LABELS: Record<LectureStatus, string> = {
