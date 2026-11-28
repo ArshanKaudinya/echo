@@ -22,11 +22,11 @@ The gaps a real product needs and the Lecture Replay design left out.
 
 | Check | Result |
 | --- | --- |
-| `npm test` without a database | <<tests>> tests in <<files>> files pass; <<db-tests>> database-backed tests skip |
-| `npm test` with `TEST_DATABASE_URL` | <<db-result>>. New suites: class rename, leave class, lecture rename, unpublish, teacher class cards, joined classes and previews, my questions by class. |
-| `npm run e2e:all` | <<e2e-result>>. New scenario **manage** (`npm run e2e:manage`): rename a class (code unchanged) and a lecture, join twice (`alreadyMember` false then true), unshare (unsharing again 409; the student's lecture GET and ask 404), share again and rate the earlier question, leave the class (lecture 404, leaving again 404). |
-| Visual checks | <<visual-result>> |
-| `npm run typecheck`, `npm run lint`, `npm run build` | <<gates>> |
+| `npm test` without a database | 748 tests in 107 files pass; 166 database-backed tests skip |
+| `npm test` with `TEST_DATABASE_URL` | All 914 tests in 135 files pass against a disposable pgvector Postgres. New suites: class rename, leave class, lecture rename, unpublish, teacher class cards, joined classes and previews, my questions by class. |
+| `npm run e2e:all` | All four scenarios pass against a local production build with real keys and Neon; 83 replies checked, none carries a student id; Neon row counts identical before and after. New scenario **manage** (`npm run e2e:manage`): rename a class (code unchanged) and a lecture, join twice (`alreadyMember` false then true), unshare (unsharing again 409; the student's lecture GET and ask 404), share again and rate the earlier question, leave the class (lecture 404, leaving again 404). |
+| Visual checks | Screenshots at 375 and 1280 of both roles' home, class, lecture, settings, join, not-found and skeleton states; a Playwright walk-through of a signed-out invite link through sign-in, join, class and home |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Pass; the build needs no environment. A clean clone with no `.env` starts under `docker compose up --build`, shows "key not set" for every provider, and redirects join links and sign-ins correctly |
 
 ### Known gaps
 
