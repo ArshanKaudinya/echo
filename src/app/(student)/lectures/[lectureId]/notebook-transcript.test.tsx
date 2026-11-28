@@ -149,7 +149,7 @@ describe("NotebookTranscript", () => {
     expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
   });
 
-  it("shows the actions right under the focused line, with how many classmates asked about it", () => {
+  it("shows the actions right under the focused line, with how many times it was asked about", () => {
     render(
       <NotebookTranscript
         lines={[sunlightLine, chlorophyllLine, stomataLine]}
@@ -175,10 +175,10 @@ describe("NotebookTranscript", () => {
       "Tiny pores called stomata let air in.",
     ]);
     expect(screen.getByText("10 asked")).toBeTruthy();
-    expect(screen.getByText("10 classmates asked")).toBeTruthy();
+    expect(screen.getByText("Asked 10 times")).toBeTruthy();
   });
 
-  it("says one classmate asked when exactly one did", () => {
+  it("says asked once when it was asked about once", () => {
     render(
       <NotebookTranscript
         lines={[sunlightLine]}
@@ -193,7 +193,7 @@ describe("NotebookTranscript", () => {
     );
 
     expect(screen.getByText("1 asked")).toBeTruthy();
-    expect(screen.getByText("1 classmate asked")).toBeTruthy();
+    expect(screen.getByText("Asked once")).toBeTruthy();
   });
 
   it("leaves out the asks label when nobody asked about the focused line", () => {

@@ -86,7 +86,6 @@ describe("Deepgram speech-to-text", () => {
           { text: "khana", startMs: 1320, endMs: 1600, confidence: 0.9, language: "hi" },
           { text: "banana.", startMs: 1600, endMs: 2005, confidence: 0.88, language: "hi" },
         ],
-        detectedLanguages: ["hi", "en"],
       },
     });
   });
@@ -103,39 +102,7 @@ describe("Deepgram speech-to-text", () => {
     const params = new URL(String(fetchSpy.mock.calls[0]![0])).searchParams;
     expect(params.has("language_hint")).toBe(false);
     expect(params.has("keyterm")).toBe(false);
-    expect(result).toEqual({ ok: true, value: { text: "", words: [], detectedLanguages: [] } });
-  });
-
-  it("derives detected languages from words when Deepgram omits them", async () => {
-    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(
-        jsonResponse({
-          results: {
-            channels: [
-              {
-                alternatives: [
-                  {
-                    transcript: "ok theek hai",
-                    words: [
-                      { word: "ok", start: 0, end: 0.2, confidence: 0.9, language: "en" },
-                      { word: "theek", start: 0.2, end: 0.5, confidence: 0.9, language: "hi" },
-                      { word: "hai", start: 0.5, end: 0.7, confidence: 0.9, language: "hi" },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        }),
-      ),
-    );
-
-    const result = await getSpeechToText().transcribe(webmAudio);
-
-    expect(result.ok && result.value.detectedLanguages).toEqual(["hi", "en"]);
-    expect(result.ok && result.value.words.map((word) => word.text)).toEqual(["ok", "theek", "hai"]);
+    expect(result).toEqual({ ok: true, value: { text: "", words: [] } });
   });
 
   it("returns Deepgram's error message on an HTTP failure", async () => {
@@ -199,14 +166,14 @@ describe("Deepgram speech-to-text", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     await getSpeechToText().transcribe(webmAudio, {
-      languageHints: ["ta"],
+      languageHints: ["hi"],
       keyTerms: ["Le Chatelier's principle", "van 't Hoff factor", "pH"],
     });
 
     const url = String(fetchSpy.mock.calls[0]![0]);
     const params = new URL(url).searchParams;
     expect(params.getAll("keyterm")).toEqual(["Le Chatelier's principle", "van 't Hoff factor", "pH"]);
-    expect(params.getAll("language_hint")).toEqual(["en", "ta"]);
+    expect(params.getAll("language_hint")).toEqual(["en", "hi"]);
     expect(url).toContain("keyterm=van+%27t+Hoff+factor");
   });
 
@@ -215,21 +182,21 @@ describe("Deepgram speech-to-text", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchSpy = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ err_code: "INVALID_QUERY_PARAMETER", err_msg: "Unsupported language_hint: gu." }, 400))
+      .mockResolvedValueOnce(jsonResponse({ err_code: "INVALID_QUERY_PARAMETER", err_msg: "Unsupported language_hint: hi." }, 400))
       .mockResolvedValueOnce(
-        jsonResponse({ results: { channels: [{ alternatives: [{ transcript: "Kem cho", words: [], languages: ["gu"] }] }] } }),
+        jsonResponse({ results: { channels: [{ alternatives: [{ transcript: "Namaste", words: [] }] }] } }),
       );
     vi.stubGlobal("fetch", fetchSpy);
 
-    const result = await getSpeechToText().transcribe(webmAudio, { languageHints: ["gu"], keyTerms: ["catalyst"] });
+    const result = await getSpeechToText().transcribe(webmAudio, { languageHints: ["hi"], keyTerms: ["catalyst"] });
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const retried = new URL(String(fetchSpy.mock.calls[1]![0])).searchParams;
     expect(retried.has("language_hint")).toBe(false);
     expect(retried.has("keyterm")).toBe(false);
     expect(retried.get("language")).toBe("multi");
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Unsupported language_hint: gu."));
-    expect(result).toEqual({ ok: true, value: { text: "Kem cho", words: [], detectedLanguages: ["gu"] } });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Unsupported language_hint: hi."));
+    expect(result).toEqual({ ok: true, value: { text: "Namaste", words: [] } });
     warn.mockRestore();
   });
 

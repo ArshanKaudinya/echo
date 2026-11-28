@@ -29,7 +29,6 @@ export interface TranscriptWord {
 export interface Transcript {
   text: string;
   words: readonly TranscriptWord[];
-  detectedLanguages: readonly string[];
 }
 
 export interface SpeechToText {

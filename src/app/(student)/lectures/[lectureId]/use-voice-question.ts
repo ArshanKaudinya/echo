@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useHoldToTalk, type MicNotice } from "@/app/_shared/use-hold-to-talk";
-import { callApi } from "@/app/call-api";
+import { callApi, isOffline, type ApiFailure } from "@/app/call-api";
 import { TranscribeQuestionResponse } from "@/contracts/questions";
 import { useToast } from "@/components/ui/toast";
 import { useMessages } from "@/i18n/i18n-provider";
+import type { Messages } from "@/i18n/messages";
 
 export type VoiceTranscript = { heardText: string; correctedText: string };
 
@@ -47,7 +48,7 @@ export function useVoiceQuestion({
     setTranscribing(false);
 
     if (!result.ok) {
-      showToast(result.failure.code === "key_not_set" ? t.speechKeyNotSet : result.failure.message);
+      showToast(transcribeFailureMessage(result.failure, t));
       return;
     }
     const correctedText = result.data.correctedText.trim();
@@ -70,4 +71,11 @@ export function useVoiceQuestion({
   }
 
   return { listening, transcribing, toggle };
+}
+
+function transcribeFailureMessage(failure: ApiFailure, t: Messages["ask"]): string {
+  if (isOffline(failure)) return t.offline;
+  if (failure.code === "key_not_set") return t.speechKeyNotSet;
+  if (failure.code === "rate_limited") return t.rateLimited;
+  return failure.message;
 }

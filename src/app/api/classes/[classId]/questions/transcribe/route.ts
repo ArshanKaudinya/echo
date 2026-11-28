@@ -24,8 +24,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   const { classId } = await params;
   const access = await authorizeClassStudent(classId);
   if (!access.ok) return access.response;
-  const limited = await enforceRateLimit("transcription", access.student.userId);
-  if (limited) return limited;
 
   if (!isUploadWithinLimit(request)) return apiError(413, "invalid_request", AUDIO_PROBLEMS.too_large);
   const form = await request.formData().catch(() => null);
@@ -33,6 +31,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   if (!(audio instanceof File)) return apiError(400, "invalid_request", AUDIO_PROBLEMS.empty);
   const check = checkAudioUpload(audio);
   if (!check.ok) return apiError(check.problem === "too_large" ? 413 : 400, "invalid_request", AUDIO_PROBLEMS[check.problem]);
+  const limited = await enforceRateLimit("transcription", access.student.userId);
+  if (limited) return limited;
 
   let preferences, glossary;
   try {
@@ -56,14 +56,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   }
 
   const heardText = transcript.value.text.trim();
-  const { correctedText, ambiguity } = correctTranscript(heardText, glossary);
   return Response.json(
-    {
-      heardText,
-      correctedText,
-      detectedLanguages: [...transcript.value.detectedLanguages],
-      ambiguity,
-    } satisfies TranscribeQuestionResponse,
+    { heardText, correctedText: correctTranscript(heardText, glossary) } satisfies TranscribeQuestionResponse,
     { headers: { "Server-Timing": formatServerTiming({ stt: sttMs, total: performance.now() - startedAt }) } },
   );
 }

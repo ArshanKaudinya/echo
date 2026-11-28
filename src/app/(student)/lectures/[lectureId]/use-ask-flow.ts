@@ -55,7 +55,7 @@ export function useAskFlow({ lectureId }: { lectureId: string }) {
 
 function failureMessage(failure: ApiFailure, t: Messages["ask"]): string {
   if (isOffline(failure)) return t.offline;
-  if (failure.code === "key_not_set") return failure.message;
-  if (failure.status === 429) return t.rateLimited;
+  if (failure.code === "key_not_set") return t.answerKeyNotSet;
+  if (failure.code === "rate_limited") return t.rateLimited;
   return t.answerFailed;
 }

@@ -16,7 +16,7 @@ export function LineActionRow({ askCount }: { askCount: number }) {
         {askCount > 0 && (
           <span className="mr-1 text-13 leading-normal font-medium whitespace-nowrap text-ink-soft">
             <span className="sm:hidden">{t.askedCount(askCount)}</span>
-            <span className="hidden sm:inline">{t.classmatesAsked(askCount)}</span>
+            <span className="hidden sm:inline">{t.timesAsked(askCount)}</span>
           </span>
         )}
         <button

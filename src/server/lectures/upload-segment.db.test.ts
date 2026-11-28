@@ -71,7 +71,7 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
 
   function transcribesAs(text: string) {
     adapters.speechToText.isConfigured.mockReturnValue(true);
-    adapters.speechToText.transcribe.mockResolvedValue({ ok: true, value: { text, words: [], detectedLanguages: ["en"] } });
+    adapters.speechToText.transcribe.mockResolvedValue({ ok: true, value: { text, words: [] } });
   }
 
   it("listens for the terms of the class's published lectures, newest first", async () => {
@@ -163,7 +163,6 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
           { text: "Second", startMs: 0, endMs: 500, confidence: 0.9, language: "en" },
           { text: "chunk.", startMs: 500, endMs: 900, confidence: 0.9, language: "en" },
         ],
-        detectedLanguages: ["en"],
       },
     });
     adapters.speechToText.transcribe.mockResolvedValueOnce({
@@ -176,7 +175,6 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
           { text: "Toh", startMs: 1_000, endMs: 1_200, confidence: 0.9, language: "hi" },
           { text: "samjhe?", startMs: 1_200, endMs: 1_700, confidence: 0.9, language: "hi" },
         ],
-        detectedLanguages: ["en", "hi"],
       },
     });
 

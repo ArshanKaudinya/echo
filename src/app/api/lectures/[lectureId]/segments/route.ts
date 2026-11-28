@@ -25,8 +25,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
 
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
-  const limited = await enforceRateLimit("segmentUpload", `${user.userId}:${lectureId}`);
-  if (limited) return limited;
 
   if (!isUploadWithinLimit(request)) {
     return apiError(413, "invalid_request", AUDIO_PROBLEMS.too_large);
@@ -51,6 +49,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     const lecture = await findLecture(lectureId, user);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     if (lecture.status === "published") return apiError(409, "conflict", "This lecture is already published.");
+    const limited = await enforceRateLimit("segmentUpload", `${user.userId}:${lectureId}`);
+    if (limited) return limited;
 
     const outcome = await uploadSegment(lecture, fields.data, {
       bytes: new Uint8Array(await audio.arrayBuffer()),

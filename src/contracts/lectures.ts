@@ -19,10 +19,6 @@ export const Lecture = z.object({
 });
 export type Lecture = z.infer<typeof Lecture>;
 
-/** GET /api/classes/[classId]/lectures — students receive published lectures only */
-export const ListLecturesResponse = z.object({ lectures: z.array(Lecture) });
-export type ListLecturesResponse = z.infer<typeof ListLecturesResponse>;
-
 /** POST /api/classes/[classId]/lectures (teacher) — "Start class" */
 export const StartLectureRequest = z.object({ topic: LectureTopic });
 export type StartLectureRequest = z.infer<typeof StartLectureRequest>;

@@ -19,44 +19,41 @@ const chemistryGlossary = [
 
 describe("correctTranscript", () => {
   it("corrects a name speech-to-text split into common words", () => {
-    expect(correctTranscript("what is lee chat liar principle", chemistryGlossary)).toEqual({
-      correctedText: "what is Le Chatelier principle",
-      ambiguity: null,
-    });
+    expect(correctTranscript("what is lee chat liar principle", chemistryGlossary)).toBe("what is Le Chatelier principle");
   });
 
   it("restores the spacing and apostrophe of a multi-word term", () => {
-    expect(correctTranscript("explain vant hoff factor please", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("explain vant hoff factor please", chemistryGlossary)).toBe(
       "explain van 't Hoff factor please",
     );
   });
 
   it("corrects a misspelt name inside a Hinglish question", () => {
-    expect(correctTranscript("bernoli principle kya hai", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("bernoli principle kya hai", chemistryGlossary)).toBe(
       "Bernoulli's principle kya hai",
     );
   });
 
   it("corrects a single word split in two", () => {
-    expect(correctTranscript("mito kondria is the powerhouse", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("mito kondria is the powerhouse", chemistryGlossary)).toBe(
       "mitochondria is the powerhouse",
     );
   });
 
   it("adds a possessive the glossary spells", () => {
-    expect(correctTranscript("avogadro number ka value kya hai", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("avogadro number ka value kya hai", chemistryGlossary)).toBe(
       "Avogadro's number ka value kya hai",
     );
   });
 
   it("corrects every term in one question", () => {
-    expect(correctTranscript("lee chat liar and vant hoff factor", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("lee chat liar and vant hoff factor", chemistryGlossary)).toBe(
       "Le Chatelier and van 't Hoff factor",
     );
   });
 
   it("keeps the text around a correction, including punctuation", () => {
-    expect(correctTranscript("Sir, what is lee chat liar? I missed it.", chemistryGlossary).correctedText).toBe(
+    expect(correctTranscript("Sir, what is lee chat liar? I missed it.", chemistryGlossary)).toBe(
       "Sir, what is Le Chatelier? I missed it.",
     );
   });
@@ -85,36 +82,29 @@ describe("correctTranscript", () => {
     "ली शातेलिए का नियम क्या है",
     "இது என்ன",
   ])("leaves %j unchanged", (heard) => {
-    expect(correctTranscript(heard, chemistryGlossary)).toEqual({ correctedText: heard, ambiguity: null });
+    expect(correctTranscript(heard, chemistryGlossary)).toBe(heard);
   });
 
   it("leaves a question unchanged when the class has no glossary", () => {
-    expect(correctTranscript("what is lee chat liar principle", [])).toEqual({
-      correctedText: "what is lee chat liar principle",
-      ambiguity: null,
-    });
+    expect(correctTranscript("what is lee chat liar principle", [])).toBe("what is lee chat liar principle");
   });
 
   it("never matches across Indic script", () => {
-    expect(correctTranscript("lee शातेलिए chat liar", chemistryGlossary).correctedText).toBe("lee शातेलिए chat liar");
+    expect(correctTranscript("lee शातेलिए chat liar", chemistryGlossary)).toBe("lee शातेलिए chat liar");
   });
 
   it("ignores terms too short to compare by sound", () => {
-    expect(correctTranscript("what is a mol", ["mole", "pH", "Ohm"]).correctedText).toBe("what is a mol");
+    expect(correctTranscript("what is a mol", ["mole", "pH", "Ohm"])).toBe("what is a mol");
   });
 
-  it("asks instead of guessing when two terms sound about equally close", () => {
-    expect(correctTranscript("alkines kya hai", ["alkanes", "alkenes"])).toEqual({
-      correctedText: "alkines kya hai",
-      ambiguity: { heard: "alkines", candidates: ["alkanes", "alkenes"] },
-    });
+  it("leaves the heard words when two terms sound about equally close", () => {
+    expect(correctTranscript("alkines kya hai", ["alkanes", "alkenes"])).toBe("alkines kya hai");
   });
 
   it("does not treat a term and a longer term containing it as rivals", () => {
-    expect(correctTranscript("lee chat liar principle", ["Le Chatelier", "Le Chatelier's principle"])).toEqual({
-      correctedText: "Le Chatelier's principle",
-      ambiguity: null,
-    });
+    expect(correctTranscript("lee chat liar principle", ["Le Chatelier", "Le Chatelier's principle"])).toBe(
+      "Le Chatelier's principle",
+    );
   });
 });
 

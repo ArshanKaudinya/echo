@@ -54,7 +54,7 @@ export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
         <thead>
           <tr>
             <th scope="col">{copy.stuckTableMinute}</th>
-            <th scope="col">{copy.stuckTableDoubts}</th>
+            <th scope="col">{copy.stuckTableQuestionsAsked}</th>
           </tr>
         </thead>
         <tbody>

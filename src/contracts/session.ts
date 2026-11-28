@@ -21,10 +21,6 @@ export type SignInRequest = z.infer<typeof SignInRequest>;
 export const SignInResponse = z.object({ user: SessionUser });
 export type SignInResponse = z.infer<typeof SignInResponse>;
 
-/** GET /api/session */
-export const GetSessionResponse = z.object({ user: SessionUser.nullable() });
-export type GetSessionResponse = z.infer<typeof GetSessionResponse>;
-
 /** DELETE /api/session → 204 */
 
 export const Preferences = z.object({

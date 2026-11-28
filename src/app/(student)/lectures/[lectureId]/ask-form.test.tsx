@@ -17,7 +17,7 @@ const mic = vi.hoisted(() => ({
 vi.mock("@/app/_shared/use-hold-to-talk", () => ({
   useHoldToTalk: (callbacks: HoldToTalkCallbacks) => {
     mic.callbacks = callbacks;
-    return { phase: mic.phase, levels: [], silentTooLong: false, press: mic.press, release: mic.release };
+    return { phase: mic.phase, press: mic.press, release: mic.release };
   },
 }));
 
@@ -148,8 +148,6 @@ describe("AskForm", () => {
         Response.json({
           heardText: "why is chlorofil green",
           correctedText: "Why is chlorophyll green?",
-          detectedLanguages: ["en"],
-          ambiguity: null,
         }),
       ),
     );
@@ -175,6 +173,51 @@ describe("AskForm", () => {
     await act(async () => mic.callbacks?.onRecorded(new Blob(["audio"], { type: "audio/webm" })));
 
     expect(screen.getByRole("status").textContent).toBe("Speech-to-text key not set, so type your doubt instead.");
+  });
+
+  it("says to wait when the student is transcribing too often", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ error: { code: "rate_limited", message: "Too many requests." } }, { status: 429 }),
+      ),
+    );
+    renderForm();
+
+    await act(async () => mic.callbacks?.onRecorded(new Blob(["audio"], { type: "audio/webm" })));
+
+    expect(screen.getByRole("status").textContent).toBe("Too many questions at once. Wait a minute and ask again.");
+  });
+
+  it("says the student is offline when the recording never reached Echo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    renderForm();
+
+    await act(async () => mic.callbacks?.onRecorded(new Blob(["audio"], { type: "audio/webm" })));
+
+    expect(screen.getByRole("status").textContent).toBe("You're offline. Ask again when you're back online.");
+  });
+
+  it("shows Echo's own message for a failure it has no copy for", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { error: { code: "invalid_request", message: "That recording is too long. Ask a shorter question." } },
+          { status: 413 },
+        ),
+      ),
+    );
+    renderForm();
+
+    await act(async () => mic.callbacks?.onRecorded(new Blob(["audio"], { type: "audio/webm" })));
+
+    expect(screen.getByRole("status").textContent).toBe("That recording is too long. Ask a shorter question.");
   });
 
   it("says when it heard nothing", () => {

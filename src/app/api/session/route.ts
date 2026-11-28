@@ -1,13 +1,9 @@
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
-import { SignInRequest, type GetSessionResponse, type SignInResponse } from "@/contracts/session";
-import { endSession, getSession, startSession } from "@/server/auth/session";
+import { SignInRequest, type SignInResponse } from "@/contracts/session";
+import { endSession, startSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
 import { failureResponse } from "@/server/http/route-failure";
-
-export async function GET() {
-  return Response.json({ user: await getSession() } satisfies GetSessionResponse);
-}
 
 export async function POST(request: Request) {
   const signIn = SignInRequest.safeParse(await request.json().catch(() => null));

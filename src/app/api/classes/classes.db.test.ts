@@ -5,7 +5,7 @@ import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
 import { memberships, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
-import { GET as getClass } from "./[classId]/route";
+import { findAccessibleClass } from "@/server/classes/access";
 import { POST as joinClass } from "./join/route";
 import { GET as listClasses, POST as createClass } from "./route";
 
@@ -94,14 +94,13 @@ describe.skipIf(!testDatabaseUrl)("classes API against a real database", () => {
     const { class: created } = (await (await createClass(jsonPost({ name: "Biology" }))).json()) as {
       class: ClassSummary;
     };
-    const params = { params: Promise.resolve({ classId: created.id }) };
 
-    await signedIn("Outsider", "student");
-    const beforeJoining = await getClass(new Request("http://echo.test"), params);
+    const student = await signedIn("Outsider", "student");
+    const beforeJoining = await findAccessibleClass(created.id, student);
     await joinClass(jsonPost({ code: created.code }));
-    const afterJoining = await getClass(new Request("http://echo.test"), params);
+    const afterJoining = await findAccessibleClass(created.id, student);
 
-    expect(beforeJoining.status).toBe(404);
-    expect(await afterJoining.json()).toEqual({ class: created });
+    expect(beforeJoining).toBeNull();
+    expect(afterJoining).toEqual(created);
   });
 });

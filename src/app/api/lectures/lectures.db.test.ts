@@ -4,14 +4,14 @@ import path from "node:path";
 import { asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
-import { GetLectureResponse, LectureResponse, ListLecturesResponse } from "@/contracts/lectures";
+import { GetLectureResponse, LectureResponse } from "@/contracts/lectures";
 import { UploadSegmentResponse } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
 import { classes, lectures, memberships, segments, transcriptLines, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { GET as streamAudio } from "../audio/[...key]/route";
-import { GET as listClassLectures, POST as startLecture } from "../classes/[classId]/lectures/route";
+import { POST as startLecture } from "../classes/[classId]/lectures/route";
 import { DELETE as deleteSegment } from "../segments/[segmentId]/route";
 import { POST as endLecture } from "./[lectureId]/end/route";
 import { POST as publishLecture } from "./[lectureId]/publish/route";
@@ -107,7 +107,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
   function transcribesAs(text: string) {
     adapters.speechToText.transcribe.mockResolvedValue({
       ok: true,
-      value: { text, words: [], detectedLanguages: ["en"] },
+      value: { text, words: [] },
     });
   }
 
@@ -134,7 +134,6 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
           { text: "it.", startMs: 2_000, endMs: 2_400, confidence: 0.9, language: "en" },
           { text: "Samjhe?", startMs: 3_000, endMs: 3_600, confidence: 0.8, language: "hi" },
         ],
-        detectedLanguages: ["en", "hi"],
       },
     });
 
@@ -211,7 +210,6 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
           { text: "बढ़ता", startMs: 400, endMs: 800, confidence: 0.9, language: "hi" },
           { text: "है।", startMs: 800, endMs: 1_100, confidence: 0.9, language: "hi" },
         ],
-        detectedLanguages: ["hi"],
       },
     });
 
@@ -334,7 +332,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
     adapters.speechToText.transcribe.mockImplementation(async () => {
       await getDb().update(lectures).set({ status: "published" }).where(eq(lectures.id, lectureId));
-      return { ok: true, value: { text: "Late chunk.", words: [], detectedLanguages: ["en"] } };
+      return { ok: true, value: { text: "Late chunk.", words: [] } };
     });
 
     const response = await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
@@ -386,7 +384,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(remainingLines).toEqual([{ segmentId: kept.segment.id }]);
   });
 
-  it("shows students only published lectures, and their audio only once published", async () => {
+  it("shows students a lecture and its audio only once published", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const classId = await createClassFor(teacher);
     const draftId = await startRecording(teacher, classId);
@@ -405,16 +403,12 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     const student = await createUser("Riya", "student");
     await getDb().insert(memberships).values({ classId, userId: student.userId });
     actAs(student);
-    const listed = ListLecturesResponse.parse(
-      await (await listClassLectures(new Request("http://echo.test"), { params: Promise.resolve({ classId }) })).json(),
-    );
     const draft = await getLecture(new Request("http://echo.test"), lectureParams(draftId));
     const published = GetLectureResponse.parse(await (await getLecture(new Request("http://echo.test"), lectureParams(publishedId))).json());
     const audioKey = (audioUrl: string) => ({ params: Promise.resolve({ key: audioUrl.replace("/api/audio/", "").split("/") }) });
     const draftAudio = await streamAudio(new Request("http://echo.test"), audioKey(draftSegment.audioUrl));
     const publishedAudio = await streamAudio(new Request("http://echo.test"), audioKey(publishedSegment.audioUrl));
 
-    expect(listed.lectures.map((lecture) => lecture.id)).toEqual([publishedId]);
     expect(draft.status).toBe(404);
     expect(published.segments).toEqual([publishedSegment]);
     expect(draftAudio.status).toBe(404);

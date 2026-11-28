@@ -34,7 +34,6 @@ const deepgramResponseSchema = z.object({
           z.object({
             transcript: z.string(),
             words: z.array(deepgramWordSchema),
-            languages: z.array(z.string()).optional(),
           }),
         ),
       }),
@@ -82,14 +81,7 @@ async function transcribe(
     }),
   );
 
-  return {
-    ok: true,
-    value: {
-      text: alternative.transcript,
-      words,
-      detectedLanguages: alternative.languages ?? languagesByWordCount(words),
-    },
-  };
+  return { ok: true, value: { text: alternative.transcript, words } };
 }
 
 async function requestTranscript(
@@ -134,13 +126,4 @@ async function describeHttpFailure(response: Response): Promise<string> {
   const body = deepgramErrorSchema.safeParse(await response.json().catch(() => null));
   const detail = body.success ? body.data.err_msg : response.statusText;
   return `Deepgram HTTP ${response.status}: ${detail}`;
-}
-
-/** Deepgram omits `languages` on some code-switched audio; derive it the same way it would. */
-function languagesByWordCount(words: readonly TranscriptWord[]): string[] {
-  const counts = new Map<string, number>();
-  for (const { language } of words) {
-    if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort(([, a], [, b]) => b - a).map(([language]) => language);
 }

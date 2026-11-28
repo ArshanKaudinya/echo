@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SILENT_HOLD_PROMPT_MS } from "@/contracts/enums";
 import { SPEECH_DETECTION, createSpeechDetector, levelOf, pickRecorderMimeType } from "./audio-capture";
 
 const MIN_RECORDING_MS = 600;
 const LEVEL_INTERVAL_MS = 60;
-export const LEVEL_HISTORY_LENGTH = 24;
 /** A hold this long is let go for the student; no question takes a minute to say. */
 const MAX_HOLD_MS = 60_000;
 /**
@@ -35,8 +33,6 @@ interface Recording {
 
 export function useHoldToTalk(callbacks: HoldToTalkCallbacks) {
   const [phase, setPhase] = useState<MicPhase>("idle");
-  const [levels, setLevels] = useState<number[]>([]);
-  const [silentTooLong, setSilentTooLong] = useState(false);
   const holding = useRef(false);
   const pressCount = useRef(0);
   const recording = useRef<Recording | null>(null);
@@ -79,8 +75,6 @@ export function useHoldToTalk(callbacks: HoldToTalkCallbacks) {
     if (!finished) return;
     recording.current = null;
     setPhase("idle");
-    setLevels([]);
-    setSilentTooLong(false);
 
     const heldMs = performance.now() - finished.startedAt;
     const heardSpeech = finished.heardSpeech();
@@ -153,12 +147,7 @@ export function useHoldToTalk(callbacks: HoldToTalkCallbacks) {
 
     try {
       clearTimeout(warmMic.current?.idleTimer);
-      recording.current = startRecording(
-        stream,
-        (level) => setLevels((previous) => [...previous.slice(1 - LEVEL_HISTORY_LENGTH), level]),
-        () => setSilentTooLong(true),
-        closeMic,
-      );
+      recording.current = startRecording(stream, closeMic);
       setPhase("recording");
       navigator.vibrate?.(RECORDING_STARTED_VIBRATION_MS);
       maxHoldTimer.current = setTimeout(release, MAX_HOLD_MS);
@@ -170,15 +159,10 @@ export function useHoldToTalk(callbacks: HoldToTalkCallbacks) {
     }
   }, [closeMic, keepMicWarm, release]);
 
-  return { phase, levels, silentTooLong, press, release };
+  return { phase, press, release };
 }
 
-function startRecording(
-  stream: MediaStream,
-  onLevel: (level: number) => void,
-  onSilentTooLong: () => void,
-  onStopped: () => void,
-): Recording {
+function startRecording(stream: MediaStream, onStopped: () => void): Recording {
   const mimeType = pickRecorderMimeType((type) => MediaRecorder.isTypeSupported(type));
   const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
   const chunks: Blob[] = [];
@@ -193,19 +177,12 @@ function startRecording(
   void audioContext.resume();
   const samples = new Uint8Array(analyser.fftSize);
   const speech = createSpeechDetector(SPEECH_DETECTION);
-  let promptedToSpeak = false;
   let lastLevelAt = 0;
   let frame = requestAnimationFrame(function measure(now) {
     if (now - lastLevelAt >= LEVEL_INTERVAL_MS) {
       lastLevelAt = now;
       analyser.getByteTimeDomainData(samples);
-      const level = levelOf(samples);
-      speech.observe(level, now);
-      onLevel(level);
-      if (!promptedToSpeak && !speech.heardSpeech() && speech.quietForMs(now) >= SILENT_HOLD_PROMPT_MS) {
-        promptedToSpeak = true;
-        onSilentTooLong();
-      }
+      speech.observe(levelOf(samples), now);
     }
     frame = requestAnimationFrame(measure);
   });

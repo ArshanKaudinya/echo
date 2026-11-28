@@ -3,7 +3,7 @@ import type { Catalog } from "../catalog";
 const en = {
   stuckHeading: "Where students got stuck",
   stuckTableMinute: "Minute",
-  stuckTableDoubts: "Doubts",
+  stuckTableQuestionsAsked: "Questions asked",
   minuteRange: (start: number) => `Minute ${start}–${start + 1}`,
   axisLastMinute: (minutes: number) => `${minutes} min`,
   noDoubtsYet: "No doubts on this lecture yet.",
@@ -22,7 +22,7 @@ export const teacherOverviewMessages: Catalog<typeof en> = {
   hi: {
     stuckHeading: "छात्र कहाँ अटके",
     stuckTableMinute: "मिनट",
-    stuckTableDoubts: "डाउट",
+    stuckTableQuestionsAsked: "पूछे गए सवाल",
     minuteRange: (start: number) => `मिनट ${start}–${start + 1}`,
     axisLastMinute: (minutes: number) => `${minutes} मिनट`,
     noDoubtsYet: "इस लेक्चर पर अभी तक कोई डाउट नहीं।",

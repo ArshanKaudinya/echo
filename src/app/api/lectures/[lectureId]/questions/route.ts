@@ -31,6 +31,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
+  const body = AskAboutLectureRequest.safeParse(await request.json().catch(() => null));
+  if (!body.success) return apiError(400, "invalid_request", "Type or say a question first.");
+
   const { deps, serverTiming } = timedDependencies();
   let outcome: AskAboutLectureOutcome;
   try {
@@ -39,9 +42,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
 
     const limited = await enforceRateLimit("question", user.userId);
     if (limited) return limited;
-
-    const body = AskAboutLectureRequest.safeParse(await request.json().catch(() => null));
-    if (!body.success) return apiError(400, "invalid_request", "Type or say a question first.");
 
     outcome = await askAboutLecture(deps, {
       lecture: { id: lecture.id, classId: lecture.classId, topic: lecture.topic },

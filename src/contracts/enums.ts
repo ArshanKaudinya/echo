@@ -4,8 +4,8 @@ export type Role = (typeof ROLES)[number];
 export const LECTURE_STATUSES = ["recording", "draft", "published"] as const;
 export type LectureStatus = (typeof LECTURE_STATUSES)[number];
 
-/** Languages Deepgram Nova-3 can code-switch with English (`language=multi`), passed as speech-to-text hints. */
-export const SPEECH_HINT_LANGUAGES = ["hi", "bn", "ta", "mr", "te", "kn", "gu"] as const;
+/** Languages passed to Deepgram Nova-3 as speech-to-text hints beside English; only Hindi follows from an answer language. */
+export const SPEECH_HINT_LANGUAGES = ["hi"] as const;
 export type SpeechHintLanguage = (typeof SPEECH_HINT_LANGUAGES)[number];
 
 export const STORAGE_KINDS = ["local", "s3", "vercel_blob"] as const;
@@ -32,8 +32,6 @@ export const RECORDING_CHUNK_MS = 30_000;
 /** Segments retrieved from the lecture for each question. */
 export const RETRIEVAL_TOP_K = 3;
 
-/** While the mic is held this long without speech, Echo says it is listening. */
-export const SILENT_HOLD_PROMPT_MS = 6_000;
 /** While recording, a level this long below speech shows "Move the phone closer". */
 export const QUIET_RECORDING_WARNING_MS = 10_000;
 

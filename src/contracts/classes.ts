@@ -36,7 +36,3 @@ export type JoinClassRequest = z.infer<typeof JoinClassRequest>;
 
 export const JoinClassResponse = z.object({ class: ClassSummary });
 export type JoinClassResponse = z.infer<typeof JoinClassResponse>;
-
-/** GET /api/classes/[classId] */
-export const GetClassResponse = z.object({ class: ClassSummary });
-export type GetClassResponse = z.infer<typeof GetClassResponse>;

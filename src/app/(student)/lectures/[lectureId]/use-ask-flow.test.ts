@@ -137,7 +137,7 @@ describe("useAskFlow", () => {
     },
     {
       failure: { status: 503, code: "key_not_set" as const, message: "Language model key not set (GEMINI_API_KEY)." },
-      shown: "Language model key not set (GEMINI_API_KEY).",
+      shown: "AI key not set, so Echo can't answer doubts yet.",
     },
     {
       failure: { status: 429, code: "rate_limited" as const, message: "Slow down." },

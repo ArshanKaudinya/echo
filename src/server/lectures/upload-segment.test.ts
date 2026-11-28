@@ -3,7 +3,7 @@ import { transcriptionOf } from "./upload-segment";
 
 describe("transcriptionOf", () => {
   it("keeps the trimmed text of a transcript", () => {
-    const result = { ok: true as const, value: { text: "  Pressure shifts it. ", words: [], detectedLanguages: ["en"] } };
+    const result = { ok: true as const, value: { text: "  Pressure shifts it. ", words: [] } };
 
     expect(transcriptionOf(result)).toEqual({ transcription: "transcribed", text: "Pressure shifts it." });
   });

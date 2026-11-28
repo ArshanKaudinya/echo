@@ -4,7 +4,7 @@ import { EMBEDDING_DIMENSIONS, type LectureStatus } from "@/contracts/enums";
 import type { SessionUser } from "@/contracts/session";
 import { MyQuestionResponse } from "@/contracts/student";
 import { getDb, getPool } from "@/db/client";
-import { classes, lectures, memberships, questions, segments, transcriptLines, users } from "@/db/schema";
+import { classes, lectures, memberships, questions, rateLimits, segments, transcriptLines, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { POST as askAboutLecture } from "./route";
 
@@ -142,13 +142,17 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     expect((await ask("not-a-lecture", stomataQuestion)).status).toBe(404);
   });
 
-  it("refuses an empty question with 400", async () => {
+  it("refuses an empty question with 400, without counting it against the student's rate limit", async () => {
     const teacher = await createUser("Ms Verma", "teacher");
     const student = await createUser("Aarav", "student");
     const { lectureId } = await createLecture(teacher, [student]);
     actAs(student);
 
-    expect((await ask(lectureId, { ...stomataQuestion, text: "  " })).status).toBe(400);
+    const response = await ask(lectureId, { ...stomataQuestion, text: "  " });
+    const counted = await getDb().select().from(rateLimits).where(eq(rateLimits.key, `question:${student.userId}`));
+
+    expect(response.status).toBe(400);
+    expect(counted).toEqual([]);
   });
 
   it("refuses a context line from another lecture with 404, without spending quota or saving", async () => {

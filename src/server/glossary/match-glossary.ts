@@ -1,5 +1,3 @@
-import type { GlossaryAmbiguity } from "@/contracts/questions";
-
 /** Deepgram keyterm prompting degrades past a few hundred tokens; this stays well inside it. */
 export const KEY_TERM_BUDGET = { maxTerms: 50, maxChars: 1000 } as const;
 
@@ -42,31 +40,27 @@ type PreparedTerm = { term: string; wordLetters: string[]; key: string };
 
 type Candidate = { term: string; first: number; last: number; score: number; replace: boolean };
 
-export type Correction = { correctedText: string; ambiguity: GlossaryAmbiguity | null };
-
 /**
  * Replaces runs of heard words that sound like a glossary term with the term's spelling. A run that sounds about
- * equally like two terms is left as heard and reported as an ambiguity instead.
+ * equally like two terms is left as heard.
  */
-export function correctTranscript(heard: string, terms: readonly string[]): Correction {
+export function correctTranscript(heard: string, terms: readonly string[]): string {
   const tokens = tokenize(heard);
   const candidates = prepareTerms(terms).flatMap((term) => candidatesFor(term, tokens, heard));
   candidates.sort((a, b) => b.score - a.score || b.last - b.first - (a.last - a.first));
 
   const claimed: Candidate[] = [];
-  let ambiguity: GlossaryAmbiguity | null = null;
   for (const [index, candidate] of candidates.entries()) {
     if (claimed.some((taken) => overlaps(taken, candidate))) continue;
     const rival = candidates.slice(index + 1).find((other) => isRival(other, candidate));
     if (rival && candidate.score - rival.score < AMBIGUITY_MARGIN) {
-      ambiguity ??= { heard: spanText(heard, tokens, candidate), candidates: [candidate.term, rival.term] };
       claimed.push({ ...candidate, replace: false });
       continue;
     }
     claimed.push(candidate);
   }
 
-  return { correctedText: applyReplacements(heard, tokens, claimed), ambiguity };
+  return applyReplacements(heard, tokens, claimed);
 }
 
 /** The terms to send Deepgram, in the order given (newest first), without repeats, within the budget. */

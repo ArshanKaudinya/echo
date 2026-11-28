@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql, type Column, type SQL, type Table } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type Column, type SQL, type Table } from "drizzle-orm";
 import type { Lecture } from "@/contracts/lectures";
 import type { TranscriptLine } from "@/contracts/lines";
 import type { Segment } from "@/contracts/segments";
@@ -78,27 +78,15 @@ function lectureAccess(user: SessionUser): SQL | undefined {
   );
 }
 
-function selectAccessibleLectures(user: SessionUser) {
-  return getDb()
+export async function findLecture(lectureId: string, user: SessionUser): Promise<Lecture | null> {
+  const [row] = await getDb()
     .select(lectureColumns)
     .from(lectures)
     .innerJoin(classes, eq(classes.id, lectures.classId))
     .leftJoin(memberships, and(eq(memberships.classId, classes.id), eq(memberships.userId, user.userId)))
-    .$dynamic();
-}
-
-export async function findLecture(lectureId: string, user: SessionUser): Promise<Lecture | null> {
-  const [row] = await selectAccessibleLectures(user)
     .where(and(eq(lectures.id, lectureId), lectureAccess(user)))
     .limit(1);
   return row ? toLecture(row) : null;
-}
-
-export async function listLectures(classId: string, user: SessionUser): Promise<Lecture[]> {
-  const rows = await selectAccessibleLectures(user)
-    .where(and(eq(lectures.classId, classId), lectureAccess(user)))
-    .orderBy(desc(lectures.startedAt));
-  return rows.map(toLecture);
 }
 
 export async function listSegments(lectureId: string): Promise<Segment[]> {
