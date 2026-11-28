@@ -8,6 +8,8 @@ const en = {
   signOutConfirm: "Sign out",
   signOutCancel: "Stay signed in",
   close: "Close",
+  home: (appName: string) => `${appName}, home`,
+  accountMenuLabel: (name: string) => `Account, ${name}`,
 };
 
 export const accountMessages: Catalog<typeof en> = {
@@ -20,5 +22,7 @@ export const accountMessages: Catalog<typeof en> = {
     signOutConfirm: "साइन आउट",
     signOutCancel: "साइन इन रहें",
     close: "बंद करें",
+    home: (appName: string) => `${appName}, होम`,
+    accountMenuLabel: (name: string) => `अकाउंट, ${name}`,
   },
 };
