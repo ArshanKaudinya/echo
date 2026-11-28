@@ -25,7 +25,7 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 1. **Start.** On the record screen (`use-recording-session.ts`) the teacher types a topic and taps record. The browser opens the mic, then `POST /api/classes/[classId]/lectures` creates the lecture with status `recording`.
 2. **Chunk.** `chunked-recorder.ts` stops and restarts `MediaRecorder` every `RECORDING_CHUNK_MS` (30 s), so each chunk is a complete, playable file at 64 kbps.
 3. **Queue.** `upload-queue.ts` saves each chunk to IndexedDB (`pending-chunks.ts`), then uploads it (`send-chunk.ts`, 75 s timeout). No status, 5xx, 408 and 429 retry with backoff from 1 s doubling to 30 s (`src/app/_shared/retry.ts`), waking on the browser's `online` event. A chunk leaves IndexedDB once the server has it or refuses it.
-4. **Upload.** `POST /api/lectures/[lectureId]/segments` checks role, the `segmentUpload` rate limit, `Content-Length` and file type, then `lectures/upload-segment.ts`:
+4. **Upload.** `POST /api/lectures/[lectureId]/segments` checks role, `Content-Length` and file type, then ownership and that the lecture is still recording, then the `segmentUpload` rate limit, then `lectures/upload-segment.ts`:
    1. If a segment already exists at this position, return it, transcribing it now if it never was (a retry carries the same bytes).
    2. Store the audio at `lectures/<lectureId>/<position>.<ext>` (`lectures/segment-audio.ts`, `storage/`).
    3. Transcribe with Deepgram, sending the class glossary as key terms (`glossary/match-glossary.ts` `selectKeyTerms`: at most 50 terms and 1,000 characters).
@@ -48,9 +48,9 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 ### Transcribe a spoken doubt
 
 1. The student taps the mic in the ask bar (`use-voice-question.ts` on `src/app/_shared/use-hold-to-talk.ts`) and taps again to stop. Recordings with no detected speech are not uploaded.
-2. `POST /api/classes/[classId]/questions/transcribe` checks membership, the `transcription` rate limit and the upload size.
+2. `POST /api/classes/[classId]/questions/transcribe` checks membership and the upload size, then the `transcription` rate limit.
 3. It reads the student's answer language and the class glossary. Deepgram gets `language_hint=en`, plus `hi` when the answer language is Hindi or Hinglish (`users/speech-language-hints.ts`), and the glossary as `keyterm`s. On a 400 with hints or key terms, the adapter retries once without them.
-4. `glossary/match-glossary.ts` `correctTranscript` replaces runs of heard words that sound like a glossary term with the term's spelling.
+4. `glossary/match-glossary.ts` `correctTranscript` replaces runs of heard words that sound like a glossary term with the term's spelling. A run that sounds equally like two terms is left as heard.
 5. The corrected text lands in the ask field, still editable.
 
 ### Ask about a line
@@ -160,7 +160,7 @@ Providers sit behind the interfaces in `src/contracts/adapters.ts` and are retur
 
 | Interface | Implementation | Notes |
 | --- | --- | --- |
-| `SpeechToText` | `adapters/deepgram.ts` | Pre-recorded `POST /v1/listen` with `model` (`nova-3`), `language` (`multi`), `smart_format`, optional `language_hint` and `keyterm`. Returns text, punctuated timed words and detected languages. 40 s timeout. One retry without hints and key terms on a 400. |
+| `SpeechToText` | `adapters/deepgram.ts` | Pre-recorded `POST /v1/listen` with `model` (`nova-3`), `language` (`multi`), `smart_format`, optional `language_hint` and `keyterm`. Returns text and punctuated timed words. 40 s timeout. One retry without hints and key terms on a 400. |
 | `LanguageModel` | `adapters/gemini.ts` | JSON schema output when requested, `maxOutputTokens` from the caller, thinking level from `GEMINI_THINKING_LEVEL`. 30 s timeout. |
 | `Embeddings` | `adapters/gemini.ts` | One request per text, 4 at a time, 1536 dimensions, with the query or document prefix for the purpose. |
 

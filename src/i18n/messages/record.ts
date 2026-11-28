@@ -68,7 +68,7 @@ export const recordMessages: Catalog<typeof en> = {
     keyNotSetTitle: "स्पीच-टू-टेक्स्ट की सेट नहीं है",
     keyNotSetBody:
       "Echo आपकी रिकॉर्डिंग फिर भी सेव करता है, लेकिन जब तक सर्वर पर स्पीच-टू-टेक्स्ट की नहीं है, हर हिस्से के ट्रांसक्रिप्ट में “की सेट नहीं है” लिखा रहेगा।",
-    topic: "विषय",
+    topic: "टॉपिक",
     topicPlaceholder: "जैसे, जानवर भोजन से ऊर्जा कैसे पाते हैं",
     topicMissing: "रिकॉर्डिंग शुरू करने से पहले विषय लिखें।",
     startRecording: "रिकॉर्डिंग शुरू करें",
@@ -79,7 +79,7 @@ export const recordMessages: Catalog<typeof en> = {
     hintProcessing: "ट्रांसक्रिप्ट बन रहा है…",
     hintReview: "शेयर करने से पहले नीचे ट्रांसक्रिप्ट जाँच लें।",
     hintDone: "नया लेक्चर रिकॉर्ड करने के लिए टैप करें।",
-    partsSending: (count: number) => `${count} ${count === 1 ? "हिस्सा" : "हिस्से"} अभी भेजे जा रहे हैं`,
+    partsSending: (count: number) => count === 1 ? "1 हिस्सा अभी भेजा जा रहा है" : `${count} हिस्से अभी भेजे जा रहे हैं`,
     finishWithoutMissing: "आख़िरी हिस्सों के बिना पूरा करें",
     tryAgain: "फिर से कोशिश करें",
     browserCantRecord: "यह ब्राउज़र ऑडियो रिकॉर्ड नहीं कर सकता। Echo को https पर नए Chrome या Safari में खोलें।",

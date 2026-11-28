@@ -6,7 +6,7 @@ const languageNames = {
   appLanguageHindi: "हिंदी",
   answerLanguageEnglish: "English",
   answerLanguageHinglish: "Hinglish",
-  answerLanguageHindi: "Hindi (हिंदी)",
+  answerLanguageHindi: "हिंदी",
 };
 
 const en = {
@@ -50,7 +50,7 @@ export const settingsMessages: Catalog<typeof en> = {
     saveFailed: "यह सेटिंग सेव नहीं हुई। इंटरनेट देखें और फिर से कोशिश करें।",
     yourClasses: "आपकी क्लास",
     joinCodeLabel: "क्लास कोड",
-    joinSubmit: "जॉइन करें",
+    joinSubmit: "जॉइन",
     joinNotFound: "इस कोड की कोई क्लास नहीं है। अपने टीचर से कोड जाँच लें।",
     joinInvalidCode: "क्लास कोड में 6 अक्षर या अंक होते हैं।",
     joinOffline: "आप ऑफ़लाइन हैं। इंटरनेट वापस आने पर फिर से कोशिश करें।",

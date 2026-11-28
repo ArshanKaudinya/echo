@@ -11,7 +11,7 @@ Screens don't fetch their first view through these routes: pages read through `s
 - **Role.** A route for the other role is 403 `forbidden`. The one exception is `DELETE /api/lectures/[lectureId]`, which answers 404 to a student.
 - **Ownership.** "Teacher" below means the teacher of the class; "member" means a student who has joined it. An id that is malformed, unknown, or not visible to the caller is 404 `not_found`; the API never says which.
 - **Students and lectures.** Students see only `published` lectures, and only in classes they joined.
-- **Unexpected failures** (every route except `GET /api/health` and `GET`/`DELETE /api/session`): 503 `database_unavailable` when the database is unreachable, 401 `unauthenticated` (cookie cleared) when the session's user no longer exists, else 500 `internal`. See [ARCHITECTURE.md](ARCHITECTURE.md#error-mapping).
+- **Unexpected failures** (every route except `GET /api/health` and `DELETE /api/session`): 503 `database_unavailable` when the database is unreachable, 401 `unauthenticated` (cookie cleared) when the session's user no longer exists, else 500 `internal`. See [ARCHITECTURE.md](ARCHITECTURE.md#error-mapping).
 - **Provider keys.** A missing key is 503 `key_not_set` with a message naming the variable; a provider failure is 502 `provider_error`.
 - **Rate limits** return 429 `rate_limited`. Limits are in [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits).
 - **Multipart uploads** must send `Content-Length`; a missing one, or one over the limit, is 413 before the body is read. The audio file may be at most 4,000,000 bytes (`MAX_AUDIO_UPLOAD_BYTES`), below Vercel's request body limit. Accepted types: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg`, `audio/wav`.
@@ -22,7 +22,6 @@ Contracts: `src/contracts/session.ts`, `src/contracts/health.ts`.
 
 | Method | Path | Caller | Request → response | Errors |
 | --- | --- | --- | --- | --- |
-| GET | `/api/session` | Anyone | → `200 GetSessionResponse` (`user` is null when signed out) | |
 | POST | `/api/session` | Anyone | `SignInRequest` → `200 SignInResponse`, sets the cookie. Creates a new user on every call. | 400; 503 |
 | DELETE | `/api/session` | Anyone | → `204`, clears the cookie | |
 | PATCH | `/api/me/preferences` | Student | `UpdatePreferencesRequest` (any non-empty subset of `appLanguage`, `answerLanguage`, `textSize`) → `200 PreferencesResponse` | 400; 403; 404 when the user no longer exists |
@@ -37,7 +36,6 @@ Contracts: `src/contracts/classes.ts`.
 | GET | `/api/classes` | Signed in | → `200 ListClassesResponse`: classes the teacher teaches, or the student has joined | |
 | POST | `/api/classes` | Teacher | `CreateClassRequest` (`name`, optional `subject`) → `201 CreateClassResponse` with a new 6-character code | 400; 403 |
 | POST | `/api/classes/join` | Student | `JoinClassRequest` (code is trimmed and upper-cased) → `200 JoinClassResponse`. Joining twice is a no-op. | 400; 403; 404 "No class has that code." |
-| GET | `/api/classes/[classId]` | Teacher or member | → `200 GetClassResponse` | 404 |
 
 ## Recording and publishing
 
@@ -45,7 +43,6 @@ Contracts: `src/contracts/lectures.ts`, `src/contracts/segments.ts`, `src/contra
 
 | Method | Path | Caller | Request → response | Errors |
 | --- | --- | --- | --- | --- |
-| GET | `/api/classes/[classId]/lectures` | Teacher or member | → `200 ListLecturesResponse`, newest first; students get published lectures only | 404 |
 | POST | `/api/classes/[classId]/lectures` | Teacher | `StartLectureRequest` → `201 LectureResponse`, status `recording` | 400; 403; 404 |
 | POST | `/api/lectures/[lectureId]/segments` | Teacher. Rate limit `segmentUpload`. | Multipart: `audio` file plus `UploadSegmentFields` (`position`, `startMs`, `endMs`) → `200 UploadSegmentResponse`: the segment, its transcription outcome and its transcript lines. Uploading a position again returns the saved segment, transcribing it if it never was. | 400 (fields missing, `endMs` before `startMs`, not audio, empty); 403; 404; 409 "This lecture is already published."; 413; 429; 502 when storage fails |
 | POST | `/api/lectures/[lectureId]/end` | Teacher | → `200 LectureResponse`; `recording` becomes `draft`, other statuses are returned unchanged | 403; 404 |
@@ -83,4 +80,4 @@ Contracts: `src/contracts/teacher.ts`.
 
 ## Routes the browser doesn't call
 
-`GET /api/session`, `GET /api/classes/[classId]`, `GET /api/classes/[classId]/lectures` and `GET /api/lectures/[lectureId]` have no caller in `src/app`; screens read the same data on the server. The e2e scripts use `GET /api/classes` and `GET /api/lectures/[lectureId]`, and `DELETE /api/segments/[segmentId]` for clean-up.
+`GET /api/lectures/[lectureId]` has no caller in `src/app`; screens read the same data on the server. The e2e scripts use `GET /api/classes` and `GET /api/lectures/[lectureId]`, and `DELETE /api/segments/[segmentId]` for clean-up.

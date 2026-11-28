@@ -21,7 +21,7 @@ export const myDoubtsMessages: Catalog<typeof en> = {
     groupDone: "पूरे हुए",
     statusAnswered: "जवाब मिला",
     statusResolved: "समझ आ गया",
-    statusUnclear: "क्लास के डाउट",
+    statusUnclear: "क्लास डाउट में",
     statusCleared: "क्लास में लिया गया",
     empty: "अभी कोई डाउट नहीं है। कोई लेक्चर खोलें, किसी लाइन पर टैप करें और पूछें।",
   },

@@ -77,7 +77,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - UI work follows `docs/FRONTEND.md`: Server Components by default, building blocks from `src/components/ui`, Tailwind tokens from `src/app/globals.css` (no hex, no default palette), `cx` for class joining, and all copy in `src/i18n/messages`.
 - `callApi` (`src/app/call-api.ts`) is the only way browser code calls the API. It never throws; `status: null` means the request never reached the server.
 - Route handlers: session, role, `Id.safeParse` (an invalid id is 404), zod body, then work inside one `try` whose catch-all returns `failureResponse(scope, error)`.
-- Routes that spend provider quota call `enforceRateLimit(name, subject)` before the work. It fails open.
+- Routes that spend provider quota call `enforceRateLimit(name, subject)` after validation and access checks, before the work. It fails open.
 - Work after the response uses `after()` from `next/server`. DB tests that import such a route stub it: `vi.mock("next/server", …, after: vi.fn())`.
 - A doubt's author is never selected out of the database; queries compare `author_id` with the viewer and return `postedByMe`.
 - Teachers never see student names or ids: no teacher-facing contract has a student field.

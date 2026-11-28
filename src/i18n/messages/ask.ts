@@ -36,8 +36,8 @@ export const askMessages: Catalog<typeof en> = {
     stop: "रोकें",
     aboutLine: (time: string) => `${time} के बारे में`,
     removeContext: "हटाएँ",
-    explainSimply: "इसे आसान भाषा में समझाइए",
-    giveExample: "एक उदाहरण दीजिए",
+    explainSimply: "इसे आसान भाषा में समझाएँ",
+    giveExample: "एक उदाहरण दें",
     classDoubts: (count: number) => `क्लास के डाउट · ${count}`,
     offline: "आप ऑफ़लाइन हैं। इंटरनेट वापस आने पर फिर से पूछें।",
     rateLimited: "एक साथ बहुत सारे सवाल हो गए। एक मिनट रुककर फिर से पूछें।",
@@ -47,6 +47,6 @@ export const askMessages: Catalog<typeof en> = {
     micBlocked: "आपकी आवाज़ नहीं सुनाई दी। माइक्रोफ़ोन की अनुमति देखें।",
     voiceUnsupported: "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं है। Chrome आज़माएँ।",
     heardNothing: "ठीक से सुनाई नहीं दिया। थोड़ा पास आकर फिर से बोलें।",
-    speechKeyNotSet: "स्पीच-टू-टेक्स्ट की key सेट नहीं है, इसलिए अपना डाउट टाइप करें।",
+    speechKeyNotSet: "स्पीच-टू-टेक्स्ट अभी चालू नहीं है, इसलिए अपना डाउट टाइप करें।",
   },
 };

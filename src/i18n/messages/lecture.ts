@@ -9,7 +9,7 @@ const en = {
 const hi: typeof en = {
   back: "वापस",
   meta: (teacherName: string, date: string, minutes: number) => `${teacherName} · ${date} · ${minutes} मिनट`,
-  noTranscript: "इस लेक्चर की ट्रांसक्रिप्ट अभी नहीं है।",
+  noTranscript: "इस लेक्चर का ट्रांसक्रिप्ट अभी नहीं है।",
 };
 
 export const lectureMessages: Catalog<typeof en> = { en, hi };

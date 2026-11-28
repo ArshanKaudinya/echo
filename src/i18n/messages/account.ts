@@ -16,7 +16,7 @@ export const accountMessages: Catalog<typeof en> = {
     signOut: "साइन आउट",
     signOutTitle: "Echo से साइन आउट करें?",
     signOutWarningTeacher: "Echo में पासवर्ड नहीं है, इसलिए दोबारा साइन इन करने पर आपकी क्लास के बिना नया खाता बनेगा।",
-    signOutWarningStudent: "Echo में पासवर्ड नहीं है, इसलिए आपको कोड से अपनी क्लास फिर से जॉइन करनी होगी, और आपके डाउट पीछे रह जाएँगे।",
+    signOutWarningStudent: "Echo में पासवर्ड नहीं है, इसलिए आपको कोड से अपनी क्लास फिर से जॉइन करनी होगी, और आपके पुराने डाउट नहीं दिखेंगे।",
     signOutConfirm: "साइन आउट",
     signOutCancel: "साइन इन रहें",
     close: "बंद करें",

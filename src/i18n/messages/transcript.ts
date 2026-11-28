@@ -18,7 +18,7 @@ export const transcriptMessages: Catalog<typeof en> = {
     jumpTo: (clock: string) => `${clock} पर जाएँ`,
     playFromHere: "यहाँ से चलाएँ",
     askAboutThis: "इस पर पूछें",
-    askedCount: (count: number) => `${count} ने पूछा`,
+    askedCount: (count: number) => `${count} बार पूछा`,
     timesAsked: (count: number) => (count === 1 ? "एक बार पूछा गया" : `${count} बार पूछा गया`),
     skipToPlayer: "प्लेयर पर जाएँ",
     skipToAsk: "डाउट पूछने पर जाएँ",
