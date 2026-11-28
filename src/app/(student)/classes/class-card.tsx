@@ -34,7 +34,9 @@ export function ClassCard({ card, messages }: ClassCardProps) {
         </span>
         {candidate && (
           <span className="mt-auto flex flex-col gap-2 border-t border-row-line pt-3.5">
-            <span className="truncate text-14 font-medium">{home.continueOn(candidate.title)}</span>
+            <span className="truncate text-14 font-medium">
+              {continueAction(candidate) === "resume" ? home.continueOn(candidate.title) : home.startOn(candidate.title)}
+            </span>
             {continueAction(candidate) === "resume" && (
               <ProgressBar value={(candidate.positionMs ?? 0) / candidate.durationMs} label={lectures.played} />
             )}
