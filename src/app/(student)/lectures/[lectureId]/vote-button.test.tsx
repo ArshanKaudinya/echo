@@ -54,7 +54,7 @@ describe("VoteButton", () => {
     await user.click(button);
 
     expect(button.getAttribute("aria-pressed")).toBe("true");
-    expect(button.textContent).toBe("✓9");
+    expect(button.textContent).toBe("▲9");
     expect(callApi).toHaveBeenCalledWith("/api/doubts/9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4/vote", { method: "PUT" });
 
     reply(classDoubt({ voteCount: 9, votedByMe: true }));

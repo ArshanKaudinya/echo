@@ -53,7 +53,7 @@ export function Sheet({ open, onOpenChange, labelledBy, label, maxHeight, closeL
       onCancel={handleCancel}
       onClick={handleScrimClick}
       style={{ maxHeight }}
-      className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-160 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface text-ink shadow-sheet transition-transform duration-200 ease-out backdrop:bg-scrim starting:open:translate-y-full motion-reduce:transition-none"
+      className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-160 overflow-y-auto overscroll-contain rounded-t-sheet outline-none bg-surface text-ink shadow-sheet transition-transform duration-200 ease-out backdrop:bg-scrim starting:open:translate-y-full motion-reduce:transition-none"
     >
       <div className="relative flex justify-center pt-2.5 pb-0.5">
         <span aria-hidden="true" className="h-1.25 w-10 rounded-bar bg-control-edge" />

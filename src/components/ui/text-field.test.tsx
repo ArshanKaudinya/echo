@@ -54,19 +54,27 @@ describe("TextField", () => {
     expect(input).toBe(screen.getByRole("textbox", { name: "Your doubt" }));
   });
 
-  it("uses a white fill and control radius by default, canvas fill and menu radius for the canvas variant", () => {
-    render(
-      <>
-        <TextField label="Topic" />
-        <TextField label="Your doubt" variant="canvas" />
-      </>,
-    );
+  it("uses a white fill and control radius by default", () => {
+    render(<TextField label="Topic" />);
 
     expect(screen.getByRole("textbox", { name: "Topic" }).className.split(" ")).toEqual(
-      expect.arrayContaining(["bg-surface", "rounded-control", "h-12", "focus:border-ink"]),
+      expect.arrayContaining(["bg-surface", "rounded-control", "h-12"]),
     );
+  });
+
+  it("turns white on focus in the canvas variant and takes the radius it is given", () => {
+    render(<TextField label="Your doubt" variant="canvas" radius="menu" />);
+
     expect(screen.getByRole("textbox", { name: "Your doubt" }).className.split(" ")).toEqual(
       expect.arrayContaining(["bg-canvas", "focus:bg-surface", "rounded-menu"]),
+    );
+  });
+
+  it("shows focus with an ink border instead of the global outline", () => {
+    render(<TextField label="Topic" />);
+
+    expect(screen.getByRole("textbox", { name: "Topic" }).className.split(" ")).toEqual(
+      expect.arrayContaining(["focus:border-ink", "focus:outline-hidden"]),
     );
   });
 

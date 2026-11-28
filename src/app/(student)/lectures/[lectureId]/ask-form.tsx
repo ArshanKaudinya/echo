@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatClock } from "@/app/_shared/format";
 import type { LineRef } from "@/contracts/lines";
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/text-field";
+import { cx } from "@/components/ui/cx";
+import { TextField, type TextFieldRadius } from "@/components/ui/text-field";
 import { useMessages } from "@/i18n/i18n-provider";
 import { MicButton } from "./mic-button";
 import { useVoiceQuestion, type VoiceTranscript } from "./use-voice-question";
 
 export type AskFormShape = "bar" | "panel";
+
+const fieldRadius: Record<AskFormShape, TextFieldRadius> = { bar: "menu", panel: "control" };
+
+const submitRadiusClass: Record<AskFormShape, string> = { bar: "rounded-menu", panel: "rounded-control" };
 
 /** Typing or speaking a doubt. The input takes focus whenever a new context line is chosen. */
 export function AskForm({
@@ -71,6 +75,7 @@ export function AskForm({
         label={t.questionLabel}
         hideLabel
         variant="canvas"
+        radius={fieldRadius[shape]}
         className="flex-1"
         value={text}
         onChange={(event) => edit(event.target.value)}
@@ -81,9 +86,16 @@ export function AskForm({
         enterKeyHint="send"
       />
       {question ? (
-        <Button type="submit" size={48} disabled={disabled}>
+        <button
+          type="submit"
+          disabled={disabled}
+          className={cx(
+            "inline-flex h-12 shrink-0 items-center justify-center bg-ink px-4.5 text-15 font-semibold whitespace-nowrap text-canvas hover:not-disabled:bg-ink-hover disabled:opacity-50",
+            submitRadiusClass[shape],
+          )}
+        >
           {t.ask}
-        </Button>
+        </button>
       ) : (
         <MicButton
           listening={voice.listening}

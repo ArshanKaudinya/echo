@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import type { StudentLectureSummary } from "@/contracts/student";
 import { getDb } from "@/db/client";
@@ -34,10 +35,11 @@ function toStudentLectureSummary({ publishedAt, ...row }: StudentLectureRow): St
   return { ...row, publishedAt: publishedAt.toISOString() };
 }
 
-export async function listStudentLectures(studentId: string): Promise<StudentLectureSummary[]> {
+/** Cached per request: the student layout and the page both read it. */
+export const listStudentLectures = cache(async (studentId: string): Promise<StudentLectureSummary[]> => {
   const rows = await selectStudentLectures(studentId).orderBy(desc(lectures.publishedAt));
   return rows.map(toStudentLectureSummary);
-}
+});
 
 export async function findStudentLecture(lectureId: string, studentId: string): Promise<StudentLectureSummary | null> {
   const [row] = await selectStudentLectures(studentId, eq(lectures.id, lectureId)).limit(1);

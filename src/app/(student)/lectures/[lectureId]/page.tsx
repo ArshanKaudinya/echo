@@ -31,7 +31,7 @@ export default async function Page({ params, searchParams }: PageProps<"/lecture
       lectures={lectures}
       textSize={preferences.textSize}
       initialPositionMs={focusedLine?.startMs ?? view.lecture.positionMs ?? 0}
-      initialFocusedLineId={focusedLine?.id ?? null}
+      initialFocusedLineId={initialDoubtId ? null : (focusedLine?.id ?? null)}
       initialDoubtId={initialDoubtId}
     />
   );

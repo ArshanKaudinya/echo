@@ -20,7 +20,7 @@ export function LectureHeader({ lecture }: { lecture: StudentLectureSummary }) {
         <span aria-hidden="true">←</span>
       </Link>
       <div className="flex min-w-0 flex-col gap-px pt-0.75 sm:pt-0">
-        <h1 className="font-serif text-17 leading-tight font-semibold sm:text-24">{lecture.title}</h1>
+        <h1 className="font-serif text-17 leading-5 font-semibold sm:text-24 sm:leading-7.25">{lecture.title}</h1>
         <p className="text-14 text-ink-soft">{meta}</p>
       </div>
     </header>

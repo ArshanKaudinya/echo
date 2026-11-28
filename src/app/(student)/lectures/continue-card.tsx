@@ -27,7 +27,7 @@ export function ContinueCard({ lecture }: { lecture: StudentLectureSummary }) {
       </div>
       <div className="flex items-center gap-3">
         <ProgressBar size={6} value={positionMs / lecture.durationMs} label={t.played} className="flex-1" />
-        <span className="font-mono text-12 font-medium text-ink-soft">
+        <span className="font-mono text-12 leading-label font-medium text-ink-soft">
           {formatClock(positionMs)} / {formatClock(lecture.durationMs)}
         </span>
       </div>

@@ -53,6 +53,7 @@ export function TeacherTranscript({
                 key={line.id}
                 id={lineElementId(line.id)}
                 aria-current={line === focusedLine || undefined}
+                tabIndex={line === focusedLine ? -1 : undefined}
                 className={cx(
                   "grid grid-cols-[64px_minmax(0,1fr)_auto] items-baseline border-b border-rule py-2.25",
                   line === focusedLine && "bg-surface",

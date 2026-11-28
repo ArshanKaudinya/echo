@@ -7,7 +7,7 @@ export function lineActionData(action: LineAction) {
   return { "data-line-action": action };
 }
 
-/** Shown under the focused line. */
+/** Shown under the focused line. "Play from here" sits on the notebook paper, unlike the white outline Button. */
 export function LineActionRow({ askCount }: { askCount: number }) {
   const { transcript: t } = useMessages();
   return (
@@ -19,9 +19,13 @@ export function LineActionRow({ askCount }: { askCount: number }) {
             <span className="hidden sm:inline">{t.classmatesAsked(askCount)}</span>
           </span>
         )}
-        <Button variant="outline" size={32} shape="pill" {...lineActionData("play")}>
+        <button
+          type="button"
+          {...lineActionData("play")}
+          className="relative inline-flex h-8 items-center rounded-pill border-strong border-ink bg-paper px-3 text-13 font-semibold whitespace-nowrap text-ink before:absolute before:inset-x-0 before:-inset-y-1.5 hover:bg-surface"
+        >
           {t.playFromHere}
-        </Button>
+        </button>
         <Button variant="primary" size={32} shape="pill" {...lineActionData("ask")}>
           {t.askAboutThis}
         </Button>

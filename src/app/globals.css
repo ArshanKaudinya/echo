@@ -81,6 +81,7 @@
   --shadow-toast: 0 10px 30px -10px rgb(20 24 36 / 0.5);
 
   --tracking-label: 0.06em;
+  --leading-label: normal;
   --spacing-tap: 2.75rem;
 
   --animate-pulse-dot: pulse-dot 1s ease-in-out infinite;

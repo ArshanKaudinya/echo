@@ -32,7 +32,7 @@ export function LectureRow({ lecture, selected }: { lecture: StudentLectureSumma
     >
       <span className="flex items-start justify-between gap-2.5">
         <span className="flex min-w-0 flex-col gap-px">
-          <span className="text-16 leading-snug font-semibold">{lecture.title}</span>
+          <span className="text-16 leading-5.25 font-semibold">{lecture.title}</span>
           <span className="text-13 text-ink-soft">{meta}</span>
         </span>
         {progress === "new" && <Pill variant="highlight">{t.newBadge}</Pill>}

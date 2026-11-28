@@ -11,11 +11,15 @@ type StudentChromeProps = {
   studentName: string;
   classLabel: string;
   shortClassLabel: string;
+  defaultLectureId: string | null;
   children: ReactNode;
 };
 
-/** Top nav from `sm`; below it a mobile header and bottom nav, both dropped inside an open lecture, which is full-screen on phones. */
-export function StudentChrome({ studentName, classLabel, shortClassLabel, children }: StudentChromeProps) {
+/**
+ * Top nav from `sm`; below it a mobile header and bottom nav, both dropped inside an open lecture, which is full-screen on phones.
+ * From `sm` the list sits beside an open lecture, so the top nav's Lectures tab opens the default lecture directly.
+ */
+export function StudentChrome({ studentName, classLabel, shortClassLabel, defaultLectureId, children }: StudentChromeProps) {
   const { shell } = useMessages();
   const [section, lectureId] = useSelectedLayoutSegments();
   const inLecture = section === "lectures" && lectureId !== undefined;
@@ -26,11 +30,13 @@ export function StudentChrome({ studentName, classLabel, shortClassLabel, childr
     settings: shell.settings,
     join: shell.joinClass,
   };
-  const tabs: NavTab[] = [
-    { href: "/lectures", label: shell.lectures, active: section === "lectures" },
+  const lecturesTab = (href: string): NavTab => ({ href, label: shell.lectures, active: section === "lectures" });
+  const otherTabs: NavTab[] = [
     { href: "/doubts", label: shell.myDoubts, active: section === "doubts" },
     { href: "/settings", label: shell.settings, active: section === "settings" },
   ];
+  const topTabs = [lecturesTab(defaultLectureId ? `/lectures/${defaultLectureId}` : "/lectures"), ...otherTabs];
+  const bottomTabs = [lecturesTab("/lectures"), ...otherTabs];
 
   return (
     <div
@@ -45,7 +51,7 @@ export function StudentChrome({ studentName, classLabel, shortClassLabel, childr
             <span className="truncate font-serif text-20 font-semibold">{classLabel}</span>
             <span className="shrink-0 text-14 whitespace-nowrap text-ink-soft">{studentName}</span>
           </p>
-          <TopTabs label={shell.navLabel} gap="student" items={tabs} className="shrink-0" />
+          <TopTabs label={shell.navLabel} gap="student" items={topTabs} className="shrink-0" />
         </header>
         {!inLecture && (
           <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-4.5 sm:hidden">
@@ -54,7 +60,7 @@ export function StudentChrome({ studentName, classLabel, shortClassLabel, childr
           </header>
         )}
         <main className="min-h-0 flex-1">{children}</main>
-        {!inLecture && <BottomNav label={shell.navLabel} items={tabs} className="shrink-0 sm:hidden" />}
+        {!inLecture && <BottomNav label={shell.navLabel} items={bottomTabs} className="shrink-0 sm:hidden" />}
       </ToastProvider>
     </div>
   );

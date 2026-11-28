@@ -16,7 +16,7 @@ export function SectionLabel({ level, size = 11, className, ...elementProps }: S
   return (
     <Element
       className={cx(
-        "font-mono font-medium uppercase tracking-label text-ink-soft",
+        "font-mono leading-label font-medium uppercase tracking-label text-ink-soft",
         sizeClass[size],
         className,
       )}

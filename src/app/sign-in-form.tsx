@@ -14,6 +14,9 @@ type SignInState = { error: string | null; name: string };
 
 const INITIAL_STATE: SignInState = { error: null, name: "" };
 
+/** Tailwind's `sm`: from here a student lands on a lecture beside the list rather than on the list alone. */
+const WIDE_SCREEN_QUERY = "(min-width: 40rem)";
+
 export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefined }) {
   const { shell } = useMessages();
   const router = useRouter();
@@ -24,7 +27,11 @@ export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefine
     const result = await callApi("/api/session", jsonPost({ name, role: form.get("role") }), SignInResponse);
     if (!result.ok) return { name, error: result.failure.message };
 
-    router.refresh();
+    if (result.data.user.role === "student" && window.matchMedia(WIDE_SCREEN_QUERY).matches) {
+      router.replace("/lectures?open=continue");
+    } else {
+      router.refresh();
+    }
     return { name, error: null };
   }
 

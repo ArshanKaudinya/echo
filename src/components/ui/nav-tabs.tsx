@@ -61,7 +61,7 @@ export function BottomNav({ label, items, className }: BottomNavProps) {
           href={item.href}
           aria-current={item.active ? "page" : undefined}
           className={cx(
-            "flex h-15 flex-col items-center justify-center gap-1 text-14 font-semibold",
+            "flex h-15 flex-col items-center justify-center gap-1 text-14 font-semibold -outline-offset-3",
             item.active ? "text-ink" : "text-ink-soft",
           )}
         >

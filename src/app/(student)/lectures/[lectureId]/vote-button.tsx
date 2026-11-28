@@ -36,7 +36,7 @@ export function VoteButton({ doubt, variant }: { doubt: ClassDoubt; variant: Vot
       {variant === "row" ? (
         <>
           <span aria-hidden="true" className="text-11">
-            {voted ? "✓" : "▲"}
+            ▲
           </span>
           {count}
         </>

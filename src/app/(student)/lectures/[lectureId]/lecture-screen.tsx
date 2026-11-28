@@ -52,7 +52,8 @@ export function LectureScreen({
   initialFocusedLineId,
   initialDoubtId,
 }: LectureScreenProps) {
-  const { lecture, askCounts, audio, myQuestions, classDoubts } = view;
+  const { lecture, askCounts, audio, myQuestions } = view;
+  const classmateDoubts = view.classDoubts.filter((doubt) => !doubt.postedByMe);
   const t = useMessages().lecture;
   /** A published transcript never changes; keeping the first copy stops each refresh from re-rendering every line. */
   const [lines] = useState(view.lines);
@@ -73,7 +74,7 @@ export function LectureScreen({
   useSpaceToToggle(controls);
   useProgressSaver({ lectureId: lecture.id, player });
 
-  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions, classDoubts, outcomes });
+  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions, classDoubts: classmateDoubts, outcomes });
 
   function lineRef(lineId: string): LineRef | null {
     const line = lines.find((candidate) => candidate.id === lineId);
@@ -159,7 +160,7 @@ export function LectureScreen({
             contextLine={contextLine}
             onClearContext={() => setContextLine(null)}
             onAsk={ask}
-            classDoubtCount={classDoubts.length}
+            classDoubtCount={classmateDoubts.length}
             onOpenClassDoubts={() => setClassDoubtsSheetOpen(true)}
           />
         </div>
@@ -175,7 +176,7 @@ export function LectureScreen({
         <ClassDoubtsSheet
           open={classDoubtsSheetOpen && usesSheets}
           onOpenChange={setClassDoubtsSheetOpen}
-          classDoubts={classDoubts}
+          classDoubts={classmateDoubts}
           onSelect={selectFromClassDoubts}
         />
       </div>
@@ -183,7 +184,7 @@ export function LectureScreen({
         teacherName={lecture.teacherName}
         subject={subject}
         myQuestions={myQuestions.map((question) => withOutcome(question, outcomes))}
-        classDoubts={classDoubts}
+        classDoubts={classmateDoubts}
         onSelectMine={(id) => select({ kind: "mine", id })}
         onSelectClassmate={(id) => select({ kind: "classmate", id })}
         onClose={() => setSelection(null)}
