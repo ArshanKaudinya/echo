@@ -1,6 +1,7 @@
 import type { AppLanguage } from "@/contracts/enums";
 import { shellMessages } from "./messages/shell";
 import { lecturesMessages } from "./messages/lectures";
+import { lectureMessages } from "./messages/lecture";
 import { playerMessages } from "./messages/player";
 import { transcriptMessages } from "./messages/transcript";
 import { accountMessages } from "./messages/account";
@@ -17,6 +18,7 @@ const catalogs = {
   account: accountMessages,
   shell: shellMessages,
   lectures: lecturesMessages,
+  lecture: lectureMessages,
   player: playerMessages,
   transcript: transcriptMessages,
   ask: askMessages,

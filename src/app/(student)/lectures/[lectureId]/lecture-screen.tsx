@@ -1,0 +1,203 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { HEAR_LEAD_IN_MS, type TextSize } from "@/contracts/enums";
+import type { LineRef } from "@/contracts/lines";
+import type { MyQuestion, StudentLectureSummary, StudentLectureView } from "@/contracts/student";
+import { cx } from "@/components/ui/cx";
+import { EmptyHint } from "@/components/ui/empty-hint";
+import { useMessages } from "@/i18n/i18n-provider";
+import { LectureList } from "../lecture-list";
+import { AskBar, AskContextRow } from "./ask-bar";
+import { AskForm } from "./ask-form";
+import { ClassDoubtsSheet } from "./class-doubts-sheet";
+import { DoubtSheet } from "./doubt-sheet";
+import { DoubtsPanel } from "./doubts-panel";
+import { LectureHeader } from "./lecture-header";
+import { selectedSubject, withOutcome, type DoubtSelection, type RecordedOutcomes } from "./lecture-selection";
+import { NotebookTranscript } from "./notebook-transcript";
+import { PlayerBar } from "./player-bar";
+import { useAskFlow } from "./use-ask-flow";
+import { useLecturePlayer } from "./use-lecture-player";
+import { useProgressSaver } from "./use-progress-saver";
+import { useSpaceToToggle } from "./use-space-to-toggle";
+
+/** Tailwind's `lg`: from here the doubts panel replaces the sheets. */
+const PANEL_QUERY = "(min-width: 64rem)";
+
+function subscribeToLayout(onChange: () => void) {
+  const query = window.matchMedia(PANEL_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+const readUsesSheets = () => !window.matchMedia(PANEL_QUERY).matches;
+/** Sheets only change whether a `<dialog>` is shown, never the markup, so hydrating with them closed shifts nothing. */
+const serverUsesSheets = () => false;
+
+type LectureScreenProps = {
+  view: StudentLectureView;
+  lectures: StudentLectureSummary[];
+  textSize: TextSize;
+  initialPositionMs: number;
+  initialFocusedLineId: string | null;
+  initialDoubtId: string | null;
+};
+
+export function LectureScreen({
+  view,
+  lectures,
+  textSize,
+  initialPositionMs,
+  initialFocusedLineId,
+  initialDoubtId,
+}: LectureScreenProps) {
+  const { lecture, askCounts, audio, myQuestions, classDoubts } = view;
+  const t = useMessages().lecture;
+  /** A published transcript never changes; keeping the first copy stops each refresh from re-rendering every line. */
+  const [lines] = useState(view.lines);
+  const { audioProps, ...player } = useLecturePlayer({ chunks: audio, initialPositionMs });
+  const { controls } = player;
+  const askFlow = useAskFlow({ lectureId: lecture.id });
+
+  const [focusedLineId, setFocusedLineId] = useState(initialFocusedLineId);
+  const [contextLine, setContextLine] = useState<LineRef | null>(null);
+  const [selection, setSelection] = useState<DoubtSelection | null>(
+    initialDoubtId ? { kind: "mine", id: initialDoubtId } : null,
+  );
+  const [doubtSheetOpen, setDoubtSheetOpen] = useState(initialDoubtId !== null);
+  const [classDoubtsSheetOpen, setClassDoubtsSheetOpen] = useState(false);
+  const [outcomes, setOutcomes] = useState<RecordedOutcomes>({});
+  const usesSheets = useSyncExternalStore(subscribeToLayout, readUsesSheets, serverUsesSheets);
+
+  useSpaceToToggle(controls);
+  useProgressSaver({ lectureId: lecture.id, player });
+
+  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions, classDoubts, outcomes });
+
+  function lineRef(lineId: string): LineRef | null {
+    const line = lines.find((candidate) => candidate.id === lineId);
+    return line ? { id: line.id, startMs: line.startMs, text: line.text } : null;
+  }
+
+  function tapLine(lineId: string) {
+    const line = lineRef(lineId);
+    if (!line) return;
+    setFocusedLineId((focused) => (focused === lineId ? null : lineId));
+    controls.seek(line.startMs);
+  }
+
+  function playFrom(lineId: string) {
+    const line = lineRef(lineId);
+    if (!line) return;
+    controls.seek(line.startMs);
+    controls.play();
+    setFocusedLineId(null);
+  }
+
+  function askAbout(lineId: string) {
+    setContextLine(lineRef(lineId));
+    setFocusedLineId(null);
+  }
+
+  function ask(text: string, heardText: string) {
+    void askFlow.ask(text, contextLine, heardText);
+    setContextLine(null);
+    setFocusedLineId(null);
+    setSelection({ kind: "ask" });
+    setDoubtSheetOpen(true);
+  }
+
+  function hear(line: LineRef) {
+    controls.seek(Math.max(0, line.startMs - HEAR_LEAD_IN_MS));
+    controls.play();
+    setDoubtSheetOpen(false);
+  }
+
+  function select(next: DoubtSelection) {
+    setSelection(next);
+    setDoubtSheetOpen(true);
+  }
+
+  function selectFromClassDoubts(doubtId: string) {
+    setClassDoubtsSheetOpen(false);
+    setSelection({ kind: "classmate", id: doubtId });
+    setDoubtSheetOpen(true);
+  }
+
+  function recordOutcome(question: MyQuestion) {
+    setOutcomes((recorded) => ({ ...recorded, [question.id]: question }));
+  }
+
+  const hasAudio = audio.length > 0;
+
+  return (
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 sm:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)_380px]">
+      <LectureList lectures={lectures} selectedId={lecture.id} showContinue={false} className="hidden sm:flex" />
+      <div className="flex min-h-0 flex-col">
+        <LectureHeader lecture={lecture} />
+        {lines.length > 0 ? (
+          <NotebookTranscript
+            lines={lines}
+            askCounts={askCounts}
+            textSize={textSize}
+            position={player.position}
+            focusedLineId={focusedLineId}
+            onLineTap={tapLine}
+            onPlayFrom={playFrom}
+            onAskAbout={askAbout}
+          />
+        ) : (
+          <div className="flex-1 overflow-y-auto bg-paper p-4">
+            <EmptyHint>{t.noTranscript}</EmptyHint>
+          </div>
+        )}
+        {hasAudio && <PlayerBar player={player} />}
+        <div className={cx("shrink-0 lg:hidden", !hasAudio && "border-t border-line bg-surface pt-3")}>
+          <AskBar
+            classId={lecture.classId}
+            contextLine={contextLine}
+            onClearContext={() => setContextLine(null)}
+            onAsk={ask}
+            classDoubtCount={classDoubts.length}
+            onOpenClassDoubts={() => setClassDoubtsSheetOpen(true)}
+          />
+        </div>
+        {hasAudio && <audio {...audioProps} />}
+        <DoubtSheet
+          open={doubtSheetOpen && usesSheets}
+          onOpenChange={setDoubtSheetOpen}
+          subject={subject}
+          teacherName={lecture.teacherName}
+          onHear={hear}
+          onOutcome={recordOutcome}
+        />
+        <ClassDoubtsSheet
+          open={classDoubtsSheetOpen && usesSheets}
+          onOpenChange={setClassDoubtsSheetOpen}
+          classDoubts={classDoubts}
+          onSelect={selectFromClassDoubts}
+        />
+      </div>
+      <DoubtsPanel
+        teacherName={lecture.teacherName}
+        subject={subject}
+        myQuestions={myQuestions.map((question) => withOutcome(question, outcomes))}
+        classDoubts={classDoubts}
+        onSelectMine={(id) => select({ kind: "mine", id })}
+        onSelectClassmate={(id) => select({ kind: "classmate", id })}
+        onClose={() => setSelection(null)}
+        onHear={hear}
+        onOutcome={recordOutcome}
+        footer={
+          <>
+            {contextLine && (
+              <AskContextRow contextLine={contextLine} onClearContext={() => setContextLine(null)} onAsk={ask} />
+            )}
+            <AskForm classId={lecture.classId} contextLine={contextLine} shape="panel" onAsk={ask} />
+          </>
+        }
+      />
+    </div>
+  );
+}
