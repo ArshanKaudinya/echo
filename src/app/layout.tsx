@@ -4,7 +4,7 @@ import "./globals.css";
 
 const literata = Literata({ weight: ["500", "600"], subsets: ["latin"], display: "swap", variable: "--font-literata" });
 const mukta = Mukta({
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   subsets: ["latin", "devanagari"],
   display: "swap",
   variable: "--font-mukta",

@@ -15,10 +15,6 @@ export class DatabaseNotConfiguredError extends Error {
 
 let cached: { pool: Pool; db: Database } | undefined;
 
-export function isDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL);
-}
-
 function connect(): { pool: Pool; db: Database } {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new DatabaseNotConfiguredError();

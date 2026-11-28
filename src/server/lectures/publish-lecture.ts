@@ -2,18 +2,12 @@ import "server-only";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import type { AdapterFailure } from "@/contracts/adapters";
 import type { Lecture } from "@/contracts/lectures";
-import type { Segment } from "@/contracts/segments";
 import { getDb } from "@/db/client";
 import { lectures, segments } from "@/db/schema";
 import { getEmbeddings } from "@/server/adapters";
 import { readLecture } from "./lectures";
 
 export type PublishOutcome = { ok: true; lecture: Lecture } | { ok: false; reason: "still_recording" } | AdapterFailure;
-
-/** Segments students can find by asking; the rest have no transcript. */
-export function segmentsWithText(lectureSegments: readonly Segment[]): Segment[] {
-  return lectureSegments.filter((segment) => segment.text.trim() !== "");
-}
 
 /**
  * Embeds any segment that upload couldn't, then marks the lecture published. Publishing again embeds segments that

@@ -14,7 +14,3 @@ export function I18nProvider({ language, children }: { language: AppLanguage; ch
 export function useMessages(): Messages {
   return getMessages(use(LanguageContext));
 }
-
-export function useLanguage(): AppLanguage {
-  return use(LanguageContext);
-}

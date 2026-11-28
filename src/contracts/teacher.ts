@@ -18,8 +18,6 @@ export const TeacherLectureSummary = z.object({
 export type TeacherLectureSummary = z.infer<typeof TeacherLectureSummary>;
 
 /** Server-rendered list for one class, newest first */
-export const ListTeacherLecturesResponse = z.object({ lectures: z.array(TeacherLectureSummary) });
-export type ListTeacherLecturesResponse = z.infer<typeof ListTeacherLecturesResponse>;
 
 export const TeacherClassDoubt = z.object({
   id: Id,

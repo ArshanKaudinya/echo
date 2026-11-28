@@ -20,8 +20,6 @@ export const StudentLectureSummary = z.object({
 export type StudentLectureSummary = z.infer<typeof StudentLectureSummary>;
 
 /** GET (server-rendered) — every published lecture across the classes the student has joined, newest first */
-export const ListStudentLecturesResponse = z.object({ lectures: z.array(StudentLectureSummary) });
-export type ListStudentLecturesResponse = z.infer<typeof ListStudentLecturesResponse>;
 
 /** One stored audio file; together the chunks cover the lecture's timeline in order. */
 export const AudioChunk = z.object({
@@ -107,5 +105,3 @@ export const MyQuestionListItem = MyQuestion.extend({ lectureTitle: z.string() }
 export type MyQuestionListItem = z.infer<typeof MyQuestionListItem>;
 
 /** Server-rendered "My doubts" — the student's questions across all lectures, newest first */
-export const ListMyQuestionsResponse = z.object({ questions: z.array(MyQuestionListItem) });
-export type ListMyQuestionsResponse = z.infer<typeof ListMyQuestionsResponse>;
