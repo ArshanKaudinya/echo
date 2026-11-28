@@ -14,6 +14,7 @@ const navigation = vi.hoisted(() => ({ pathname: "", back: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
+  useParams: () => ({ classId: "5b0e7c1e-0000-4a5b-9c3d-0000000000a1" }),
   useRouter: () => ({ back: navigation.back, push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 

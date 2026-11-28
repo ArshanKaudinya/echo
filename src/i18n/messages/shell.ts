@@ -31,6 +31,13 @@ const en = {
   notFoundTitle: "Page not found",
   notFoundBody: "This link doesn't lead to a class or lecture Echo knows about.",
   backHome: "Back to Echo",
+  backToClasses: "Back to your classes",
+  loading: "Loading…",
+  classNotFoundTitle: "Class not found",
+  classNotFoundBody: "This class doesn't exist, or the link is wrong.",
+  lectureNotFoundTitle: "Lecture not found",
+  lectureNotFoundBody: "This lecture was removed or isn't in this class.",
+  backToClass: "Back to the class",
 };
 
 export const shellMessages: Catalog<typeof en> = {
@@ -66,5 +73,12 @@ export const shellMessages: Catalog<typeof en> = {
     notFoundTitle: "पेज नहीं मिला",
     notFoundBody: "यह लिंक किसी ऐसी क्लास या लेक्चर तक नहीं जाता जिसे Echo जानता है।",
     backHome: "Echo पर वापस जाएँ",
+    backToClasses: "अपनी क्लास पर वापस जाएँ",
+    loading: "लोड हो रहा है…",
+    classNotFoundTitle: "क्लास नहीं मिली",
+    classNotFoundBody: "यह क्लास मौजूद नहीं है, या लिंक गलत है।",
+    lectureNotFoundTitle: "लेक्चर नहीं मिला",
+    lectureNotFoundBody: "यह लेक्चर हटा दिया गया है या इस क्लास में नहीं है।",
+    backToClass: "क्लास पर वापस जाएँ",
   },
 };
