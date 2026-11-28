@@ -1,10 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 import type { ClassSummary } from "@/contracts/classes";
 import { Dropdown } from "@/components/ui/dropdown";
 import { useMessages } from "@/i18n/i18n-provider";
+import { classSectionHref } from "./teacher-tabs";
 
 export type TeacherClass = Pick<ClassSummary, "id" | "name" | "subject">;
 
@@ -14,17 +15,18 @@ const NEW_CLASS = "new";
 
 const ClassChoiceContext = createContext<ClassChoice | null>(null);
 
-/** The class layout reads the teacher's classes once; the header and each page's phone picker share them. */
 export function ClassChoiceProvider({ classId, classes, children }: ClassChoice & { children: ReactNode }) {
   return <ClassChoiceContext value={{ classId, classes }}>{children}</ClassChoiceContext>;
 }
 
+/** Must render in the `[classId]` layout: switching keeps the section read from the segments below it. */
 export function ClassPicker({ width, className }: { width?: "full" | "fixed"; className?: string }) {
   const choice = useContext(ClassChoiceContext);
   if (!choice) throw new Error("ClassPicker must be inside ClassChoiceProvider.");
   const { classId, classes } = choice;
   const { shell } = useMessages();
   const router = useRouter();
+  const segments = useSelectedLayoutSegments();
 
   const options = [
     ...classes.map((option) => ({
@@ -39,7 +41,7 @@ export function ClassPicker({ width, className }: { width?: "full" | "fixed"; cl
       label={shell.classPicker}
       options={options}
       value={classId}
-      onChange={(value) => router.push(value === NEW_CLASS ? "/teach/new" : `/teach/${value}`)}
+      onChange={(value) => router.push(value === NEW_CLASS ? "/teach/new" : classSectionHref(value, segments))}
       width={width}
       className={className}
     />

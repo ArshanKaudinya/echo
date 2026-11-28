@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { formatDayMonth } from "@/app/_shared/format";
 import { Id } from "@/contracts/common";
@@ -10,9 +11,7 @@ import { findAccessibleClass } from "@/server/classes/access";
 import { findLecture } from "@/server/lectures/lectures";
 import { getLectureOverview } from "@/server/teacher/lecture-overview";
 import { listTeacherLectures } from "@/server/teacher/teacher-lectures";
-import { ClassCodeCard } from "../../class-code-card";
 import { LectureListColumn } from "../../lecture-list-column";
-import { LecturePicker } from "../../lecture-picker";
 import { formatLectureDuration } from "./lecture-duration";
 import { LectureHeader } from "./lecture-header";
 import { parseLectureView } from "./lecture-view";
@@ -81,13 +80,13 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
       />
       <div className="sm:overflow-y-auto">
         <div className="flex max-w-260 flex-col gap-7 px-4 pt-5 pb-10 sm:px-8 sm:pt-7 sm:pb-12">
-          <div className="sm:hidden">
-            <LecturePicker
-              classId={classId}
-              lectures={lectures.map(({ id, title, status }) => ({ id, title, status }))}
-              selectedId={lectureId}
-            />
-          </div>
+          <Link
+            href={`/teach/${classId}`}
+            className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-15 font-semibold text-ink-soft no-underline hover:text-ink sm:hidden"
+          >
+            <span aria-hidden="true">←</span>
+            {t.backToLectures}
+          </Link>
           <LectureHeader
             lecture={{
               id: lecture.id,
@@ -116,7 +115,6 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
               t={t}
             />
           )}
-          <ClassCodeCard code={taughtClass.code} t={t} className="sm:hidden" />
         </div>
       </div>
     </div>

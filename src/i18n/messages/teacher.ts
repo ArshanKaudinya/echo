@@ -7,8 +7,7 @@ const en = {
   listMeta: (date: string, askCount: number) => `${date} · ${doubtCount(askCount)}`,
   listMetaDraft: "Draft · not shared",
   listMetaRecording: "Recording…",
-  lecturePicker: "Lecture",
-  draftOption: (title: string) => `${title} (draft)`,
+  backToLectures: "All lectures",
   durationMinutes: (minutes: number) => `${minutes} min`,
   publishedMeta: (date: string, duration: string, listened: number, members: number) =>
     `${date} · ${duration} · ${listened} of ${members} ${members === 1 ? "student" : "students"} listened`,
@@ -75,8 +74,7 @@ export const teacherMessages: Catalog<typeof en> = {
     listMeta: (date, askCount) => `${date} · ${hiDoubtCount(askCount)}`,
     listMetaDraft: "ड्राफ़्ट · शेयर नहीं किया",
     listMetaRecording: "रिकॉर्ड हो रहा है…",
-    lecturePicker: "लेक्चर",
-    draftOption: (title) => `${title} (ड्राफ़्ट)`,
+    backToLectures: "सभी लेक्चर",
     durationMinutes: (minutes) => `${minutes} मिनट`,
     publishedMeta: (date, duration, listened, members) =>
       `${date} · ${duration} · ${members} में से ${listened} छात्रों ने सुना`,

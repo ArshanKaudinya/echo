@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { teacherTabs } from "./teacher-tabs";
+import { classSectionHref, teacherTabs } from "./teacher-tabs";
 
 const labels = { lectures: "Lectures", record: "Record" };
 
@@ -23,5 +23,19 @@ describe("teacherTabs", () => {
       { href: "/teach/c1", label: "Lectures", active: false },
       { href: "/teach/c1/record", label: "Record", active: true },
     ]);
+  });
+});
+
+describe("classSectionHref", () => {
+  it("keeps the record page when switching class", () => {
+    expect(classSectionHref("c2", ["record"])).toBe("/teach/c2/record");
+  });
+
+  it("opens the other class's page from one of this class's lectures", () => {
+    expect(classSectionHref("c2", ["lectures", "l9"])).toBe("/teach/c2");
+  });
+
+  it("opens the other class's page from the class page", () => {
+    expect(classSectionHref("c2", [])).toBe("/teach/c2");
   });
 });

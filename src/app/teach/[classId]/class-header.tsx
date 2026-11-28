@@ -1,22 +1,26 @@
-"use client";
-
-import { useSelectedLayoutSegments } from "next/navigation";
-import { useMessages } from "@/i18n/i18n-provider";
-import { TopTabs } from "@/components/ui/nav-tabs";
-import { TeacherHeader } from "../teacher-header";
+import { AccountMenu } from "@/components/account-menu";
+import { AppHeader } from "@/components/app-header";
+import type { AppLanguage } from "@/contracts/enums";
 import { ClassPicker } from "./class-picker";
-import { teacherTabs } from "./teacher-tabs";
+import { TeacherTopTabs } from "./teacher-top-tabs";
 
-/** Below `sm` the class picker is not here: each page puts it at the top of its scrolling column. */
-export function ClassHeader({ teacherName, classId }: { teacherName: string; classId: string }) {
-  const { shell } = useMessages();
-  const segments = useSelectedLayoutSegments();
-
+export function ClassHeader({
+  teacherName,
+  classId,
+  language,
+}: {
+  teacherName: string;
+  classId: string;
+  language: AppLanguage;
+}) {
   return (
-    <TeacherHeader
-      teacherName={teacherName}
-      classPicker={<ClassPicker width="fixed" className="w-57.5" />}
-      tabs={<TopTabs label={shell.navLabel} gap="teacher" items={teacherTabs(classId, segments, shell)} />}
+    <AppHeader
+      language={language}
+      homeHref="/teach"
+      classSwitcher={<ClassPicker width="fixed" className="w-45 sm:w-57.5" />}
+      tabs={<TeacherTopTabs classId={classId} />}
+      account={<AccountMenu name={teacherName} role="teacher" />}
+      className="in-data-recording:hidden"
     />
   );
 }

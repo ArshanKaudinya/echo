@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonSize } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useMessages } from "@/i18n/i18n-provider";
 
-export function CopyCodeButton({ code }: { code: string }) {
+export function CopyCodeButton({ code, size = 36 }: { code: string; size?: ButtonSize }) {
   const { teacher: t } = useMessages();
   const showToast = useToast();
 
@@ -18,7 +18,7 @@ export function CopyCodeButton({ code }: { code: string }) {
   }
 
   return (
-    <Button variant="quiet" size={36} onClick={copy}>
+    <Button variant="quiet" size={size} onClick={copy}>
       {t.copyCode}
     </Button>
   );
