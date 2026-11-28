@@ -13,6 +13,7 @@ import { teacherMessages } from "./messages/teacher";
 import { teacherOverviewMessages } from "./messages/teacher-overview";
 import { recordMessages } from "./messages/record";
 import { homeMessages } from "./messages/home";
+import { teacherHomeMessages } from "./messages/teacher-home";
 
 /** One entry per feature; each feature owns its own file under ./messages. */
 const catalogs = {
@@ -30,6 +31,7 @@ const catalogs = {
   teacherOverview: teacherOverviewMessages,
   record: recordMessages,
   home: homeMessages,
+  teacherHome: teacherHomeMessages,
 };
 
 type Catalogs = typeof catalogs;
