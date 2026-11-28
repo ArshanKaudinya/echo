@@ -14,8 +14,11 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "build:migrate": "esbuild scripts/migrate.ts --bundle --platform=node --format=cjs --target=node24 --external:pg-native --outfile=dist/migrate.cjs",
     "smoke:db": "tsx --env-file-if-exists=.env scripts/db-smoke.ts",
-    "e2e:core": "tsx --env-file-if-exists=.env scripts/e2e/core-loop.ts",
-    "e2e:features": "tsx --env-file-if-exists=.env scripts/e2e/features.ts"
+    "e2e:core": "tsx --env-file-if-exists=.env scripts/e2e/core-journey.ts",
+    "e2e:discard": "tsx --env-file-if-exists=.env scripts/e2e/discard-draft.ts",
+    "e2e:auth": "tsx --env-file-if-exists=.env scripts/e2e/access-control.ts",
+    "e2e:all": "tsx --env-file-if-exists=.env scripts/e2e/all.ts",
+    "e2e:features": "npm run e2e:all"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
