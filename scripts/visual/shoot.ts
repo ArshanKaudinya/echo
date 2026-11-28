@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readSessionCookies } from "./sessions";
 import { viewportForWidth } from "./viewports";
 
-const Viewer = z.enum(["student", "teacher", "none"]);
+const Viewer = z.enum(["student", "student2", "teacher", "none"]);
 export type Viewer = z.infer<typeof Viewer>;
 
 export type Shot = {

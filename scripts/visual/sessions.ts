@@ -5,7 +5,11 @@ import { z } from "zod";
 const SESSIONS_FILE = path.resolve("scripts/visual/.sessions.json");
 
 /** Each value is a `Cookie` request header, e.g. `echo_session=…`. */
-const SessionCookies = z.object({ teacher: z.string().min(1), student: z.string().min(1) });
+const SessionCookies = z.object({
+  teacher: z.string().min(1),
+  student: z.string().min(1),
+  student2: z.string().min(1),
+});
 export type SessionCookies = z.infer<typeof SessionCookies>;
 
 export async function readSessionCookies(): Promise<SessionCookies> {
