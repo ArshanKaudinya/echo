@@ -12,7 +12,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 export const RATE_LIMITS = {
   question: { limit: 30, windowMs: MINUTE_MS },
   transcription: { limit: 30, windowMs: MINUTE_MS },
-  /** Per lecture: a chunk every 30 s, plus retries and a resent backlog. */
+  /** Per teacher and lecture: a chunk every 30 s, plus retries and a resent backlog. */
   segmentUpload: { limit: 20, windowMs: MINUTE_MS },
   /** Per teacher: publishing, building a glossary, drafting FAQs. */
   teacherModelCall: { limit: 10, windowMs: HOUR_MS },

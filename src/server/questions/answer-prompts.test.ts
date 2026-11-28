@@ -60,7 +60,7 @@ describe("buildClassAnswerRequest", () => {
         {
           label: "S1",
           lecture: "Le Chatelier's Principle",
-          date: "2026-10-29",
+          date: "29 October",
           text: "Pressure shifts equilibrium towards fewer gas moles.",
         },
       ],

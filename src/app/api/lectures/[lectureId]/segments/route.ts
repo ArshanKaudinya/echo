@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
 
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
-  const limited = await enforceRateLimit("segmentUpload", lectureId);
+  const limited = await enforceRateLimit("segmentUpload", `${user.userId}:${lectureId}`);
   if (limited) return limited;
 
   if (!isUploadWithinLimit(request)) {

@@ -1,3 +1,4 @@
+import { formatDayLongMonth } from "@/app/classes/format";
 import type { ChatMessage, CompletionRequest } from "@/contracts/adapters";
 import { MAX_ANSWER_WORDS, type FollowUpKind } from "@/contracts/enums";
 import type { RetrievedSegment } from "./retrieval";
@@ -60,7 +61,7 @@ export function buildClassAnswerRequest(
     segments: [...segmentsByLabel].map(([label, segment]) => ({
       label,
       lecture: segment.reference.lectureTopic,
-      date: segment.reference.lectureStartedAt.slice(0, 10),
+      date: formatDayLongMonth(segment.reference.lectureStartedAt),
       text: segment.text,
     })),
     teacherAnswers: [...teacherAnswersByLabel].map(([label, teacherAnswer]) => ({

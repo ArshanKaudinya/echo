@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { z } from "zod";
 import type { Role } from "@/contracts/enums";
+import { callApi } from "@/app/call-api";
 
 /** Sign-in has no password, so signing back in creates a new account without the old one's classes. */
 const SIGN_OUT_WARNINGS: Record<Role, string> = {
@@ -17,8 +19,8 @@ export function SignOutButton({ role }: { role: Role }) {
   function signOut() {
     if (!window.confirm(SIGN_OUT_WARNINGS[role])) return;
     startTransition(async () => {
-      const response = await fetch("/api/session", { method: "DELETE" }).catch(() => null);
-      if (!response?.ok) return;
+      const result = await callApi("/api/session", { method: "DELETE" }, z.null());
+      if (!result.ok) return;
       router.replace("/");
       router.refresh();
     });

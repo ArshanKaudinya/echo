@@ -1,5 +1,6 @@
 import { Id } from "@/contracts/common";
 import { apiError } from "@/server/http/api-error";
+import { enforceRateLimit } from "@/server/http/rate-limit";
 import { failureResponse } from "@/server/http/route-failure";
 import { askDependencies } from "@/server/questions/ask-dependencies";
 import { askFailureResponse } from "@/server/questions/ask-failure-response";
@@ -10,6 +11,8 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/que
   const { questionId } = await params;
   const access = await authorizeStudent();
   if (!access.ok) return access.response;
+  const limited = await enforceRateLimit("question", access.student.userId);
+  if (limited) return limited;
   if (!Id.safeParse(questionId).success) return apiError(404, "not_found", "That question doesn't exist.");
 
   let outcome: AskOutcome;

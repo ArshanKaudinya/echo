@@ -109,10 +109,13 @@ export async function askQuestion(deps: AskDependencies, input: AskInput): Promi
       return notCovered();
     case "answered": {
       if (parsed.segments.length === 0) {
+        const behindCorrections = distinctReferences(
+          parsed.teacherAnswers.flatMap((teacherAnswer) => teacherAnswer.references),
+        ).slice(0, MAX_ANSWER_REFERENCES);
         const questionId = await log({
           answer: parsed.text,
           notCovered: false,
-          segmentIds: [],
+          segmentIds: behindCorrections.map((reference) => reference.segmentId),
           embedding: loggedEmbedding,
         });
         return { ok: true, response: { questionId, answer: { kind: "from_teacher", text: parsed.text } } };
