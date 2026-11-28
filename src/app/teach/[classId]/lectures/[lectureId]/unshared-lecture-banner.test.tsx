@@ -1,23 +1,37 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnsharedLectureBanner } from "./unshared-lecture-banner";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+});
 
 afterEach(cleanup);
-beforeEach(() => refresh.mockReset());
+beforeEach(() => {
+  refresh.mockReset();
+  push.mockReset();
+});
 
+const CLASS_ID = "0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d";
 const LECTURE_ID = "5f0c7c1e-1d2a-4c8e-9a51-0d6c1f9f6a01";
 
 function lectureReply(status: "draft" | "published") {
   return Response.json({
     lecture: {
       id: LECTURE_ID,
-      classId: "0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d",
+      classId: CLASS_ID,
       topic: "Nutrition in Plants",
       status,
       startedAt: "2026-11-10T04:30:00.000Z",
@@ -35,7 +49,7 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
       </ToastProvider>,
     );
 
@@ -59,7 +73,7 @@ describe("UnsharedLectureBanner", () => {
     );
     render(
       <ToastProvider>
-        <UnsharedLectureBanner lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
       </ToastProvider>,
     );
 
@@ -76,7 +90,7 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B" />
       </ToastProvider>,
     );
 
@@ -85,5 +99,77 @@ describe("UnsharedLectureBanner", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/end`, { method: "POST" });
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("offers no discard while the lecture is still recording", () => {
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B" />
+      </ToastProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
+  });
+
+  it("discards a draft after the teacher confirms, then goes back to the class", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+    const dialog = screen.getByRole("dialog", { name: "Discard this draft?" });
+    expect(
+      within(dialog).getByText("The audio and its transcript will be deleted. Students never saw it. This can't be undone."),
+    ).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Discard draft" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}`, { method: "DELETE" });
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`/teach/${CLASS_ID}`));
+  });
+
+  it("keeps the draft when the teacher backs out of discarding", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message when discarding fails, and keeps the sheet open", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ error: { code: "conflict", message: "Shared lectures can't be discarded." } }, { status: 409 }),
+      ),
+    );
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Discard draft" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Shared lectures can't be discarded.");
+    expect(screen.getByRole("dialog", { name: "Discard this draft?" })).toBeDefined();
+    expect(push).not.toHaveBeenCalled();
   });
 });

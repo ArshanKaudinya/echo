@@ -1,6 +1,7 @@
 import type { Catalog } from "../catalog";
 
 const en = {
+  pageTitle: (className: string) => `Record · ${className}`,
   title: "Record a lecture",
   forClass: (classLabel: string) => `For ${classLabel}. Students only see it after you share it.`,
   keyNotSetTitle: "Speech-to-text key not set",
@@ -63,6 +64,7 @@ const en = {
 export const recordMessages: Catalog<typeof en> = {
   en,
   hi: {
+    pageTitle: (className: string) => `रिकॉर्ड · ${className}`,
     title: "लेक्चर रिकॉर्ड करें",
     forClass: (classLabel: string) => `${classLabel} के लिए। आपके शेयर करने के बाद ही छात्र इसे देख पाएँगे।`,
     keyNotSetTitle: "स्पीच-टू-टेक्स्ट की सेट नहीं है",
