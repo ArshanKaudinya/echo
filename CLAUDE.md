@@ -31,40 +31,42 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `npm run db:migrate` | Apply migrations over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` |
 | `npm run build:migrate` | Bundle `scripts/migrate.ts` to `dist/migrate.cjs` for the image |
 | `npm run smoke:db` | Round-trip insert, vector query and cleanup against `DATABASE_URL` |
-| `npm run e2e:core` / `e2e:discard` / `e2e:auth` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
+| `npm run e2e:core` / `e2e:discard` / `e2e:auth` / `e2e:manage` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
 | `npm run e2e:all` | Every e2e scenario (`e2e:features` is an alias). The e2e scripts also use `DATABASE_URL` directly, so it must be the server's database |
 
 ## Directory map
 
 | Path | Contents |
 | --- | --- |
-| `src/app` | Pages, layouts and route handlers (`src/app/api/**/route.ts`, with `*.db.test.ts` beside them); `page.tsx` is sign-in |
-| `src/app/(student)` | Student screens: `/lectures` (list), `/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts), `/doubts`, `/settings`, `/join` |
-| `src/app/teach` | Teacher screens: `/teach/[classId]` (lectures, class code), `/teach/[classId]/lectures/[lectureId]` (overview, stuck chart, class doubts, transcript), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, wake lock), `/teach/new` |
+| `src/app` | Pages, layouts and route handlers (`src/app/api/**/route.ts`, with `*.db.test.ts` beside them); `page.tsx` is sign-in (`?next=` via `safe-next-path.ts`, `?expired=1`) and redirects by role; `manifest.ts`, `icon.svg`, `apple-icon.png` |
+| `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
+| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lectures, code, invite link, rename), `/teach/[classId]/lectures/[lectureId]` (overview, stuck chart, class doubts, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, wake lock) |
 | `src/app/_shared` | Client helpers both roles use: `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
-| `src/app/call-api.ts` | `callApi`, the browser's only fetch helper |
-| `src/components/ui` | Design-system building blocks (button, dropdown, sheet, toast, segmented control, nav tabs, …); restyle only here |
-| `src/components` | Status banner, notices (key not set, database unavailable), sign-out button |
+| `src/app/call-api.ts` | `callApi`, the browser's only fetch helper; a 401 sends the browser to `/?expired=1` |
+| `src/proxy.ts` | Sends a signed-out `/join` visitor to `/?next=/join…`; checks only that the session cookie exists |
+| `src/components/ui` | Design-system building blocks (button, dropdown, menu, sheet, toast, segmented control, nav tabs, …); restyle only here |
+| `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, sign-out sheet, status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
 | `src/i18n` | `messages/<feature>.ts` copy catalogs (`{ en, hi }`), `useMessages()` for client components, `getMessages()` and `viewerLanguage()` for server ones |
 | `src/contracts` | zod schemas for API shapes, closed enums and spec-visible constants (`enums.ts`), adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
 | `src/server/adapters` | Deepgram and Gemini behind the contract interfaces |
 | `src/server/auth` | Session cookie signing and verification, session secret |
-| `src/server/classes` | Class creation, join by code, class codes, `findAccessibleClass` |
+| `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes, `findAccessibleClass` |
 | `src/server/doubts` | Class doubts on a lecture and votes |
 | `src/server/glossary` | Glossary extraction (after publish) and store, phonetic matcher (`match-glossary.ts`) that corrects question transcripts |
 | `src/server/health` | Builds the `/api/health` response and the status banner data |
 | `src/server/http` | `apiError`, `failureResponse`, `enforceRateLimit`, upload size checks, byte ranges, `Server-Timing` |
-| `src/server/lectures` | Lecture queries, segment upload and transcript lines, publish, discard, segment deletion, ask counts per line |
+| `src/server/lectures` | Lecture queries, segment upload and transcript lines, publish, unpublish, rename, discard, segment deletion, ask counts per line |
 | `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing), the student's own questions and their outcomes |
-| `src/server/student` | Student lecture list, lecture view, audio chunks, listening progress |
-| `src/server/teacher` | Teacher lecture list, lecture overview, "where students got stuck", class doubts for teachers |
+| `src/server/student` | Joined classes and class previews, student lecture lists, lecture view, audio chunks, listening progress |
+| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), lecture list, lecture overview, "where students got stuck", class doubts for teachers |
 | `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
 | `src/server/users` | Preferences, speech-to-text language hints |
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |
 | `scripts/` | `migrate.ts` (also bundled into the image) and `db-smoke.ts` |
 | `scripts/e2e/` | End-to-end scenarios against a running server, and their harness |
 | `scripts/visual/` | Screenshot tooling for visual checks against the design references |
+| `public/icons/` | PWA icons for the manifest, rendered from `src/app/icon.svg` |
 
 ## Conventions
 

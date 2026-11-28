@@ -5,7 +5,7 @@ Echo is one Next.js 16 App Router app. Pages and route handlers live in `src/app
 ```mermaid
 flowchart LR
   T["Teacher browser<br/>/teach/…/record"] -->|30 s audio chunks| API
-  S["Student browser<br/>/lectures/…"] -->|questions, outcomes, votes, progress| API
+  S["Student browser<br/>/classes/…"] -->|questions, outcomes, votes, progress| API
   S -->|whole chunk files| AU["/api/audio"]
   P["Server Components<br/>pages and layouts"] --> SRV
   API["Route handlers<br/>src/app/api"] --> SRV["src/server/*"]
@@ -16,7 +16,31 @@ flowchart LR
   SRV --> GM["Gemini<br/>answers, glossary, embeddings"]
 ```
 
-Module paths below are under `src/server/` unless they start with `src/`. Record-screen files are under `src/app/teach/[classId]/record/`; student lecture-screen files are under `src/app/(student)/lectures/[lectureId]/`.
+Module paths below are under `src/server/` unless they start with `src/`. Record-screen files are under `src/app/teach/[classId]/record/`; student lecture-screen files are under `src/app/(student)/classes/[classId]/lectures/[lectureId]/`.
+
+## Routes and navigation
+
+| Role | Path | Screen |
+| --- | --- | --- |
+| Anyone | `/` | Sign-in, with "How it works". A signed-in user is redirected home. |
+| Student | `/classes` | Home: a card per joined class. No classes redirects to `/join`. |
+| Student | `/classes/[classId]` | The class's shared lectures |
+| Student | `/classes/[classId]/lectures/[lectureId]` | The lecture screen |
+| Student | `/classes/[classId]/doubts` | My doubts in that class |
+| Student | `/settings`, `/join` | Account-wide: preferences, classes, leave and join |
+| Teacher | `/teach` | Home: a card per class (`teacher/teacher-class-cards.ts` `listTeacherClassCards`: code and counts of students, lectures and open doubts; no student column is selected). No classes redirects to `/teach/new`. |
+| Teacher | `/teach/new` | Create a class |
+| Teacher | `/teach/[classId]` | The class page: lecture list, rename, the code with invite link, copy and show |
+| Teacher | `/teach/[classId]/lectures/[lectureId]`, `/teach/[classId]/record` | Lecture overview and transcript; recording |
+
+- **The class is in the URL.** Every class-scoped student page reads `[classId]` from its path and checks it against the student's joined classes (`student/student-classes.ts` `listJoinedClasses`, cached per request). A malformed or unknown id is 404. A real class the student hasn't joined shows a preview (name, subject, teacher, never the code) with **Join a class** (`findClassPreview`). A lecture page also checks that the lecture belongs to the class in the path.
+- **Home by role.** `/` redirects a signed-in student to `/classes` (or `/join` with no classes) and a teacher to `/teach` (or `/teach/new`). A teacher who opens a student path, or a student a teacher path, is sent to `/`.
+- **One header.** `src/components/app-header.tsx` `AppHeader` renders for both roles at every width: "Echo" at the top left linking home, a class switcher inside a class, the section tabs from `sm` up, and `account-menu.tsx` at the right (name, role, Settings for students, Sign out with the existing confirmation). The menu is the `ui/menu.tsx` `MenuButton` building block.
+- **Class switcher keeps the section.** Students: `(student)/class-switcher.tsx` maps the current segments through `class-switch-href.ts`, so My doubts stays on My doubts and anything else opens the other class's lectures. Teachers: `teach/[classId]/class-picker.tsx` uses `teacher-tabs.ts` `classSectionHref`, so Record stays on Record and a lecture page opens the other class's page (a lecture belongs to one class). The last option is **Join a class** or **+ New class**.
+- **Phones.** Inside a class, a bottom nav replaces the header tabs below `sm`. An open student lecture is full-screen on a phone: `student-chrome.tsx` hides the header and bottom nav, and the lecture's back button goes to the previous Echo page or, when the lecture was opened directly, replaces it with its class (`in-app-history.tsx`). The record screen hides the teacher header while recording.
+- **Titles and identity.** The root layout's title template is `%s · Echo`; each page sets its own title through `metadata` or `generateMetadata`. `src/app/manifest.ts`, `icon.svg`, `apple-icon.png` and `public/icons/` give Echo its installable icon. `<html lang>` follows the viewer's app language (`viewer-language-or-english.ts`), English when signed out or a teacher.
+- **Status banner.** Shown on sign-in and every teacher screen, not to students: it names missing keys and configuration for whoever runs Echo.
+- **Loading, errors, not found** (landing in parallel): route `loading.tsx` skeletons, and `error.tsx` and `not-found.tsx` that keep the header.
 
 ## Request flows
 
@@ -103,12 +127,20 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 
 `DELETE /api/lectures/[lectureId]` → `lectures/discard-lecture.ts`. In one transaction it locks the lecture row (the same lock publish and upload take), refuses a published lecture (409), deletes every segment's audio from storage, then deletes the lecture; segments and lines go by cascade. If storage fails, the lecture stays and can be discarded again. The record screen also forgets the lecture's chunks in IndexedDB.
 
+### Join link
+
+1. On the class page, **Share invite link** opens the system share sheet with `<origin>/join?code=<code>`, or copies the link where there is none (`share-invite-button.tsx`, `join-link.ts`). **Show code** opens a large view of the code and link for a projector.
+2. `src/proxy.ts` matches only `/join`. A request without the `echo_session` cookie is redirected to `/?next=/join?code=…`. The proxy only checks that the cookie exists; the page verifies it.
+3. Sign-in reads `next` through `src/app/safe-next-path.ts`, which allows only `/join`, optionally with one valid `code`, so `next` can never leave Echo. After signing in, a student goes to `next`; a teacher ignores it. A student who is already signed in and opens `/?next=…` is redirected there too.
+4. `/join` prefills the code; the Join button takes focus but the student still taps it. `POST /api/classes/join` returns the class and `alreadyMember`; the form toasts "Joined …" or "You're already in …" and replaces the page with `/classes/[classId]`.
+5. A cookie that exists but no longer verifies (expired, or signed by an old secret) passes the proxy, and `requireSession()` then redirects to `/` without `next`, so the code is lost.
+
 ### Rename, unshare and leave
 
 - `PATCH /api/classes/[classId]` → `classes/classes.ts` `updateClass`: one update guarded by the class's teacher; anyone else gets 404.
 - `PATCH /api/lectures/[lectureId]` → `lectures/rename-lecture.ts`: renames the teacher's lecture in any status.
-- `POST /api/lectures/[lectureId]/unpublish` → `lectures/unpublish-lecture.ts`: under the lecture row lock, moves `published` back to `draft`, clears `published_at` and `glossary_built_at`, and deletes the lecture's glossary terms so another lecture can own them. Questions, doubts and progress stay; publishing again embeds only what is missing and rebuilds the glossary.
-- `DELETE /api/classes/[classId]/membership` → `classes/classes.ts` `leaveClass`: deletes only the membership row; the student's questions, doubts and progress stay, and the class's lectures answer 404 to them because access needs membership.
+- `POST /api/lectures/[lectureId]/unpublish` → `lectures/unpublish-lecture.ts`: under the lecture row lock, moves `published` back to `draft`, clears `published_at` and `glossary_built_at`, and deletes the lecture's glossary terms so another lecture can own them. Questions, doubts and progress stay; publishing again embeds only what is missing and rebuilds the glossary. While unshared, every student page and route about the lecture is 404, and its open doubts drop out of the teacher's class-card count. Publishing again sets a new `published_at`, so the lecture sorts and groups as new (This week). The teacher's ⋯ menu on a shared lecture offers **Unshare** behind a confirmation; on a draft it offers **Discard**.
+- `DELETE /api/classes/[classId]/membership` → `classes/classes.ts` `leaveClass`: deletes only the membership row; the student's questions, doubts and progress stay, and the class's lectures answer 404 to them because access needs membership. Students leave from Settings, behind a confirmation; the class then shows the not-joined preview, and joining again with the code restores everything.
 
 ## Data model
 
@@ -143,6 +175,7 @@ The student lecture screen plays a lecture made of many 30 s files as one timeli
 - **Position store.** The position changes several times a second, so it is a small external store (`PositionStore` in `player-types.ts`), not React state. Components that show the time read it with `useSyncExternalStore`.
 - **Active line on the DOM.** `use-active-line.ts` subscribes to the store, finds the current line by binary search (`active-line.ts`), and sets `data-active` and `aria-current` on that row directly, scrolling it to about 30% from the top. Playback never re-renders the transcript.
 - **Controls:** play/pause (Space, ignored in text fields), back 10 s, speed 1× → 1.5× → 2×, and a range input for seeking.
+- **Buffering and audio errors:** visible states for both are landing in parallel.
 
 ## Anonymity
 
@@ -157,7 +190,8 @@ Teachers see counts, never people. Students see classmates' doubts, never who as
 
 - Copy lives in `src/i18n/messages/<feature>.ts`, each exporting `{ en, hi }` typed so Hindi has every English key with the same shape (`src/i18n/catalog.ts`). `src/i18n/messages.ts` combines the features.
 - Server components call `getMessages(await viewerLanguage(user))`; client components call `useMessages()` under `<I18nProvider>`.
-- Students choose the app language in Settings; teachers always get English. The student layout sets `lang="hi"` on its root when the language is Hindi.
+- Students choose the app language in Settings; teachers always get English. The root layout sets `<html lang>` to `en-IN` or `hi` from the viewer, and the student layout repeats it on its root.
+- Dates are formatted in Asia/Kolkata (`src/app/_shared/format.ts`); Hindi date formatting is landing in parallel.
 - The answer language is separate from the app language: a student can read the UI in English and get Hinglish answers.
 - Fonts come through `next/font`: Literata for headings, Mukta (Latin and Devanagari) for body text, IBM Plex Mono for times.
 
@@ -190,7 +224,8 @@ On the device, recorded chunks wait in IndexedDB (database `echo`, store `pendin
 - Sign-in (`POST /api/session`) inserts a new `users` row and sets the `echo_session` cookie. There is no password.
 - The cookie is an HMAC-SHA256-signed `{userId, name, role, iat}` (`auth/session-token.ts`), valid for 30 days, `httpOnly`, `sameSite=lax`, and `secure` over HTTPS.
 - The secret is `SESSION_SECRET`, or a random per-process secret when unset. Under Docker, `docker-entrypoint.sh` generates one onto the `secrets` volume.
-- Pages call `requireSession()`, which redirects to `/`; routes call `getSession()` and answer 401. `/` redirects a signed-in student to `/lectures` (or `/join` with no classes) and a teacher to their newest class (or `/teach/new`).
+- Pages call `requireSession()`, which redirects to `/`; routes call `getSession()` and answer 401. `/` redirects by role (see [Routes and navigation](#routes-and-navigation)).
+- **Session expiry.** When any route but sign-in answers 401 `unauthenticated`, `callApi` sends the browser to `/?expired=1` with a full page load, which drops pages cached for the old session. Sign-in then shows that the user was signed out and must rejoin their classes by code.
 - Class-scoped queries join through `classes.teacher_id` (teacher) or `memberships` (student). `classes/access.ts` `findAccessibleClass`, `lectures/lectures.ts` `findLecture` and `student/student-lectures.ts` `findStudentLecture` are the gates. Anything the user may not see is 404, the same as something that doesn't exist.
 
 ## Rate limits

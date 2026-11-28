@@ -29,11 +29,19 @@ These rules apply to every UI change in Echo. They sit on top of `CLAUDE.md` and
 
 | Kind | Location |
 |---|---|
-| Used by one route | Next to the route, e.g. `src/app/(student)/lectures/[lectureId]/notebook-transcript.tsx` |
+| Used by one route | Next to the route, e.g. `src/app/(student)/classes/[classId]/lectures/[lectureId]/notebook-transcript.tsx` |
 | Shared across routes, knows the domain | `src/components/` |
 | Generic building blocks, no domain | `src/components/ui/` (`button.tsx`, `dropdown.tsx`, `sheet.tsx`, `toast.tsx`, …) |
 | Logic with no UI | A `.ts` file next to the code that uses it (e.g. `timeline.ts`), with a `.test.ts` beside it |
 | Copy | `src/i18n/messages/<feature>.ts`, with `en` and `hi` |
+
+**Header and navigation.**
+- One header: `AppHeader` (`src/components/app-header.tsx`) for both roles at every width. Never build a second header for a screen; pass it a class switcher, tabs or a different `homeHref`.
+- "Echo" at the top left links home: `/classes` for students, `/teach` for teachers.
+- Inside a class, the class switcher sits next to it and keeps the current section when switching (`class-switch-href.ts`, `teacher-tabs.ts` `classSectionHref`). Its last option is "Join a class" or "+ New class".
+- The class is in the URL (`/classes/[classId]/…`, `/teach/[classId]/…`), never in a cookie or client state.
+- Section tabs show from `sm`; phones get the bottom nav inside a class. An open student lecture on a phone hides both and has its own back button.
+- Every page sets a `<title>` through `metadata` or `generateMetadata`; the root template adds ` · Echo`.
 
 **Naming.**
 - Files are kebab-case. Each file exports one main component, in PascalCase, named after the file.

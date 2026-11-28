@@ -27,7 +27,7 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 ### One audio element over blob chunks
 
 - **Context:** A lecture is many 30 s files. WebM from MediaRecorder has no cues, so seeking inside a file that isn't fully loaded is unreliable.
-- **Decision:** `src/app/(student)/lectures/[lectureId]/use-lecture-player.ts` plays every chunk through one `<audio>`. A lecture position maps to a chunk and offset by binary search (`timeline.ts`). Each chunk is fetched whole and played from an object URL; the next chunk is prefetched, and at most 3 are kept.
+- **Decision:** `src/app/(student)/classes/[classId]/lectures/[lectureId]/use-lecture-player.ts` plays every chunk through one `<audio>`. A lecture position maps to a chunk and offset by binary search (`timeline.ts`). Each chunk is fetched whole and played from an object URL; the next chunk is prefetched, and at most 3 are kept.
 - **Consequences:** Seeking is reliable once a chunk has downloaded; a seek into a new chunk waits for its whole file (about 240 KB at 64 kbps). There can be a short gap at a chunk boundary on slow devices.
 
 ### Tap-to-talk through Deepgram, not Web Speech
@@ -74,15 +74,9 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 
 ### A class is one subject
 
-- **Context:** Indian sections have one teacher per subject, and the student lecture list filters by subject.
+- **Context:** Indian sections have one teacher per subject.
 - **Decision:** `classes.subject` (nullable), set when the class is created.
-- **Consequences:** A teacher who teaches two subjects to one section creates two classes. Lectures of a class with no subject appear only under "All subjects".
-
-### Routes across classes for students
-
-- **Context:** The student view combines lectures from every joined class, which routes under `/classes/[classId]` couldn't do.
-- **Decision:** Students: `/lectures`, `/lectures/[lectureId]`, `/doubts`, `/settings`, and `/join` when they have no class. Teachers: `/teach/[classId]`, `/teach/[classId]/lectures/[lectureId]?view=transcript`, `/teach/[classId]/record`, `/teach/new`. `/` signs in and redirects by role.
-- **Consequences:** Students join more classes from Settings. Teachers switch classes from the class picker, which also holds "+ New class".
+- **Consequences:** A teacher who teaches two subjects to one section creates two classes. The student class switcher labels a class by its subject when it has one, else by its name.
 
 ### Messages split by feature
 
@@ -126,6 +120,46 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 - **Context:** `docs/FRONTEND.md` sets a 170 KB gzipped client budget. The student lecture route ships 206 KB, because zod and both languages' message catalogs are bundled into every client island.
 - **Decision:** Ship it over budget for the demo. The fix is known: pass each island only its feature's catalog from the server, and use `zod/mini` in `callApi`. Deferred until after the demo.
 - **Consequences:** A slower first load on cheap phones over 3G until the fix lands.
+
+## Real product wave
+
+The Lecture Replay design had no home, no way into or between classes, and no class or lecture management. These decisions came with filling those gaps.
+
+### The class lives in the URL, not a cookie
+
+- **Context:** A student in several classes needs one class's lectures and doubts at a time, and a link a teacher copies must open the same view for every student.
+- **Decision:** Student pages sit under `/classes/[classId]`; each page checks the id against the joined classes. No "current class" is stored anywhere.
+- **Consequences:** Links, reloads, the back button and two tabs on different classes all work. Every class page reads the joined classes, cached per request with `React.cache`.
+
+### `/` redirects by role to a home page
+
+- **Context:** Before, `/` sent a student to a combined lecture list and a teacher to their newest class, so neither could see all their classes in one place.
+- **Decision:** A signed-in student goes to `/classes` (or `/join` with none) and a teacher to `/teach` (or `/teach/new`). "Echo" in the header links to the same home.
+- **Consequences:** One extra tap to reach a lecture. The home pages are where new classes start.
+
+### Unshare instead of deleting a published lecture
+
+- **Context:** Teachers share the wrong recording or want to fix a title; deleting a shared lecture would also delete students' questions, doubts and progress.
+- **Decision:** `POST /api/lectures/[lectureId]/unpublish` moves it back to draft and keeps all of that; its glossary terms go and are rebuilt when it is shared again. Shared lectures still can't be discarded.
+- **Consequences:** Nothing a student did is lost. Sharing again sets a new `published_at`, so the lecture shows under This week again.
+
+### The proxy only checks that the session cookie exists
+
+- **Context:** A signed-out student opening an invite link must sign in and come back to it. Every page already verifies the session, so verifying it in the proxy as well would duplicate that code for no extra protection.
+- **Decision:** `src/proxy.ts` matches only `/join` and redirects when the `echo_session` cookie is missing. The page still verifies the session. `next` is limited to `/join` with an optional code (`src/app/safe-next-path.ts`), so it can't redirect off Echo.
+- **Consequences:** A stale or invalid cookie passes the proxy, then the page redirects to sign-in without `next`, and the code is lost.
+
+### The status banner is for operators, not students
+
+- **Context:** The banner names missing keys, storage problems and an unset session secret. A student can't act on "GEMINI_API_KEY not set".
+- **Decision:** It shows on sign-in and every teacher screen, not in the student layout. Student features still say "key not set" where they fail.
+- **Consequences:** Whoever runs Echo sees configuration problems on the first screen; students see only messages they can act on.
+
+### No subject filter
+
+- **Context:** The student lecture list filtered by subject because it mixed every joined class. A class is one subject, and lists are now per class.
+- **Decision:** The filter is gone; the class switcher does that job.
+- **Consequences:** Less UI on the phone list. `classes.subject` stays as the class's label in cards and the switcher.
 
 ## Providers
 
@@ -244,6 +278,7 @@ Decisions for features the rebuild removed, kept as one line each so older commi
 | FAQ drafts weighted by "Me too" | Removed features (FAQs) |
 | Offline question queue in memory | The offline safety net for recordings stays |
 | Home language as a speech-to-text hint | Preferences on the account |
+| Student routes across classes (`/lectures`, `/doubts`) and the subject filter | The class lives in the URL, not a cookie; No subject filter |
 
 ## Not built
 

@@ -7,7 +7,7 @@ Screens don't fetch their first view through these routes: pages read through `s
 ## Conventions
 
 - **Errors** are `ApiError` (`src/contracts/common.ts`): `{ "error": { "code", "message" } }`. `message` is written for the user and safe to show.
-- **Auth.** The session is the `echo_session` cookie set by `POST /api/session`. A missing or invalid session is 401 `unauthenticated`.
+- **Auth.** The session is the `echo_session` cookie set by `POST /api/session`. A missing or invalid session is 401 `unauthenticated`. In the browser, `callApi` answers a 401 `unauthenticated` from any route except `POST /api/session` by loading `/?expired=1`.
 - **Role.** A route for the other role is 403 `forbidden`. The exceptions are `DELETE /api/lectures/[lectureId]` and `PATCH /api/classes/[classId]`, which answer 404 to a student.
 - **Ownership.** "Teacher" below means the teacher of the class; "member" means a student who has joined it. An id that is malformed, unknown, or not visible to the caller is 404 `not_found`; the API never says which.
 - **Students and lectures.** Students see only `published` lectures, and only in classes they joined. While a lecture is unshared, every student route about it, its doubts or questions on it is 404; sharing it again restores them.

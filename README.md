@@ -12,22 +12,28 @@ Live: https://echo-pi-eight.vercel.app
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Sign in | `/` | Name and role, no password |
-| Join | `/join` | First run: join a class with its 6-character code |
-| Lectures | `/lectures` | Shared lectures from every joined class: subject filter, This week / Last week, Continue, New, progress, Done |
-| Lecture | `/lectures/[lectureId]` | Transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic, the answer with **Hear it from class**, **Got it** / **Still unclear**, and class doubts with votes |
-| My doubts | `/doubts` | Every question, grouped into In class doubts, Answered and Done (understood or taken up in class), linked back to its line |
-| Settings | `/settings` | App language, answer language, text size, classes and joining another |
+| Sign in | `/` | What Echo does, then name and role, no password. Signed-in visitors go to their home. |
+| Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) fills the code in, through sign-in if needed. |
+| Your classes | `/classes` | Home: one card per joined class with its lecture count, new lectures and a Continue link |
+| Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, progress, Done |
+| Lecture | `/classes/[classId]/lectures/[lectureId]` | Transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic, the answer with **Hear it from class**, **Got it** / **Still unclear**, and class doubts with votes |
+| My doubts | `/classes/[classId]/doubts` | Every question in that class, grouped into In class doubts, Answered and Done (understood or taken up in class), linked back to its line |
+| Settings | `/settings` | Account and sign out, app language, answer language, text size, your classes with **Leave**, and joining another |
+
+Inside a class, the header's class switcher moves to another class and keeps the section (Lectures or My doubts); its last option is **Join a class**. "Echo" at the top left goes home.
 
 ### Teachers
 
 | Screen | Path | What it does |
 | --- | --- | --- |
+| Your classes | `/teach` | Home: one card per class with its code and counts of students, lectures and open doubts, plus **New class** |
 | New class | `/teach/new` | Name and optional subject |
-| Lectures | `/teach/[classId]` | Lecture list with doubt counts, the class code, and Record |
+| Class | `/teach/[classId]` | Lecture list with doubt counts, Record, **Edit** (rename the class or change its subject), and the class code with **Share invite link**, **Copy code** and **Show code** (large, for a projector) |
 | Record | `/teach/[classId]/record` | Record, live transcript, then **Share**, **Save as draft** or **Discard** |
-| Lecture overview | `/teach/[classId]/lectures/[lectureId]` | How many students listened, where students got stuck (asks per minute), most-asked moments, and class doubts by votes with **Taken up in class** |
+| Lecture overview | `/teach/[classId]/lectures/[lectureId]` | How many students listened, where students got stuck (asks per minute), most-asked moments, and class doubts by votes with **Taken up in class**. The ⋯ menu renames the lecture; for a shared lecture it copies the student link or unshares it, and for a draft it discards it. |
 | Lecture transcript | `…/lectures/[lectureId]?view=transcript` | Every line with how often it was asked about |
+
+The class switcher keeps Lectures or Record when moving to another class; its last option is **+ New class**.
 
 Teachers never see who asked anything.
 
@@ -41,7 +47,7 @@ Then open http://localhost:3000. This works from a clean clone with no `.env` an
 
 - compose starts Postgres 17 with pgvector (`db`) and the app (`app`); the app applies migrations on start;
 - without `SESSION_SECRET`, the entrypoint generates one once and keeps it on the `secrets` volume, so sessions survive restarts;
-- every feature that needs an API key shows "key not set" until you add it. The status banner and `GET /api/health` show what is configured.
+- every feature that needs an API key shows "key not set" until you add it. The status banner (on sign-in and teacher screens) and `GET /api/health` show what is configured.
 
 To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads the same `.env`.
 
@@ -77,7 +83,8 @@ One Next.js 16 App Router app (React 19, TypeScript, Tailwind CSS v4, zod 4), sh
 | `npm run e2e:core` | Record, publish, ask about a line, still unclear, vote, taken up in class, Hinglish |
 | `npm run e2e:discard` | Discard a draft with its audio; a shared lecture can't be discarded |
 | `npm run e2e:auth` | Signed-out, wrong-role and other-class requests are refused |
-| `npm run e2e:all` | All three (`e2e:features` is an alias) |
+| `npm run e2e:manage` | Rename a class and a lecture, join twice (`alreadyMember`), unshare and share again with the student's question kept, leave the class |
+| `npm run e2e:all` | All four (`e2e:features` is an alias) |
 
 The e2e scripts call the server at `E2E_BASE_URL` (default `http://localhost:3000`), which needs real Deepgram and Gemini keys. They also connect to `DATABASE_URL` directly to read lines and delete the users they created, so it must be the server's database. Every row they create is named with an `e2e-` run prefix and deleted afterwards.
 

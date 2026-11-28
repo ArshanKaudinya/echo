@@ -1,6 +1,38 @@
 # Progress
 
-Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-28. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
+Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-29. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
+
+## Real product wave (2026-11-29)
+
+The gaps a real product needs and the Lecture Replay design left out.
+
+### Shipped
+
+- **Homes and routes:** `/classes` (student, a card per class) and `/teach` (teacher, class cards with counts only, from `listTeacherClassCards`). Student pages moved under `/classes/[classId]`: lectures, `lectures/[lectureId]` and `doubts`; `/lectures/**` and `/doubts` are gone. `/teach/[classId]` is a real class page. `/` redirects by role to the home, or to `/join` or `/teach/new` with no classes.
+- **Header:** one `AppHeader` for both roles: "Echo" linking home, a class switcher that keeps the section (last option **Join a class** or **+ New class**), tabs from `sm`, and an account menu with name, role, Settings (students) and Sign out. New `ui/menu.tsx` building block.
+- **Sign-in:** explains Echo ("How it works"), accepts `?next=` limited to `/join` links (`safe-next-path.ts`), and shows a notice after `?expired=1`. `callApi` sends a 401 to `/?expired=1`.
+- **Join links:** `src/proxy.ts` sends signed-out `/join?code=` visitors through sign-in and back; `/join` prefills the code; join reports `alreadyMember`.
+- **App identity:** Echo icon, `manifest.ts`, PWA icons, page titles with the `%s · Echo` template, `<html lang>` from the viewer.
+- **Students:** leave a class from Settings (with a confirmation); Settings has an account card. A class the student hasn't joined shows a preview with **Join a class**. The status banner no longer shows to students.
+- **Teachers:** rename a class and change its subject, share an invite link, copy the code, show the code large. On a lecture: rename, copy the student link, unshare (doubts, questions and progress kept) and discard a draft.
+- **API:** `PATCH /api/classes/[classId]`, `DELETE /api/classes/[classId]/membership`, `PATCH /api/lectures/[lectureId]`, `POST /api/lectures/[lectureId]/unpublish`.
+- **Landing in parallel:** loading skeletons, `error.tsx` and `not-found.tsx` that keep the header; player buffering and audio-error states; Hindi date formatting.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm test` without a database | <<tests>> tests in <<files>> files pass; <<db-tests>> database-backed tests skip |
+| `npm test` with `TEST_DATABASE_URL` | <<db-result>>. New suites: class rename, leave class, lecture rename, unpublish, teacher class cards, joined classes and previews, my questions by class. |
+| `npm run e2e:all` | <<e2e-result>>. New scenario **manage** (`npm run e2e:manage`): rename a class (code unchanged) and a lecture, join twice (`alreadyMember` false then true), unshare (unsharing again 409; the student's lecture GET and ask 404), share again and rate the earlier question, leave the class (lecture 404, leaving again 404). |
+| Visual checks | <<visual-result>> |
+| `npm run typecheck`, `npm run lint`, `npm run build` | <<gates>> |
+
+### Known gaps
+
+- **No `og:image`:** links shared in chat apps show the title and description without a preview image.
+- **A stale or invalid cookie loses the join code:** the proxy only checks that the cookie exists, so an expired or wrongly signed cookie passes it; the page then redirects to sign-in without `next`, and the student must type the code.
+- **Re-sharing resets `published_at`:** a lecture unshared and shared again shows under This week, and sorts as new, even if it was recorded weeks ago.
 
 ## Done
 
@@ -16,7 +48,7 @@ Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 202
 
 ### Teacher
 
-- **Classes:** create a class with an optional subject; switch classes or add one from the class picker; the class code card for students to join.
+- **Classes:** home with class cards; create a class with an optional subject, rename it; switch classes or add one from the header's class switcher; the class code card with invite link, copy and show.
 - **Record:** topic, tap to record and stop, timer, level meter, wake lock, "Move the phone closer" after 10 s of quiet. 30 s chunks upload in the background with retry and backoff and wait in IndexedDB until the server has them. A live transcript fills in as parts are transcribed. After 4 failures on one part, "Finish without the last part(s)".
 - **Review:** the full transcript, then **Share**, **Save as draft** or **Discard** (deletes the audio).
 - **Lecture list:** newest first, with draft and recording states and how many doubts each got. A draft's banner shares it; an unfinished recording's banner finishes it.
@@ -25,14 +57,14 @@ Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 202
 
 ### Student
 
-- **Join** by code on a first-run screen or in Settings.
-- **Lecture list** across every joined class: subject filter, This week / Last week / Earlier, Continue card, New, progress and Done.
+- **Join** by code on a first-run screen, from the class switcher or in Settings, or by a teacher's invite link; leave from Settings.
+- **Home and class:** a card per joined class; each class's lectures grouped This week / Last week / Earlier, with a Continue card, New, progress and Done.
 - **Lecture screen:** notebook transcript synced to the audio (highlighted line, auto-scroll), player with play/pause, back 10 s, speed and seek. Tap a line for **Play from here** or **Ask about this**; lines show how many classmates asked.
 - **Asking:** type, or tap the mic and speak (Deepgram, glossary-corrected, editable). Quick asks "Explain this simply" and "Give me an example". Answers in English, Hinglish or Hindi, citing one line, with **Hear it from class**.
 - **Outcome:** **Got it** or **Still unclear**; still unclear adds the doubt to the lecture's class doubts anonymously.
 - **Class doubts:** classmates' doubts with Echo's answer and a vote button; the student's own doubts are left out.
-- **My doubts:** every question across lectures, grouped by status, linking back to the line and the doubt.
-- **Settings:** app language (English or Hindi), answer language (English, Hinglish, Hindi), text size (S, M, L), classes.
+- **My doubts:** every question in the class, grouped by status, linking back to the line and the doubt.
+- **Settings:** account, app language (English or Hindi), answer language (English, Hinglish, Hindi), text size (S, M, L), classes.
 - **Layouts:** phone (full-screen lecture, bottom sheets), tablet (list + transcript), desktop (list + transcript + doubts panel).
 
 ## Verification
@@ -41,7 +73,7 @@ Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 202
 | --- | --- |
 | `npm test` without a database (2026-11-28) | 578 tests in 85 files pass; 128 database-backed tests in 21 files skip |
 | `npm test` with `TEST_DATABASE_URL` | The database suites cover upload and lines, retrieval, my questions, progress, audio chunks, student and teacher lecture lists, the lecture overview, the glossary store, rate limits, and the class, lecture, ownership, discard, progress, ask, outcome, vote, taken-up and preferences routes. Run them on a disposable database before shipping (below). |
-| `npm run e2e:all` against a running server with real keys | Three scenarios: **core** (record two fixture parts, end, publish, save progress, ask about a line, still unclear, a second outcome refused, vote, unvote and revote, own-doubt vote refused, taken up twice, the question reads cleared, switch to Hinglish and ask again); **discard** (a draft and its audio deleted, a published lecture refused); **auth** (8 routes refuse signed-out requests, wrong roles get 403, outsiders and foreign lines get 404). Every reply is checked for leaked student ids, and everything created is deleted. |
+| `npm run e2e:all` against a running server with real keys | Four scenarios (**manage** is described above): **core** (record two fixture parts, end, publish, save progress, ask about a line, still unclear, a second outcome refused, vote, unvote and revote, own-doubt vote refused, taken up twice, the question reads cleared, switch to Hinglish and ask again); **discard** (a draft and its audio deleted, a published lecture refused); **auth** (8 routes refuse signed-out requests, wrong roles get 403, outsiders and foreign lines get 404). Every reply is checked for leaked student ids, and everything created is deleted. |
 | Visual checks | `scripts/visual/` screenshots each screen state at 375, 800 and 1280 px against reference shots of the design prototype, on a local `echo_visual` database filled through the real API. The last two commits fixed the differences found for student and teacher screens. See `scripts/visual/README.md`. |
 | Gates before each commit | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` |
 
