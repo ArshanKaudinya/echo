@@ -34,5 +34,14 @@ export type CreateClassResponse = z.infer<typeof CreateClassResponse>;
 export const JoinClassRequest = z.object({ code: ClassCode });
 export type JoinClassRequest = z.infer<typeof JoinClassRequest>;
 
-export const JoinClassResponse = z.object({ class: ClassSummary });
+export const JoinClassResponse = z.object({ class: ClassSummary, alreadyMember: z.boolean() });
 export type JoinClassResponse = z.infer<typeof JoinClassResponse>;
+
+/** PATCH /api/classes/[classId] (the class's teacher) → UpdateClassResponse */
+export const UpdateClassRequest = z.object({ name: ClassName, subject: ClassSubject.nullable() });
+export type UpdateClassRequest = z.infer<typeof UpdateClassRequest>;
+
+export const UpdateClassResponse = z.object({ class: ClassSummary });
+export type UpdateClassResponse = z.infer<typeof UpdateClassResponse>;
+
+/** DELETE /api/classes/[classId]/membership (student) → 204; the student leaves the class. Their doubts stay, anonymous. */

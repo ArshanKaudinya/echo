@@ -35,3 +35,9 @@ export type GetLectureResponse = z.infer<typeof GetLectureResponse>;
 
 /** POST /api/lectures/[lectureId]/end (teacher) → LectureResponse, status becomes "draft" */
 /** POST /api/lectures/[lectureId]/publish (teacher) → LectureResponse, embeds segments, status becomes "published" */
+
+/** PATCH /api/lectures/[lectureId] (teacher) → LectureResponse; renames the lecture in any status */
+export const UpdateLectureRequest = z.object({ topic: LectureTopic });
+export type UpdateLectureRequest = z.infer<typeof UpdateLectureRequest>;
+
+/** POST /api/lectures/[lectureId]/unpublish (teacher) → LectureResponse, status goes back to "draft" and students stop seeing it */

@@ -74,8 +74,9 @@ describe.skipIf(!testDatabaseUrl)("classes API against a real database", () => {
     const rows = await getDb().select().from(memberships).where(inArray(memberships.userId, [student.userId]));
 
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ class: created });
+    expect(await first.json()).toEqual({ class: created, alreadyMember: false });
     expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ class: created, alreadyMember: true });
     expect(rows).toHaveLength(1);
     expect(await (await listClasses()).json()).toEqual({ classes: [created] });
   });

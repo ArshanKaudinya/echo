@@ -19,6 +19,19 @@ export type TeacherLectureSummary = z.infer<typeof TeacherLectureSummary>;
 
 /** Server-rendered list for one class, newest first */
 
+/** Server-rendered card on the teacher's home page; counts only, never who */
+export const TeacherClassCard = z.object({
+  id: Id,
+  name: z.string(),
+  subject: z.string().nullable(),
+  code: z.string(),
+  studentCount: z.number().int().nonnegative(),
+  lectureCount: z.number().int().nonnegative(),
+  /** Still-unclear doubts on this class's lectures that are not yet taken up in class */
+  openDoubtCount: z.number().int().nonnegative(),
+});
+export type TeacherClassCard = z.infer<typeof TeacherClassCard>;
+
 export const TeacherClassDoubt = z.object({
   id: Id,
   text: z.string(),

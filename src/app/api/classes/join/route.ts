@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   try {
     const joined = await joinClassByCode(user, body.data.code);
     if (!joined) return apiError(404, "not_found", "No class has that code.");
-    return Response.json({ class: joined } satisfies JoinClassResponse);
+    return Response.json(joined satisfies JoinClassResponse);
   } catch (error) {
     return failureResponse("classes", error);
   }

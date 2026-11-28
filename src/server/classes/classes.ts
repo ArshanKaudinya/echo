@@ -58,8 +58,11 @@ export async function listClasses(user: SessionUser): Promise<ClassSummary[]> {
     .orderBy(desc(memberships.joinedAt));
 }
 
-/** Joining twice is a no-op. Resolves null when no class has that code. */
-export async function joinClassByCode(student: SessionUser, code: string): Promise<ClassSummary | null> {
+/** Joining twice is a no-op that reports `alreadyMember`. Resolves null when no class has that code. */
+export async function joinClassByCode(
+  student: SessionUser,
+  code: string,
+): Promise<{ class: ClassSummary; alreadyMember: boolean } | null> {
   const [found] = await getDb()
     .select(classSummaryColumns)
     .from(classes)
@@ -68,6 +71,10 @@ export async function joinClassByCode(student: SessionUser, code: string): Promi
     .limit(1);
   if (!found) return null;
 
-  await getDb().insert(memberships).values({ classId: found.id, userId: student.userId }).onConflictDoNothing();
-  return found;
+  const inserted = await getDb()
+    .insert(memberships)
+    .values({ classId: found.id, userId: student.userId })
+    .onConflictDoNothing()
+    .returning({ classId: memberships.classId });
+  return { class: found, alreadyMember: inserted.length === 0 };
 }

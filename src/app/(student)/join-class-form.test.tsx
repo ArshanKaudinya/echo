@@ -36,6 +36,7 @@ const joinedClass = {
     code: "3XAM8H",
     teacherName: "Ms. Verma",
   },
+  alreadyMember: false,
 };
 
 describe("JoinClassForm", () => {
