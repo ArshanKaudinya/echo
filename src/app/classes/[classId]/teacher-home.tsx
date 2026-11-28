@@ -1,14 +1,17 @@
 import Link from "next/link";
 import type { LectureStatus } from "@/contracts/enums";
 import type { Lecture } from "@/contracts/lectures";
+import type { ReviewedQuestion } from "@/contracts/questions";
 import type { SessionUser } from "@/contracts/session";
 import { requireSession } from "@/server/auth/session";
 import { listLectures } from "@/server/lectures/lectures";
+import { listNotCoveredQuestions } from "@/server/questions/reviewed-questions";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
 import { ScreenHeader } from "@/components/screen-header";
 import { primaryButton } from "@/components/styles";
 import { formatDate } from "../format";
+import { AnswerCard } from "./lectures/[lectureId]/insights/answer-card";
 
 const STATUS_LABELS: Record<LectureStatus, string> = {
   recording: "Recording",
@@ -27,6 +30,7 @@ export async function TeacherHome({ classId }: { classId: string }) {
         Start class
       </Link>
       <LectureList classId={classId} teacher={user} />
+      <NotCoveredQuestions classId={classId} teacher={user} />
     </>
   );
 }
@@ -77,5 +81,33 @@ async function LectureList({ classId, teacher }: { classId: string; teacher: Ses
         );
       })}
     </ul>
+  );
+}
+
+/** Shown only when there is something to review; LectureList already reports a database outage. */
+async function NotCoveredQuestions({ classId, teacher }: { classId: string; teacher: SessionUser }) {
+  let questions: ReviewedQuestion[];
+  try {
+    questions = await listNotCoveredQuestions(classId, teacher.userId);
+  } catch (error) {
+    console.error("[lectures] could not list questions not covered in class", error);
+    return null;
+  }
+  if (questions.length === 0) return null;
+
+  return (
+    <section aria-labelledby="not-covered" className="space-y-3">
+      <h2 id="not-covered" className="font-serif text-xl font-semibold">
+        Not covered in class
+      </h2>
+      <p className="text-ink-soft">Students asked these, and your lectures didn&apos;t answer them.</p>
+      <ul className="space-y-3">
+        {questions.map((question) => (
+          <li key={question.id}>
+            <AnswerCard question={question} lectureId={null} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
