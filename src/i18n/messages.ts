@@ -9,6 +9,7 @@ import { doubtsMessages } from "./messages/doubts";
 import { myDoubtsMessages } from "./messages/my-doubts";
 import { settingsMessages } from "./messages/settings";
 import { teacherMessages } from "./messages/teacher";
+import { teacherOverviewMessages } from "./messages/teacher-overview";
 import { recordMessages } from "./messages/record";
 
 /** One entry per feature; each feature owns its own file under ./messages. */
@@ -23,6 +24,7 @@ const catalogs = {
   myDoubts: myDoubtsMessages,
   settings: settingsMessages,
   teacher: teacherMessages,
+  teacherOverview: teacherOverviewMessages,
   record: recordMessages,
 };
 
