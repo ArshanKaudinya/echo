@@ -1,155 +1,158 @@
 # Architecture
 
-Echo is one Next.js 16 App Router app. Pages and route handlers live in `src/app`; server logic lives in `src/server`; every API shape and closed value set is a zod schema in `src/contracts`. It ships as one container (standalone output) or deploys to Vercel.
+Echo is one Next.js 16 App Router app. Pages and route handlers live in `src/app`; server logic lives in `src/server`; every API shape and closed value set is a zod schema in `src/contracts`. Pages are Server Components that read through `src/server/*` at request time; the browser changes data only through the API routes in [API.md](API.md). It ships as one container (standalone output) or deploys to Vercel.
 
 ```mermaid
 flowchart LR
-  T[Teacher browser<br/>record/] -->|30 s chunks| API
-  S[Student browser<br/>ask/] -->|audio, questions| API
-  API[Route handlers<br/>src/app/api] --> SRV[src/server/*]
-  SRV --> DB[(Postgres + pgvector)]
-  SRV --> ST[(Audio storage<br/>S3 / Vercel Blob / disk)]
-  SRV --> DG[Deepgram Nova-3<br/>speech-to-text]
-  SRV --> GM[Gemini<br/>chat + embeddings]
+  T["Teacher browser<br/>/teach/…/record"] -->|30 s audio chunks| API
+  S["Student browser<br/>/lectures/…"] -->|questions, outcomes, votes, progress| API
+  S -->|whole chunk files| AU["/api/audio"]
+  P["Server Components<br/>pages and layouts"] --> SRV
+  API["Route handlers<br/>src/app/api"] --> SRV["src/server/*"]
+  AU --> ST
+  SRV --> DB[("Postgres + pgvector")]
+  SRV --> ST[("Audio storage<br/>S3 / Vercel Blob / disk")]
+  SRV --> DG["Deepgram Nova-3<br/>speech-to-text"]
+  SRV --> GM["Gemini<br/>answers, glossary, embeddings"]
 ```
 
-Module names below are files under `src/server/` unless a path says otherwise.
+Module paths below are under `src/server/` unless they start with `src/`. Record-screen files are under `src/app/teach/[classId]/record/`; student lecture-screen files are under `src/app/(student)/lectures/[lectureId]/`.
 
 ## Request flows
 
-### Recording a lecture
+### Record and upload
 
-1. **Start.** The teacher submits a topic on the record screen (`src/app/classes/[classId]/record/recorder.tsx`). The browser asks for the mic, then `POST /api/classes/[classId]/lectures` creates the lecture with status `recording`.
-2. **Chunk.** `record/chunked-recorder.ts` stops and restarts its `MediaRecorder` every `RECORDING_CHUNK_MS` (30 s) of recorded time, and on every pause, so each chunk is a complete, playable file.
-3. **Queue.** `record/upload-queue.ts` saves each chunk to IndexedDB first (`record/pending-chunks.ts`), then uploads it. Failures with no status, 5xx, 408 or 429 retry with backoff from 1 s doubling to 30 s, waking early on the browser's `online` event; other refusals settle the chunk as rejected. Each request aborts after 75 s. A settled chunk leaves IndexedDB.
-4. **Upload.** `POST /api/lectures/[lectureId]/segments` checks role, rate limit (`segmentUpload`), `Content-Length` and file type, then calls `lectures/upload-segment.ts`:
-   1. If a segment already exists at this position, return it, transcribing it now if it was never transcribed (a retry carries the same bytes).
+1. **Start.** On the record screen (`use-recording-session.ts`) the teacher types a topic and taps record. The browser opens the mic, then `POST /api/classes/[classId]/lectures` creates the lecture with status `recording`.
+2. **Chunk.** `chunked-recorder.ts` stops and restarts `MediaRecorder` every `RECORDING_CHUNK_MS` (30 s), so each chunk is a complete, playable file at 64 kbps.
+3. **Queue.** `upload-queue.ts` saves each chunk to IndexedDB (`pending-chunks.ts`), then uploads it (`send-chunk.ts`, 75 s timeout). No status, 5xx, 408 and 429 retry with backoff from 1 s doubling to 30 s (`src/app/_shared/retry.ts`), waking on the browser's `online` event. A chunk leaves IndexedDB once the server has it or refuses it.
+4. **Upload.** `POST /api/lectures/[lectureId]/segments` checks role, the `segmentUpload` rate limit, `Content-Length` and file type, then `lectures/upload-segment.ts`:
+   1. If a segment already exists at this position, return it, transcribing it now if it never was (a retry carries the same bytes).
    2. Store the audio at `lectures/<lectureId>/<position>.<ext>` (`lectures/segment-audio.ts`, `storage/`).
-   3. Transcribe with Deepgram, sending the class glossary as key terms (`glossary/glossary-store.ts` `listClassTerms`, then `glossary/match-glossary.ts` `selectKeyTerms`: at most 50 terms and 1,000 characters, newest lecture first).
-   4. Embed the transcript (purpose `document`). A failed embedding leaves the vector null; publish fills it.
-   5. Insert the segment inside a transaction that locks the lecture row (`lectures/lectures.ts` `insertSegment`). A published lecture accepts no new segments, and the stored audio is deleted.
-5. **End.** End class waits for the queue to settle, then `POST /api/lectures/[lectureId]/end` moves the lecture to `draft` and the browser opens the review screen. After 4 failed attempts on one chunk, "Finish without the last part(s)" ends the lecture without waiting while the queue keeps retrying.
-6. **Resend.** When the record screen opens and IndexedDB holds chunks for the class, it shows how many weren't sent and uploads them through a new queue.
+   3. Transcribe with Deepgram, sending the class glossary as key terms (`glossary/match-glossary.ts` `selectKeyTerms`: at most 50 terms and 1,000 characters).
+   4. Embed the segment text (purpose `document`). A failure leaves the vector null; publish fills it.
+   5. Split Deepgram's punctuated, timed words into lines (`lectures/split-into-lines.ts`): a line ends at a sentence end (`.`, `?`, `!`, `।`), before it would pass 12 s, or at 28 words. Word times are clamped to the segment and made monotonic. A transcript without word timings becomes one line spanning the segment.
+   6. Insert the segment and its lines in one transaction that locks the lecture row (`lectures/lectures.ts` `insertSegment`, `lectures/transcript-lines.ts`). A published lecture accepts no new segment, and the stored audio is deleted.
+5. **Live transcript.** The upload response carries the new lines, which the record screen shows as they arrive.
+6. **Stop.** Tapping stop waits for the queue to settle, then `POST /api/lectures/[lectureId]/end` moves the lecture to `draft` and the review card opens. After 4 failed attempts on one chunk, "Finish without the last part(s)" ends the lecture while the queue keeps retrying.
+7. **Review.** **Share** publishes (next flow). **Save as draft** leaves it a draft; the teacher can share it later from the lecture's banner. **Discard** deletes it (see [Discard](#discard)).
+8. **Resend.** When the record screen opens and IndexedDB holds chunks for the class, it resends them (`use-resends.ts`) and reports the result.
 
-### Publishing and the glossary
+### Publish
 
-1. `POST /api/lectures/[lectureId]/publish` checks ownership and the `teacherModelCall` rate limit, then calls `lectures/publish-lecture.ts`.
-2. A `recording` lecture is refused (409). Otherwise it lists segments with text and no embedding and embeds them in one adapter call (one request per text, four at a time).
-3. In one transaction it locks the lecture row, writes the embeddings and sets `status = 'published'` and `published_at` (only from `draft`). Publishing an already published lecture embeds any remaining gaps and changes nothing else.
+1. `POST /api/lectures/[lectureId]/publish` checks ownership and the `teacherModelCall` rate limit, then `lectures/publish-lecture.ts`.
+2. A `recording` lecture is refused (409). Otherwise it embeds the segments that have text and no embedding (one request per text, four at a time).
+3. In one transaction it locks the lecture row, writes the embeddings and moves the lecture from `draft` to `published`. Publishing a published lecture fills any remaining gaps and changes nothing else.
 4. If embedding fails, the lecture stays a draft: 503 `key_not_set` or 502 `provider_error`.
-5. After the response, `after()` runs `glossary/build-lecture-glossary.ts`: one Gemini call over the lecture transcript (`glossary/extract-glossary.ts`, at most 30 terms, transcript cut at 400,000 characters). Failures are logged and never undo the publish.
-6. `glossary/glossary-store.ts` `replaceLectureTerms` deletes this lecture's terms and inserts the new ones with `on conflict do nothing` on `(class_id, lower(term))`, so a term already taught by another lecture stays owned by that lecture. It sets `lectures.glossary_built_at`.
-7. `POST /api/lectures/[lectureId]/glossary` runs the same build on demand (Build glossary).
+5. After the response, `after()` runs `glossary/build-lecture-glossary.ts`: one Gemini call over the transcript (`glossary/extract-glossary.ts`, at most 30 terms). `glossary/glossary-store.ts` stores each term once per class, case-insensitively, and sets `lectures.glossary_built_at`. Failures are logged and never undo the publish. The glossary has no UI; it only improves speech-to-text.
 
-### Transcribing a student's question
+### Transcribe a spoken doubt
 
-1. The student holds the mic (`ask/use-hold-to-talk.ts`). A speech detector (`audio-capture.ts` `createSpeechDetector`, level 0.08 held for 150 ms) watches the input level. After `SILENT_HOLD_PROMPT_MS` (6 s) without speech the mic shows "I'm listening. Just ask your question." Releasing without speech uploads nothing and counts as not heard. Holds auto-release at 60 s or when the page is hidden.
-2. `POST /api/classes/[classId]/questions/transcribe` checks the student is a member, the `transcription` rate limit and the upload size.
-3. It reads the student's home language (`users/profile.ts`) and the class glossary in parallel.
-4. Deepgram is called with `language_hint=en` plus the home language, and the glossary as `keyterm`s (`adapters/deepgram.ts`). If Deepgram answers 400 while hints or key terms were sent, the adapter logs a warning and retries once without them.
-5. `glossary/match-glossary.ts` `correctTranscript` replaces runs of heard words that sound like a glossary term with the term's spelling. A run that sounds about equally like two terms (scores within 0.05) is left as heard and returned as `ambiguity`. See [DECISIONS.md](DECISIONS.md#glossary-correction-with-an-in-house-indian-english-phonetic-matcher) for the scoring.
-6. The response carries `heardText`, `correctedText`, `detectedLanguages` and `ambiguity`, plus `Server-Timing: stt, total`.
-7. In the browser (`ask/ask-conversation.tsx`), the corrected text is first checked as a reply to an open yes/no prompt (`ask/reply-intent.ts`), then against `MIN_HEARD_WORDS` (3). An ambiguity asks "Did you mean A or B?" before sending.
+1. The student taps the mic in the ask bar (`use-voice-question.ts` on `src/app/_shared/use-hold-to-talk.ts`) and taps again to stop. Recordings with no detected speech are not uploaded.
+2. `POST /api/classes/[classId]/questions/transcribe` checks membership, the `transcription` rate limit and the upload size.
+3. It reads the student's answer language and the class glossary. Deepgram gets `language_hint=en`, plus `hi` when the answer language is Hindi or Hinglish (`users/speech-language-hints.ts`), and the glossary as `keyterm`s. On a 400 with hints or key terms, the adapter retries once without them.
+4. `glossary/match-glossary.ts` `correctTranscript` replaces runs of heard words that sound like a glossary term with the term's spelling.
+5. The corrected text lands in the ask field, still editable.
 
-### Asking a question
+### Ask about a line
 
-`POST /api/classes/[classId]/questions` → `questions/ask-service.ts` `askQuestion`, with dependencies wired in `questions/ask-dependencies.ts`.
+`POST /api/lectures/[lectureId]/questions` → `questions/ask-about-lecture.ts`, with live dependencies wired and timed in the route.
 
-1. **Thread.** For a follow-up, load the question and its ancestors (`questions/question-log.ts` `findQuestionThread`, a recursive CTE). The parent must belong to the same student and class and have an answer.
-2. **Textbook thread.** If the parent was not covered, the follow-up is answered from the textbook directly and logged as not covered.
-3. **Embed.** A new question is embedded (purpose `query`). A follow-up reuses the root question's stored embedding, so it skips the embedding call.
-4. **Retrieve, in parallel:**
-   - `questions/retrieval.ts`: the top `RETRIEVAL_TOP_K` (3) segments by cosine distance across the class's published lectures, plus at most one more: the nearest segment of a lecture none of the three come from. Exact ranking in a materialized CTE.
-   - `questions/teacher-answers.ts`: corrected root questions in the class whose question embedding is within cosine distance 0.35, at most `TEACHER_ANSWERS_TOP_K` (2), each with the segments it cited from published lectures.
-5. **Nothing found.** No segments and no corrections: log as not covered without calling the model.
-6. **Prompt.** `questions/answer-prompts.ts` labels segments `S1`–`S4` and corrections `T1`–`T2`. The user message is JSON (`segments`, `teacherAnswers`, then `question` or `followUp`); the instructions say everything inside it is data. History is the root turn plus the latest turns, six at most. The reply must be JSON `{answer, segments, teacherAnswers}` constrained to the given labels; `maxOutputTokens` is 1024.
-7. **Parse.** `questions/answer-parsing.ts` keeps only labels it handed out, each once, in the model's order. Unparseable JSON is a 502. An answer of `NONE`, an empty answer, or one citing nothing is not covered.
-8. **Outcome:**
-   - cited segments (with or without `T` labels): `from_class` with up to `MAX_ANSWER_REFERENCES` (2) references, `checkedByTeacher` true when a correction was used; a correction's own cited segments count as references;
-   - only `T` labels: `from_teacher`, logged with the segments behind the corrections it used, so teachers still see it in Insights;
-   - otherwise `not_covered`.
-9. **Log.** `logQuestion` inserts the question (root questions keep their embedding; follow-ups keep `follow_up_kind`) and one `question_segments` row per reference with its `rank` (1 = most relevant), in one transaction. Failed asks are not logged.
-10. **Respond.** `AskQuestionResponse` plus `Server-Timing: embed, retrieve, llm, total`.
-11. **Not covered.** The browser offers a textbook answer. `POST /api/questions/[questionId]/textbook` asks the model from general knowledge and stores the answer with `coalesce`, so concurrent requests agree.
-12. **In the browser.** `ask/builds-on.ts` orders two references from different days as the later class first and adds "This builds on the 29 October class." (same-day pairs get no line). `ask/use-speech.ts` speaks the answer, then the post-doubt prompt.
+1. **Context.** If the student tapped a line ("Ask about this"), `questions/lecture-retrieval.ts` `findLinesAround` loads it and up to 3 lines either side. A line from another lecture is 404.
+2. **Embed** the question (purpose `query`).
+3. **Retrieve.** `findNearestLectureLines` ranks this lecture's embedded segments exactly and takes the lines of the nearest `RETRIEVAL_TOP_K` (3).
+4. **Prompt.** The retrieved and context lines, deduplicated and in time order, are labelled `L1`, `L2`… (`questions/line-prompt.ts`). The user message is one JSON object: lecture title, labelled lines, the label being asked about, and the question. The instructions ask for 2-3 sentences in the student's answer language (simple English, Hinglish or Hindi in Devanagari), using only the teacher's lines.
+5. **Answer.** The reply's JSON schema is `{answer, line}`, where `line` is one of the given labels or null. `questions/line-answer-parsing.ts` maps the label back to its line.
+6. **Save.** `questions/my-questions.ts` stores the question with status `answered`, its context and cited line ids, and returns it as a `MyQuestion`.
+7. A lecture with no lines gets a fixed "couldn't find this in the lecture" answer in the student's language, without a model call.
+8. In the browser, `use-ask-flow.ts` keeps the loader up for at least `MIN_ANSWER_LOADER_MS` (1 s), then shows the doubt card. **Hear it from class** seeks to `HEAR_LEAD_IN_MS` (2 s) before the cited line and plays.
 
-### Teacher correction loop
+### Outcome and class doubt
 
-1. Insights lists root questions whose answers cited the lecture (`questions/reviewed-questions.ts` `listReviewedQuestions`); the class home lists not-covered root questions (`listNotCoveredQuestions`).
-2. Edit answer sends `PUT /api/questions/[questionId]/teacher-answer`. `questions/correct-answer.ts` sets `teacher_answer` and `teacher_corrected_at` together, only on a root question in a class the teacher teaches. A check constraint keeps the two columns both set or both null.
-3. The next question in that class whose embedding is within 0.35 of the corrected question's embedding receives the correction as a `T` label (step 4 of asking). The prompt tells the model to follow the teacher where a segment disagrees.
+1. The student taps **Got it** or **Still unclear**: `PATCH /api/questions/[questionId]` → `questions/question-outcome.ts`.
+2. In one transaction it moves the student's own `answered` question to `resolved` or `unclear`. The status guard lets exactly one of two concurrent requests through; anything already rated is 409.
+3. `still_unclear` inserts a `doubts` row in the same transaction, copying the class, lecture, cited line and question text, with the student as `author_id`.
 
-### Doubt Wall
+### Votes and taken up in class
 
-1. After Echo answers a new question, or after the student accepts or declines a textbook answer, the browser offers to post it (never for follow-ups or a question already posted). `POST /api/classes/[classId]/doubts` takes only a `questionId`.
-2. `doubts/doubt-wall.ts` `postDoubt` requires the question to be the student's own, in this class, and not a follow-up. It copies the question's `final_text` into the doubt. `doubts_question_unique` makes a second post a 409.
-3. **Anonymity boundary.** `selectDoubtsFor(viewerId)` never selects `author_id`. It computes `postedByMe` as `author_id = viewer` and `meTooByMe` from the viewer's vote. No contract has an author field, so neither students nor the teacher can learn who posted.
-4. "Me too" is `PUT` / `DELETE /api/doubts/[doubtId]/me-too`. The voter must be a member of the doubt's class and not its author; the vote's primary key `(doubt_id, user_id)` makes a repeat a no-op.
-5. The wall lists up to 100 doubts by "Me too" count, then newest. Approved FAQs from the class's published lectures are pinned above them.
-6. The teacher can remove a doubt (`DELETE /api/doubts/[doubtId]`); its votes cascade.
+1. Classmates see the lecture's class doubts (`doubts/class-doubts.ts` `listClassDoubts`, most votes first, at most 100) with the answer and cited line. The student's own doubts are filtered out of Class doubts on the lecture screen; they stay under the student's own doubts.
+2. `PUT`/`DELETE /api/doubts/[doubtId]/vote` → `setVote`: members of the class other than the author, idempotent both ways.
+3. The teacher's checklist (`teacher/teacher-class-doubts.ts`) lists doubts not yet taken up first, then by votes. `PUT`/`DELETE /api/doubts/[doubtId]/cleared` → `setCleared` sets or clears `doubts.cleared_at`, only on the teacher's own classes; a second PUT keeps the first time.
+4. A student's question whose doubt has `cleared_at` reads `cleared` ("Taken up in class") in `MyQuestion.status`.
 
-### Insights
+### Where students got stuck
 
-`insights/lecture-insights.ts` `findLectureInsights`:
+`teacher/lecture-overview.ts` `getLectureOverview` builds the teacher's Overview tab in one round of parallel queries:
 
-1. Take root questions (follow-ups excluded) that cited a segment of this lecture.
-2. Count each question once, at its best-ranked cited segment from this lecture (`distinct on (q.id) … order by qs.rank`).
-3. Bucket by `start_ms / (INSIGHT_BUCKET_MINUTES × 60,000)`, 5-minute buckets.
-4. `insights/buckets.ts` `fillBuckets` adds zero buckets from the start to the lecture's last `end_ms`.
-5. The page shows the chart; a bar links to `?stretch=N`, which filters the answer list to questions whose cited segment from this lecture falls in that stretch.
+1. **Asks per line** (`lectures/line-ask-counts.ts`): every question on the lecture counts once, at its context line, or its cited line when it has none. Students and teachers see the same numbers.
+2. **Stuck by minute** (`teacher/stuck-by-minute.ts`): one bin per started minute of the lecture. Each line adds its asks to its own minute and `STUCK_SPILL` (0.35) of them to each neighbouring minute.
+3. **Most-asked moments:** up to `STUCK_TOP_MOMENTS` (3) lines with asks, most asked first, shown as "Asked N times".
+4. **Listened:** members with saved progress past 0, out of the class's members.
+5. **Class doubts:** the checklist above.
 
-Not-covered questions cite nothing, so they appear on the class home, not in Insights.
+### Progress
 
-### FAQ drafts
+1. Opening a lecture inserts a `lecture_progress` row at 0 if there is none (`student/progress.ts` `markOpened`). A row means opened, which clears "New".
+2. While playing, `use-progress-saver.ts` posts the position every `PROGRESS_SAVE_MS` (10 s), and sends it by `navigator.sendBeacon` on pause, when the page is hidden, and on `pagehide`.
+3. `POST /api/lectures/[lectureId]/progress` upserts the position. The lecture list shows **Continue**, **New**, a progress bar, or **Done** once `DONE_FRACTION` (90%) is played.
 
-1. `POST /api/lectures/[lectureId]/faqs/draft` checks ownership and the `teacherModelCall` rate limit.
-2. `faqs/faq-store.ts` `loadFaqDraftMaterial` loads, in parallel:
-   - up to 30 root questions that cited the lecture, grouped by `lower(trim(final_text))`, each weighted 1 plus the "Me too" count on its posted doubt, carrying the teacher's corrected answer when there is one, else Echo's;
-   - up to 12 lecture segments those questions cited most;
-   - the questions of FAQs already approved.
-3. Fewer than `MIN_QUESTIONS_FOR_FAQ_DRAFT` (2) questions is a 409, without a model call.
-4. `faqs/draft-faqs.ts` labels questions `Q1…` and asks Gemini for at most `MAX_DRAFT_FAQS` (5) FAQs, each listing the labels it answers. Drafts citing no known label are dropped. `asked_count` is the sum of the cited questions' weights.
-5. `replaceDraftFaqs` locks the lecture, deletes its drafts, inserts the new ones and keeps approved FAQs.
-6. Approve sets `status = 'approved'` and keeps the first `approved_at`; approved FAQs of published lectures appear on the Doubt Wall.
+### Preferences
 
-### Offline and on-device storage
+`PATCH /api/me/preferences` → `users/preferences.ts` writes any of `app_language` (`en`/`hi`), `answer_language` (`en`/`hinglish`/`hi`) and `text_size` (`S`/`M`/`L`) on the student's `users` row. Pages read them at request time: the layout picks the UI language, the lecture page renders the transcript at the chosen size with no layout shift, and the ask and transcribe routes read the answer language.
 
-| What | Where it lives | Survives a reload | How it is resent |
-| --- | --- | --- | --- |
-| Recorded lecture chunks | IndexedDB database `echo`, store `pending-chunks`, key `[lectureId, position]`, index `classId` | Yes | On the next visit to the class's record screen |
-| A student's question audio or request | Memory (`ask/send-when-online.ts`) | No | Retries with backoff while offline, waking on `online`, and stops when the conversation unmounts |
+### Discard
 
-The recorder also asks for `navigator.storage.persist()` when a class starts. There is no service worker.
+`DELETE /api/lectures/[lectureId]` → `lectures/discard-lecture.ts`. In one transaction it locks the lecture row (the same lock publish and upload take), refuses a published lecture (409), deletes every segment's audio from storage, then deletes the lecture; segments and lines go by cascade. If storage fails, the lecture stays and can be discarded again. The record screen also forgets the lecture's chunks in IndexedDB.
 
 ## Data model
 
-Schema: `src/db/schema.ts`. Migrations: `drizzle/0000_init.sql`, `0001_segment_transcription.sql`, `0002_features.sql`. Every id is a random UUID; every table has `created_at`.
+Schema: `src/db/schema.ts`. Migrations: `drizzle/0000`–`0004`. `0003_lecture_replay.sql` added transcript lines, progress, the doubt lifecycle, class subjects and preferences, and backfilled one line per existing transcribed segment. `0004_retire_old_features.sql` backfilled `questions.cited_line_id`, then dropped FAQs, question-segment links, follow-ups, teacher answers and home language. Every id is a random UUID.
 
-| Table | Key columns | References (on delete) |
+| Table | Columns | References (on delete) |
 | --- | --- | --- |
-| `users` | `name`, `role` (`teacher` / `student`), `home_language` (null = English only) | |
-| `classes` | `name`, `code` (6 chars, `^[A-Z0-9]{6}$`, unique) | `teacher_id` → users (cascade) |
+| `users` | `name`, `role` (`teacher`/`student`), `app_language` (default `en`), `answer_language` (default `en`), `text_size` (default `M`) | |
+| `classes` | `name`, `subject` (nullable), `code` (6 chars, `^[A-Z0-9]{6}$`, unique) | `teacher_id` → users (cascade) |
 | `memberships` | PK `(class_id, user_id)`, `joined_at` | class (cascade), user (cascade) |
-| `lectures` | `topic`, `status` (`recording` / `draft` / `published`), `started_at`, `ended_at`, `published_at`, `glossary_built_at` | class (cascade) |
-| `segments` | `position` (unique per lecture), `start_ms`, `end_ms`, `text`, `transcription` (`transcribed` / `key_not_set` / `failed`), `audio_path`, `embedding vector(1536)` | lecture (cascade) |
-| `questions` | `heard_text`, `final_text`, `answer`, `not_covered`, `follow_up_kind` (`simpler` / `example` / `deeper`), `embedding vector(1536)` (root questions only), `teacher_answer`, `teacher_corrected_at` | class (cascade), `student_id` → users (cascade), `parent_question_id` → questions (cascade) |
-| `question_segments` | PK `(question_id, segment_id)`, `rank` | question (cascade), segment (cascade) |
-| `doubts` | `text` (copied from the question), unique `question_id` | class (cascade), `question_id` → questions (set null), `author_id` → users (cascade) |
+| `lectures` | `topic`, `status` (`recording`/`draft`/`published`), `started_at`, `ended_at`, `published_at`, `glossary_built_at` | class (cascade) |
+| `segments` | `position` (unique per lecture), `start_ms`, `end_ms`, `text`, `transcription` (`transcribed`/`key_not_set`/`failed`), `audio_path`, `embedding vector(1536)` | lecture (cascade) |
+| `transcript_lines` | `start_ms`, `end_ms` (from the start of the lecture), `text`; index `(lecture_id, start_ms)` | lecture (cascade), segment (cascade) |
+| `lecture_progress` | PK `(user_id, lecture_id)`, `position_ms`, `updated_at` | user (cascade), lecture (cascade) |
+| `questions` | `heard_text`, `final_text`, `answer`, `status` (`answered`/`resolved`/`unclear`), `not_covered`, `embedding vector(1536)` | class (cascade), `student_id` → users (cascade), `lecture_id` (nullable, for rows older than 0003; cascade), `context_line_id` and `cited_line_id` → lines (set null) |
+| `doubts` | `text` (copied from the question), `cleared_at`, unique `question_id` | class (cascade), lecture (cascade), `question_id` → questions (set null), `cited_line_id` → lines (set null), `author_id` → users (cascade) |
 | `doubt_votes` | PK `(doubt_id, user_id)` | doubt (cascade), user (cascade) |
-| `faqs` | `question`, `answer`, `status` (`draft` / `approved`), `asked_count`, `approved_at` | lecture (cascade) |
 | `glossary_terms` | `term`, unique `(class_id, lower(term))` | class (cascade), lecture (cascade) |
 | `rate_limits` | PK `(key, window_start)`, `count` | |
 
-Constraints and indexes worth knowing:
+- A lecture's duration is the end of its last segment (`lectures/lecture-duration.ts`); there is no duration column.
+- `segments.embedding` has an HNSW cosine index, which retrieval deliberately bypasses (see [DECISIONS.md](DECISIONS.md#exact-retrieval-in-a-materialized-cte)).
+- Deleting a user deletes their classes, lectures, questions, doubts and votes by cascade. Lecture audio files are deleted only by discard and `DELETE /api/segments/[segmentId]`.
 
-- `segments_time_range`: `start_ms >= 0 and end_ms >= start_ms`.
-- `segments_embedding_hnsw_idx`: HNSW cosine index on `segments.embedding`. Retrieval deliberately bypasses it (see [DECISIONS.md](DECISIONS.md#exact-retrieval-in-a-materialized-cte)).
-- `questions_teacher_correction_pair`: `teacher_answer` and `teacher_corrected_at` are both null or both set.
-- `questions_follow_up_has_parent`: `follow_up_kind` needs a `parent_question_id`.
-- `questions_class_teacher_answer_idx`: partial index on `class_id` where `teacher_answer is not null`, for the correction lookup.
-- `doubts_question_unique`: one doubt per question.
-- `glossary_terms_class_lower_term_unique`: one copy of a term per class, case-insensitive.
-- Deleting a user deletes their classes, lectures, segments, questions, doubts and votes by cascade. Lecture audio files are deleted only through `DELETE /api/segments/[segmentId]`.
+## Player
+
+The student lecture screen plays a lecture made of many 30 s files as one timeline (`use-lecture-player.ts`).
+
+- **One `<audio>` element.** `timeline.ts` `locate` binary-searches the chunks (`AudioChunk[]` from the server) to turn a lecture position into a chunk and an offset. When a chunk ends, the next one loads and keeps playing.
+- **Blob chunks.** MediaRecorder WebM has no cues, so seeking inside a file is only reliable once the whole file is loaded. Each chunk is fetched whole and played from an object URL. A seek into a chunk that isn't loaded waits for its download; a generation counter drops downloads that a newer seek has overtaken.
+- **Prefetch.** Loading a chunk starts downloading the next one. At most 3 object URLs are kept, never evicting the current and next chunk.
+- **Position store.** The position changes several times a second, so it is a small external store (`PositionStore` in `player-types.ts`), not React state. Components that show the time read it with `useSyncExternalStore`.
+- **Active line on the DOM.** `use-active-line.ts` subscribes to the store, finds the current line by binary search (`active-line.ts`), and sets `data-active` and `aria-current` on that row directly, scrolling it to about 30% from the top. Playback never re-renders the transcript.
+- **Controls:** play/pause (Space, ignored in text fields), back 10 s, speed 1× → 1.5× → 2×, and a range input for seeking.
+
+## Anonymity
+
+Teachers see counts, never people. Students see classmates' doubts, never who asked.
+
+- `doubts.author_id` exists only to enforce rules (no voting on your own doubt). Queries never select it; they compare it with the viewer and return `postedByMe`.
+- No teacher-facing contract (`src/contracts/teacher.ts`) has a student field. Teachers get "Asked N times" per line, vote counts, and "listened N of M".
+- Student contracts carry `postedByMe` and `votedByMe` only. The `ClassDoubt` schema strips any author field (`contracts.test.ts`).
+- Every e2e run checks that no reply except sign-in contains a student id (`scripts/e2e/harness.ts` `assertNoStudentIdLeaks`).
+
+## i18n
+
+- Copy lives in `src/i18n/messages/<feature>.ts`, each exporting `{ en, hi }` typed so Hindi has every English key with the same shape (`src/i18n/catalog.ts`). `src/i18n/messages.ts` combines the features.
+- Server components call `getMessages(await viewerLanguage(user))`; client components call `useMessages()` under `<I18nProvider>`.
+- Students choose the app language in Settings; teachers always get English. The student layout sets `lang="hi"` on its root when the language is Hindi.
+- The answer language is separate from the app language: a student can read the UI in English and get Hinglish answers.
+- Fonts come through `next/font`: Literata for headings, Mukta (Latin and Devanagari) for body text, IBM Plex Mono for times.
 
 ## Adapters
 
@@ -157,52 +160,51 @@ Providers sit behind the interfaces in `src/contracts/adapters.ts` and are retur
 
 | Interface | Implementation | Notes |
 | --- | --- | --- |
-| `SpeechToText` | `adapters/deepgram.ts` | Pre-recorded `POST /v1/listen` with `model` (`nova-3`), `language` (`multi`), `smart_format`, optional `language_hint` and `keyterm`. 40 s timeout. One retry without hints and key terms on a 400. |
-| `LanguageModel` | `adapters/gemini.ts` | Gemini Interactions API, `store: false`, JSON schema output when requested, `max_output_tokens` from the caller, `thinking_level` from `GEMINI_THINKING_LEVEL`. 30 s timeout. |
-| `Embeddings` | `adapters/gemini.ts` | One `embedContent` request per text, 4 at a time, `outputDimensionality` 1536, with the query or document prefix for the purpose. |
+| `SpeechToText` | `adapters/deepgram.ts` | Pre-recorded `POST /v1/listen` with `model` (`nova-3`), `language` (`multi`), `smart_format`, optional `language_hint` and `keyterm`. Returns text, punctuated timed words and detected languages. 40 s timeout. One retry without hints and key terms on a 400. |
+| `LanguageModel` | `adapters/gemini.ts` | JSON schema output when requested, `maxOutputTokens` from the caller, thinking level from `GEMINI_THINKING_LEVEL`. 30 s timeout. |
+| `Embeddings` | `adapters/gemini.ts` | One request per text, 4 at a time, 1536 dimensions, with the query or document prefix for the purpose. |
 
-Gemini calls retry a 429 or 503 twice, after about 0.4 s and 1.2 s plus up to 50% jitter. Each adapter reads its key at call time and returns `{ ok: false, reason: "key_not_set", missing }` without one, so routes answer 503 `key_not_set` and pages show a "key not set" notice. Provider failures are `provider_error` and become 502s.
+Gemini calls retry a 429 or 503 twice, after about 0.4 s and 1.2 s plus jitter. Each adapter reads its key at call time and returns `{ ok: false, reason: "key_not_set", missing }` without one, so routes answer 503 `key_not_set` and screens show a "key not set" message. Provider failures become 502s.
 
 ## Storage
 
-`storage/index.ts` picks the backend on every call, from the environment:
+`storage/index.ts` picks the backend on every call:
 
 1. **S3-compatible** when all five `S3_*` variables are set.
-2. **Vercel Blob** (private) when `BLOB_READ_WRITE_TOKEN` is set, or `VERCEL_OIDC_TOKEN` and `BLOB_STORE_ID` are (a connected store on Vercel).
+2. **Vercel Blob** (private) when `BLOB_READ_WRITE_TOKEN` is set, or `VERCEL_OIDC_TOKEN` and `BLOB_STORE_ID` are.
 3. **Local disk** under `AUDIO_STORAGE_DIR` (default `./data/audio`).
 
-A partial S3 configuration, or local disk on Vercel, yields a warning in `/api/health` and the status banner. Keys are validated relative paths (`storage/keys.ts`). Audio is only ever served through `GET /api/audio/[...key]`, which maps the key back to its lecture and applies the same visibility as the lecture itself (teacher: any status; student: published lectures of joined classes). It honours single byte ranges with 206 and `Content-Range`, and answers 416 past the end.
+A partial S3 configuration, or local disk on Vercel, shows a warning in `/api/health` and the status banner. Audio is served only through `GET /api/audio/[...key]`, which maps the key back to its lecture and applies the lecture's visibility. It honours single byte ranges with 206 and answers 416 past the end.
 
-## Sessions
+On the device, recorded chunks wait in IndexedDB (database `echo`, store `pending-chunks`, key `[lectureId, position]`, index `classId`) until uploaded. The recorder asks for `navigator.storage.persist()` and holds a screen wake lock while recording. There is no service worker.
+
+## Sessions and authorization
 
 - Sign-in (`POST /api/session`) inserts a new `users` row and sets the `echo_session` cookie. There is no password.
-- The cookie is `base64url(payload).base64url(HMAC-SHA256)` over `{userId, name, role, iat}` (`auth/session-token.ts`), valid for 30 days, `httpOnly`, `sameSite=lax`, and `secure` when the request arrived over HTTPS (so it still works on `http://localhost`).
-- The secret is `SESSION_SECRET`, or a random per-process secret when unset (`auth/session-secret.ts`). Under Docker, `docker-entrypoint.sh` generates one into `/data/secrets/session-secret` on the `secrets` volume when the variable is unset, so the app always sees it as configured.
-- Pages call `requireSession()`, which redirects to `/` when signed out. Routes call `getSession()` and answer 401.
-
-## Authorization
-
-Every class-scoped query joins through `classes.teacher_id` (teacher) or `memberships` (student) for the signed-in user; `server/classes/access.ts` `findAccessibleClass` and `server/lectures/lectures.ts` `findLecture` are the two gates. Students see only `published` lectures (`lectures/visibility.ts`). Anything the user may not see is reported as 404, the same as something that doesn't exist.
+- The cookie is an HMAC-SHA256-signed `{userId, name, role, iat}` (`auth/session-token.ts`), valid for 30 days, `httpOnly`, `sameSite=lax`, and `secure` over HTTPS.
+- The secret is `SESSION_SECRET`, or a random per-process secret when unset. Under Docker, `docker-entrypoint.sh` generates one onto the `secrets` volume.
+- Pages call `requireSession()`, which redirects to `/`; routes call `getSession()` and answer 401. `/` redirects a signed-in student to `/lectures` (or `/join` with no classes) and a teacher to their newest class (or `/teach/new`).
+- Class-scoped queries join through `classes.teacher_id` (teacher) or `memberships` (student). `classes/access.ts` `findAccessibleClass`, `lectures/lectures.ts` `findLecture` and `student/student-lectures.ts` `findStudentLecture` are the gates. Anything the user may not see is 404, the same as something that doesn't exist.
 
 ## Rate limits
 
-`http/rate-limit.ts` `enforceRateLimit(name, subject)` upserts a counter into `rate_limits` keyed `name:subject` for the current fixed window and answers 429 `rate_limited` ("Too many requests. Wait a minute and try again.") once the count passes the limit. About 1 call in 100 also deletes windows older than a day. Any database error lets the request through.
+`http/rate-limit.ts` `enforceRateLimit(name, subject)` counts requests in fixed windows in `rate_limits` and answers 429 once a count passes its limit. About 1 call in 100 also deletes windows older than a day. Any database error lets the request through.
 
-| Name | Limit | Subject | Routes |
+| Name | Limit | Subject | Route |
 | --- | --- | --- | --- |
-| `question` | 30 per minute | student | `POST /api/classes/[classId]/questions`, `POST /api/questions/[questionId]/textbook` |
+| `question` | 30 per minute | student | `POST /api/lectures/[lectureId]/questions` |
 | `transcription` | 30 per minute | student | `POST /api/classes/[classId]/questions/transcribe` |
 | `segmentUpload` | 20 per minute | teacher and lecture | `POST /api/lectures/[lectureId]/segments` |
-| `teacherModelCall` | 10 per hour | teacher | publish, build glossary, draft FAQs |
+| `teacherModelCall` | 10 per hour | teacher | `POST /api/lectures/[lectureId]/publish` |
 
 ## Error mapping
 
-All errors are `ApiError` (`{ error: { code, message } }`, `src/contracts/common.ts`), built by `http/api-error.ts`. Routes return their expected outcomes explicitly (400, 403, 404, 409 and so on). Anything they did not expect goes to `http/route-failure.ts` `failureResponse`, which walks the error's `cause` chain:
+All errors are `ApiError` (`src/contracts/common.ts`), built by `http/api-error.ts`. Routes return expected outcomes explicitly; anything else goes to `http/route-failure.ts` `failureResponse`, which walks the error's `cause` chain:
 
 | Cause | Response |
 | --- | --- |
-| `DATABASE_URL` not set, a network error (`ECONNREFUSED`, `ETIMEDOUT`, …), SQLSTATE class `08`, `57P01`–`57P03`, `53300`, or a "connection terminated" message | 503 `database_unavailable` |
-| Foreign-key violation (`23503`) on a `*_users_id_fk` constraint: the signed-in user no longer exists | 401 `unauthenticated`, and the cookie is cleared |
+| `DATABASE_URL` not set, a network error (`ECONNREFUSED`, `ETIMEDOUT`, …), SQLSTATE class `08`, `57P01`–`57P03` or `53300` | 503 `database_unavailable` |
+| Foreign-key violation (`23503`) on a users constraint: the signed-in user no longer exists | 401 `unauthenticated`, cookie cleared |
 | Anything else | 500 `internal`, logged |
 
-Routes that call providers set `maxDuration = 60` (segments, transcribe, questions, publish, glossary, FAQ draft). The Deepgram timeout (40 s) keeps a slow transcription inside that limit, so the chunk is saved as `failed` rather than lost.
+Routes that call providers set `maxDuration = 60` (segments, transcribe, questions, publish). The 40 s Deepgram timeout keeps a slow transcription inside it, so the chunk is saved as `failed` rather than lost.
