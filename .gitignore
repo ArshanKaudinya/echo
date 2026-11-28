@@ -21,3 +21,7 @@ data/
 *.log
 .vercel
 .neon
+
+# visual tooling sessions
+scripts/visual/.sessions.json
+.claude/worktrees/

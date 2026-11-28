@@ -1,14 +1,14 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq, inArray, isNotNull } from "drizzle-orm";
+import { asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import { GetLectureResponse, LectureResponse, ListLecturesResponse } from "@/contracts/lectures";
 import { UploadSegmentResponse } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
-import { classes, lectures, memberships, segments, users } from "@/db/schema";
+import { classes, lectures, memberships, segments, transcriptLines, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { GET as streamAudio } from "../audio/[...key]/route";
 import { GET as listClassLectures, POST as startLecture } from "../classes/[classId]/lectures/route";
@@ -47,6 +47,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     vi.stubEnv("S3_ENDPOINT", "");
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+    adapters.speechToText.isConfigured.mockReset();
     adapters.speechToText.transcribe.mockReset();
     adapters.embeddings.embed.mockReset();
     adapters.embeddings.embed.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["GEMINI_API_KEY"] });
@@ -120,15 +121,32 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(lecture).toMatchObject({ status: "recording", topic: "Le Chatelier's Principle", segmentCount: 0 });
   });
 
-  it("stores and transcribes a chunk, and returns the same segment when the upload is retried", async () => {
+  it("stores, transcribes and splits a chunk into lines, and returns the same segment when the upload is retried", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const lectureId = await startRecording(teacher, await createClassFor(teacher));
-    transcribesAs("Pressure shifts the equilibrium.");
+    adapters.speechToText.transcribe.mockResolvedValue({
+      ok: true,
+      value: {
+        text: "Pressure shifts it. Samjhe?",
+        words: [
+          { text: "Pressure", startMs: 1_000, endMs: 1_500, confidence: 0.9, language: "en" },
+          { text: "shifts", startMs: 1_500, endMs: 2_000, confidence: 0.9, language: "en" },
+          { text: "it.", startMs: 2_000, endMs: 2_400, confidence: 0.9, language: "en" },
+          { text: "Samjhe?", startMs: 3_000, endMs: 3_600, confidence: 0.8, language: "hi" },
+        ],
+        detectedLanguages: ["en", "hi"],
+      },
+    });
 
     const first = await uploadSegment(uploadRequest({ position: 3, startMs: 90_000, endMs: 120_000 }), lectureParams(lectureId));
     const retry = await uploadSegment(uploadRequest({ position: 3, startMs: 90_000, endMs: 120_000 }), lectureParams(lectureId));
     const firstBody = UploadSegmentResponse.parse(await first.json());
     const retryBody = UploadSegmentResponse.parse(await retry.json());
+    const storedLines = await getDb()
+      .select({ id: transcriptLines.id, segmentId: transcriptLines.segmentId, startMs: transcriptLines.startMs, endMs: transcriptLines.endMs, text: transcriptLines.text })
+      .from(transcriptLines)
+      .where(eq(transcriptLines.lectureId, lectureId))
+      .orderBy(asc(transcriptLines.startMs));
 
     expect(first.status).toBe(200);
     expect(firstBody).toEqual({
@@ -139,11 +157,16 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
         position: 3,
         startMs: 90_000,
         endMs: 120_000,
-        text: "Pressure shifts the equilibrium.",
+        text: "Pressure shifts it. Samjhe?",
         transcription: "transcribed",
         audioUrl: `/api/audio/lectures/${lectureId}/0003.webm`,
       },
+      lines: [
+        { id: expect.any(String), startMs: 91_000, endMs: 92_400, text: "Pressure shifts it." },
+        { id: expect.any(String), startMs: 93_000, endMs: 93_600, text: "Samjhe?" },
+      ],
     });
+    expect(storedLines).toEqual(firstBody.lines.map((line) => ({ ...line, segmentId: firstBody.segment.id })));
     expect(retryBody).toEqual(firstBody);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledTimes(1);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledWith(
@@ -163,7 +186,50 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(UploadSegmentResponse.parse(await response.json())).toMatchObject({
       transcription: "key_not_set",
       segment: { text: "", transcription: "key_not_set" },
+      lines: [],
     });
+  });
+
+  it("replaces a chunk's lines when a retried upload transcribes it for the first time", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    adapters.speechToText.isConfigured.mockReturnValue(false);
+    adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["DEEPGRAM_API_KEY"] });
+    const saved = UploadSegmentResponse.parse(
+      await (await uploadSegment(uploadRequest({ position: 1, startMs: 30_000, endMs: 60_000 }), lectureParams(lectureId))).json(),
+    );
+    await getDb()
+      .insert(transcriptLines)
+      .values({ lectureId, segmentId: saved.segment.id, startMs: 30_000, endMs: 60_000, text: "stale line" });
+    adapters.speechToText.isConfigured.mockReturnValue(true);
+    adapters.speechToText.transcribe.mockResolvedValue({
+      ok: true,
+      value: {
+        text: "दबाव बढ़ता है।",
+        words: [
+          { text: "दबाव", startMs: 0, endMs: 400, confidence: 0.9, language: "hi" },
+          { text: "बढ़ता", startMs: 400, endMs: 800, confidence: 0.9, language: "hi" },
+          { text: "है।", startMs: 800, endMs: 1_100, confidence: 0.9, language: "hi" },
+        ],
+        detectedLanguages: ["hi"],
+      },
+    });
+
+    const retried = UploadSegmentResponse.parse(
+      await (await uploadSegment(uploadRequest({ position: 1, startMs: 30_000, endMs: 60_000 }), lectureParams(lectureId))).json(),
+    );
+    const storedLines = await getDb()
+      .select({ id: transcriptLines.id, startMs: transcriptLines.startMs, endMs: transcriptLines.endMs, text: transcriptLines.text })
+      .from(transcriptLines)
+      .where(eq(transcriptLines.segmentId, saved.segment.id));
+
+    expect(saved.lines).toEqual([]);
+    expect(retried).toMatchObject({
+      transcription: "transcribed",
+      segment: { id: saved.segment.id, text: "दबाव बढ़ता है।" },
+      lines: [{ id: expect.any(String), startMs: 30_000, endMs: 31_100, text: "दबाव बढ़ता है।" }],
+    });
+    expect(storedLines).toEqual(retried.lines);
   });
 
   it("rejects a file that is not audio", async () => {
@@ -295,6 +361,29 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(response.status).toBe(204);
     expect(remaining).toEqual([]);
     expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([]);
+  });
+
+  it("deletes a segment's transcript lines with it", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    transcribesAs("Pressure shifts the equilibrium.");
+    const kept = UploadSegmentResponse.parse(
+      await (await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId))).json(),
+    );
+    const deleted = UploadSegmentResponse.parse(
+      await (await uploadSegment(uploadRequest({ position: 1, startMs: 30_000, endMs: 60_000 }), lectureParams(lectureId))).json(),
+    );
+
+    await deleteSegment(new Request("http://echo.test", { method: "DELETE" }), {
+      params: Promise.resolve({ segmentId: deleted.segment.id }),
+    });
+    const remainingLines = await getDb()
+      .select({ segmentId: transcriptLines.segmentId })
+      .from(transcriptLines)
+      .where(eq(transcriptLines.lectureId, lectureId));
+
+    expect(deleted.lines).toHaveLength(1);
+    expect(remainingLines).toEqual([{ segmentId: kept.segment.id }]);
   });
 
   it("shows students only published lectures, and their audio only once published", async () => {

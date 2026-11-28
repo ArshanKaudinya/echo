@@ -95,6 +95,7 @@ A lower tier never imports from a higher one.
 | Success, the voted state (pastel green, never yellow) | `success` `#E3EEDF`, `success-edge` `#9CC49A`, `success-ink` `#24502A` |
 | Draft | `draft` `#FFF6D6`, `draft-edge` `#F0DC8A` |
 | States | `record` `#C8342B`, `danger` `#A3352B`, `disabled` `#B8B2A4` |
+| Borders | `border-strong` (1.5px), for outline buttons, vote buttons and checkboxes |
 
 - **Font sizes** are tokens named by pixel size (`text-11` … `text-30`), because the handoff specifies exact pixels.
 - **Radii:** `pill`, `sheet` (22), `record` (18), `card` (16), `menu` (14), `control` (12), `row` (10), `segment` (9), `small` (8), `tiny` (6).

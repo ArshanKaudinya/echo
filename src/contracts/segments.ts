@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRANSCRIPTION_OUTCOMES } from "./enums";
 import { Id } from "./common";
+import { TranscriptLine } from "./lines";
 
 export const TranscriptionOutcome = z.enum(TRANSCRIPTION_OUTCOMES);
 export type TranscriptionOutcome = z.infer<typeof TranscriptionOutcome>;
@@ -34,6 +35,7 @@ export type UploadSegmentFields = z.infer<typeof UploadSegmentFields>;
 export const UploadSegmentResponse = z.object({
   segment: Segment,
   transcription: TranscriptionOutcome,
+  lines: z.array(TranscriptLine),
 });
 export type UploadSegmentResponse = z.infer<typeof UploadSegmentResponse>;
 

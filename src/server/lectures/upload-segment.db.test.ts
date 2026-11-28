@@ -8,6 +8,7 @@ import type { Lecture } from "@/contracts/lectures";
 import { getDb, getPool } from "@/db/client";
 import { classes, glossaryTerms, lectures, segments, users } from "@/db/schema";
 import { readLecture } from "./lectures";
+import { listLectureLines } from "./transcript-lines";
 import { uploadSegment } from "./upload-segment";
 
 const adapters = vi.hoisted(() => ({
@@ -120,6 +121,7 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
         text: "Pressure shifts the equilibrium.",
         transcription: "transcribed",
       }),
+      lines: [{ id: expect.any(String), startMs: 0, endMs: 30_000, text: "Pressure shifts the equilibrium." }],
     });
     expect(stored).toEqual({ text: "Pressure shifts the equilibrium.", embedded: true });
   });
@@ -148,6 +150,44 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     expect(retried).toEqual(saved);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledTimes(2);
     vi.mocked(console.error).mockRestore();
+  });
+
+  it("lists a lecture's lines in time order, whatever order its chunks were uploaded in", async () => {
+    const lecture = await startRecording(await createClass());
+    adapters.speechToText.isConfigured.mockReturnValue(true);
+    adapters.speechToText.transcribe.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        text: "Second chunk.",
+        words: [
+          { text: "Second", startMs: 0, endMs: 500, confidence: 0.9, language: "en" },
+          { text: "chunk.", startMs: 500, endMs: 900, confidence: 0.9, language: "en" },
+        ],
+        detectedLanguages: ["en"],
+      },
+    });
+    adapters.speechToText.transcribe.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        text: "First line. Toh samjhe?",
+        words: [
+          { text: "First", startMs: 0, endMs: 400, confidence: 0.9, language: "en" },
+          { text: "line.", startMs: 400, endMs: 800, confidence: 0.9, language: "en" },
+          { text: "Toh", startMs: 1_000, endMs: 1_200, confidence: 0.9, language: "hi" },
+          { text: "samjhe?", startMs: 1_200, endMs: 1_700, confidence: 0.9, language: "hi" },
+        ],
+        detectedLanguages: ["en", "hi"],
+      },
+    });
+
+    await uploadSegment(lecture, { position: 1, startMs: 30_000, endMs: 60_000 }, chunkAudio);
+    await uploadSegment(lecture, firstChunk, chunkAudio);
+
+    expect(await listLectureLines(lecture.id)).toEqual([
+      { id: expect.any(String), startMs: 0, endMs: 800, text: "First line." },
+      { id: expect.any(String), startMs: 1_000, endMs: 1_700, text: "Toh samjhe?" },
+      { id: expect.any(String), startMs: 30_000, endMs: 30_900, text: "Second chunk." },
+    ]);
   });
 
   it("does not transcribe a retried chunk that already has its transcript", async () => {

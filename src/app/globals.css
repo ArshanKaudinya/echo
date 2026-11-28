@@ -73,6 +73,8 @@
   --radius-tiny: 6px;
   --radius-bar: 3px;
 
+  --border-width-strong: 1.5px;
+
   --shadow-*: initial;
   --shadow-menu: 0 18px 40px -18px rgb(20 24 36 / 0.4);
   --shadow-sheet: 0 -10px 30px -10px rgb(20 24 36 / 0.3);

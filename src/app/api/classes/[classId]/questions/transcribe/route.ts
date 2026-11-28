@@ -8,7 +8,8 @@ import { enforceRateLimit } from "@/server/http/rate-limit";
 import { formatServerTiming } from "@/server/http/server-timing";
 import { failureResponse } from "@/server/http/route-failure";
 import { authorizeClassStudent } from "@/server/questions/student-access";
-import { findHomeLanguage } from "@/server/users/profile";
+import { findPreferences } from "@/server/users/preferences";
+import { speechLanguageHints } from "@/server/users/speech-language-hints";
 
 export const maxDuration = 60;
 
@@ -33,9 +34,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   const check = checkAudioUpload(audio);
   if (!check.ok) return apiError(check.problem === "too_large" ? 413 : 400, "invalid_request", AUDIO_PROBLEMS[check.problem]);
 
-  let homeLanguage, glossary;
+  let preferences, glossary;
   try {
-    [homeLanguage, glossary] = await Promise.all([findHomeLanguage(access.student.userId), listClassTerms(classId)]);
+    [preferences, glossary] = await Promise.all([findPreferences(access.student.userId), listClassTerms(classId)]);
   } catch (error) {
     return failureResponse("questions", error);
   }
@@ -43,7 +44,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   const sttStartedAt = performance.now();
   const transcript = await getSpeechToText().transcribe(
     { bytes: new Uint8Array(await audio.arrayBuffer()), contentType: check.contentType },
-    { languageHints: homeLanguage ? [homeLanguage] : [], keyTerms: selectKeyTerms(glossary) },
+    { languageHints: speechLanguageHints(preferences.answerLanguage), keyTerms: selectKeyTerms(glossary) },
   );
   const sttMs = performance.now() - sttStartedAt;
   if (!transcript.ok) {

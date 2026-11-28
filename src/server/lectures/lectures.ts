@@ -1,11 +1,14 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, sql, type Column, type SQL, type Table } from "drizzle-orm";
 import type { Lecture } from "@/contracts/lectures";
+import type { TranscriptLine } from "@/contracts/lines";
 import type { Segment } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
 import { getDb } from "@/db/client";
 import { classes, lectures, memberships, segments } from "@/db/schema";
 import { audioUrl } from "@/server/storage";
+import type { UnsavedLine } from "./split-into-lines";
+import { insertSegmentLines } from "./transcript-lines";
 import { visibleLectureStatuses } from "./visibility";
 
 const lectureColumns = {
@@ -117,15 +120,18 @@ export async function findSegmentAt(lectureId: string, position: number): Promis
 }
 
 export type SegmentInsert =
-  | { kind: "inserted"; segment: Segment }
+  | { kind: "inserted"; segment: Segment; lines: TranscriptLine[] }
   | { kind: "position_taken" }
   | { kind: "lecture_closed" };
 
 /**
  * Locks the lecture row so a segment can't slip in while the lecture is being published; publishing takes the
- * same lock. A published or missing lecture accepts no new segments.
+ * same lock. A published or missing lecture accepts no new segments. The segment's transcript lines are written with it.
  */
-export async function insertSegment(values: typeof segments.$inferInsert): Promise<SegmentInsert> {
+export async function insertSegment(
+  values: typeof segments.$inferInsert,
+  lines: readonly UnsavedLine[],
+): Promise<SegmentInsert> {
   return getDb().transaction(async (tx) => {
     const [lecture] = await tx
       .select({ status: lectures.status })
@@ -139,7 +145,8 @@ export async function insertSegment(values: typeof segments.$inferInsert): Promi
       .values(values)
       .onConflictDoNothing({ target: [segments.lectureId, segments.position] })
       .returning(segmentColumns);
-    return row ? { kind: "inserted", segment: toSegment(row) } : { kind: "position_taken" };
+    if (!row) return { kind: "position_taken" };
+    return { kind: "inserted", segment: toSegment(row), lines: await insertSegmentLines(tx, row, lines) };
   });
 }
 

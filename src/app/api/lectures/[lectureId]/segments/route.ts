@@ -58,8 +58,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
       extension: check.extension,
     });
     if (!outcome.ok) return apiError(409, "conflict", "This lecture is already published.");
-    const { segment } = outcome;
-    return Response.json({ segment, transcription: segment.transcription } satisfies UploadSegmentResponse);
+    const { segment, lines } = outcome;
+    return Response.json({ segment, transcription: segment.transcription, lines } satisfies UploadSegmentResponse);
   } catch (error) {
     if (error instanceof AudioSaveError) {
       console.error("[segments] audio storage failed", error);

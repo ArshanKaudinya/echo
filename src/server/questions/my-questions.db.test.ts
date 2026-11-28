@@ -1,0 +1,243 @@
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb, getPool } from "@/db/client";
+import { classes, doubts, lectures, questions, segments, transcriptLines, users } from "@/db/schema";
+import { findMyQuestion, listMyQuestions } from "./my-questions";
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
+  const createdUserIds: string[] = [];
+
+  beforeEach(() => {
+    vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
+  });
+
+  afterEach(async () => {
+    if (createdUserIds.length > 0) await getDb().delete(users).where(inArray(users.id, createdUserIds.splice(0)));
+  });
+
+  afterAll(async () => {
+    vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
+    await getPool().end();
+  });
+
+  async function createUser(name: string, role: "teacher" | "student") {
+    const [user] = await getDb().insert(users).values({ name, role }).returning();
+    createdUserIds.push(user!.id);
+    return user!;
+  }
+
+  async function createLecture(topic: string) {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
+    const [klass] = await getDb().insert(classes).values({ name: "7-B", code, teacherId: teacher.id }).returning();
+    const [lecture] = await getDb()
+      .insert(lectures)
+      .values({ classId: klass!.id, topic, status: "published" })
+      .returning();
+    return lecture!;
+  }
+
+  async function createLine(lectureId: string, startMs: number, text: string) {
+    const [segment] = await getDb()
+      .insert(segments)
+      .values({
+        lectureId,
+        position: startMs,
+        startMs,
+        endMs: startMs + 5_000,
+        text,
+        transcription: "transcribed",
+        audioPath: `lectures/${lectureId}/${startMs}.webm`,
+      })
+      .returning();
+    const [line] = await getDb()
+      .insert(transcriptLines)
+      .values({ lectureId, segmentId: segment!.id, startMs, endMs: startMs + 5_000, text })
+      .returning();
+    return line!;
+  }
+
+  async function createQuestion(values: Partial<typeof questions.$inferInsert> & { classId: string; studentId: string }) {
+    const [question] = await getDb()
+      .insert(questions)
+      .values({ heardText: "", finalText: "What are stomata?", ...values })
+      .returning();
+    return question!;
+  }
+
+  it("lists the student's lecture questions newest first, with their lines and lecture title", async () => {
+    const student = await createUser("Aarav", "student");
+    const plants = await createLecture("Nutrition in Plants");
+    const pores = await createLine(plants.id, 40_000, "Leaves have tiny pores called stomata.");
+    const gases = await createLine(plants.id, 45_000, "Air goes in and out through them.");
+    const older = await createQuestion({
+      classId: plants.classId,
+      studentId: student.id,
+      lectureId: plants.id,
+      finalText: "What are stomata?",
+      answer: "Tiny pores on leaves.",
+      contextLineId: pores.id,
+      citedLineId: gases.id,
+      createdAt: new Date("2026-11-27T10:00:00.000Z"),
+    });
+    const newer = await createQuestion({
+      classId: plants.classId,
+      studentId: student.id,
+      lectureId: plants.id,
+      finalText: "What is a black hole?",
+      answer: null,
+      notCovered: true,
+      createdAt: new Date("2026-11-28T10:00:00.000Z"),
+    });
+
+    expect(await listMyQuestions(student.id)).toEqual([
+      {
+        id: newer.id,
+        lectureId: plants.id,
+        lectureTitle: "Nutrition in Plants",
+        text: "What is a black hole?",
+        contextLine: null,
+        citedLine: null,
+        answer: "",
+        status: "answered",
+        createdAt: "2026-11-28T10:00:00.000Z",
+      },
+      {
+        id: older.id,
+        lectureId: plants.id,
+        lectureTitle: "Nutrition in Plants",
+        text: "What are stomata?",
+        contextLine: { id: pores.id, startMs: 40_000, text: "Leaves have tiny pores called stomata." },
+        citedLine: { id: gases.id, startMs: 45_000, text: "Air goes in and out through them." },
+        answer: "Tiny pores on leaves.",
+        status: "answered",
+        createdAt: "2026-11-27T10:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("reports a question whose doubt the teacher cleared as cleared, and an uncleared one as unclear", async () => {
+    const student = await createUser("Aarav", "student");
+    const plants = await createLecture("Nutrition in Plants");
+    const cleared = await createQuestion({
+      classId: plants.classId,
+      studentId: student.id,
+      lectureId: plants.id,
+      finalText: "Why are leaves green?",
+      status: "unclear",
+    });
+    const waiting = await createQuestion({
+      classId: plants.classId,
+      studentId: student.id,
+      lectureId: plants.id,
+      finalText: "What is chlorophyll?",
+      status: "unclear",
+    });
+    await getDb()
+      .insert(doubts)
+      .values([
+        {
+          classId: plants.classId,
+          lectureId: plants.id,
+          questionId: cleared.id,
+          authorId: student.id,
+          text: "Why are leaves green?",
+          clearedAt: new Date(),
+        },
+        {
+          classId: plants.classId,
+          lectureId: plants.id,
+          questionId: waiting.id,
+          authorId: student.id,
+          text: "What is chlorophyll?",
+        },
+      ]);
+
+    const statuses = Object.fromEntries((await listMyQuestions(student.id)).map((question) => [question.id, question.status]));
+
+    expect(statuses).toEqual({ [cleared.id]: "cleared", [waiting.id]: "unclear" });
+  });
+
+  it("leaves out follow-ups, questions without a lecture and other students' questions", async () => {
+    const student = await createUser("Aarav", "student");
+    const classmate = await createUser("Diya", "student");
+    const plants = await createLecture("Nutrition in Plants");
+    const root = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+    await createQuestion({
+      classId: plants.classId,
+      studentId: student.id,
+      lectureId: plants.id,
+      parentQuestionId: root.id,
+      followUpKind: "simpler",
+    });
+    await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: null });
+    await createQuestion({ classId: plants.classId, studentId: classmate.id, lectureId: plants.id });
+
+    expect((await listMyQuestions(student.id)).map((question) => question.id)).toEqual([root.id]);
+  });
+
+  it("narrows the list to one lecture", async () => {
+    const student = await createUser("Aarav", "student");
+    const plants = await createLecture("Nutrition in Plants");
+    const animals = await createLecture("Nutrition in Animals");
+    const aboutPlants = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+    await createQuestion({ classId: animals.classId, studentId: student.id, lectureId: animals.id });
+
+    const listed = await listMyQuestions(student.id, { lectureId: plants.id });
+
+    expect(listed.map((question) => question.id)).toEqual([aboutPlants.id]);
+  });
+
+  describe("findMyQuestion", () => {
+    it("finds the student's own question without the lecture title", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants");
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        answer: "Tiny pores on leaves.",
+        status: "resolved",
+      });
+
+      const found = await findMyQuestion(question.id, student.id);
+
+      expect(found).toEqual({
+        id: question.id,
+        lectureId: plants.id,
+        text: "What are stomata?",
+        contextLine: null,
+        citedLine: null,
+        answer: "Tiny pores on leaves.",
+        status: "resolved",
+        createdAt: question.createdAt.toISOString(),
+      });
+    });
+
+    it("does not find another student's question", async () => {
+      const student = await createUser("Aarav", "student");
+      const classmate = await createUser("Diya", "student");
+      const plants = await createLecture("Nutrition in Plants");
+      const question = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+
+      expect(await findMyQuestion(question.id, classmate.id)).toBeNull();
+    });
+
+    it("keeps a question whose cited line was deleted, without the line", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants");
+      const pores = await createLine(plants.id, 40_000, "Leaves have tiny pores called stomata.");
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        citedLineId: pores.id,
+      });
+      await getDb().delete(transcriptLines).where(eq(transcriptLines.id, pores.id));
+
+      expect(await findMyQuestion(question.id, student.id)).toMatchObject({ citedLine: null });
+    });
+  });
+});
