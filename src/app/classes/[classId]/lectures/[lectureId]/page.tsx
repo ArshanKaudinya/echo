@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
+import type { GlossaryTerm } from "@/contracts/glossary";
 import type { Lecture } from "@/contracts/lectures";
 import type { Segment } from "@/contracts/segments";
-import { getEmbeddings } from "@/server/adapters";
+import { getEmbeddings, getLanguageModel } from "@/server/adapters";
 import { requireSession } from "@/server/auth/session";
+import { listLectureTerms } from "@/server/glossary/glossary-store";
 import { findLecture, listSegments } from "@/server/lectures/lectures";
 import { segmentsWithText } from "@/server/lectures/publish-lecture";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
@@ -14,7 +16,7 @@ import { ScreenHeader } from "@/components/screen-header";
 import { card, secondaryButton } from "@/components/styles";
 import { WrongRoleNotice } from "@/components/wrong-role-notice";
 import { formatClock, formatDate } from "../../../format";
-import { DeleteSegmentButton, EndLectureButton, PublishLectureButton } from "./lecture-actions";
+import { BuildGlossaryButton, DeleteSegmentButton, EndLectureButton, PublishLectureButton } from "./lecture-actions";
 
 export default async function LectureReviewPage({ params }: PageProps<"/classes/[classId]/lectures/[lectureId]">) {
   const { classId, lectureId } = await params;
@@ -22,21 +24,25 @@ export default async function LectureReviewPage({ params }: PageProps<"/classes/
   const user = await requireSession();
   if (user.role !== "teacher") return <WrongRoleNotice intendedRole="teacher" backHref={`/classes/${classId}`} />;
 
-  let loaded: { lecture: Lecture; segments: Segment[] } | null;
+  let loaded: { lecture: Lecture; segments: Segment[]; terms: GlossaryTerm[] } | null = null;
   try {
     const lecture = await findLecture(lectureId, user);
-    loaded = lecture && { lecture, segments: await listSegments(lecture.id) };
+    if (lecture) {
+      const [segments, terms] = await Promise.all([listSegments(lecture.id), listLectureTerms(lecture.id)]);
+      loaded = { lecture, segments, terms };
+    }
   } catch (error) {
     console.error("[lectures] could not load lecture for review", error);
     return <DatabaseUnavailableNotice />;
   }
   if (!loaded || loaded.lecture.classId !== classId) notFound();
-  const { lecture, segments } = loaded;
+  const { lecture, segments, terms } = loaded;
 
   return (
     <>
       <ScreenHeader title={lecture.topic} subtitle={describeStatus(lecture)} />
       <LectureStatusPanel lecture={lecture} segments={segments} />
+      {lecture.status === "published" && <GlossaryPanel lecture={lecture} terms={terms} />}
 
       <section className="space-y-3">
         <h2 className="font-serif text-xl font-semibold">Recording</h2>
@@ -108,6 +114,38 @@ function LectureStatusPanel({ lecture, segments }: { lecture: Lecture; segments:
         </div>
       );
   }
+}
+
+function GlossaryPanel({ lecture, terms }: { lecture: Lecture; terms: GlossaryTerm[] }) {
+  return (
+    <section aria-labelledby="glossary-heading" className="space-y-3">
+      <h2 id="glossary-heading" className="font-serif text-xl font-semibold">
+        Terms Echo listens for
+      </h2>
+      {lecture.glossaryBuiltAt === null ? (
+        getLanguageModel().isConfigured() ? (
+          <div className={`${card} space-y-3`}>
+            <p>Echo hasn&apos;t learned this lecture&apos;s terms yet.</p>
+            <BuildGlossaryButton lectureId={lecture.id} />
+          </div>
+        ) : (
+          <KeyNotSetNotice title="Language-model key not set">
+            Echo can&apos;t learn this lecture&apos;s terms until the server has a language-model key.
+          </KeyNotSetNotice>
+        )
+      ) : terms.length === 0 ? (
+        <EmptyState>No special terms found.</EmptyState>
+      ) : (
+        <ul className="flex flex-wrap gap-2">
+          {terms.map((term) => (
+            <li key={term.id} className="rounded-full border border-line bg-paper-raised px-3 py-1 text-sm">
+              {term.term}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function SegmentText({ segment }: { segment: Segment }) {

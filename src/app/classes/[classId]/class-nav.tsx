@@ -11,13 +11,14 @@ export type ClassNavItem = {
   icon: "home" | "record" | "wall";
 };
 
+/** Hidden while the recorder marks `<html data-recording>`, so leaving the page can't cut a recording short. */
 export function ClassNav({ items }: { items: ClassNavItem[] }) {
   const activeSegment = useSelectedLayoutSegment();
 
   return (
     <nav
       aria-label="Class"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur in-data-recording:hidden"
     >
       <ul className={`mx-auto grid w-full max-w-md ${items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
         {items.map((item) => {

@@ -1,18 +1,17 @@
-import { HOME_LANGUAGES, HOME_LANGUAGE_NAMES, type HomeLanguage } from "@/contracts/enums";
+import type { HomeLanguage } from "@/contracts/enums";
 import { getEmbeddings, getLanguageModel, getSpeechToText } from "@/server/adapters";
 import type { Lecture } from "@/contracts/lectures";
 import type { SessionUser } from "@/contracts/session";
 import { requireSession } from "@/server/auth/session";
 import { listLectures } from "@/server/lectures/lectures";
 import { findHomeLanguage } from "@/server/users/profile";
-import { ComingSoon } from "@/components/coming-soon";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { EmptyState } from "@/components/empty-state";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
-import { secondaryButton } from "@/components/styles";
 import { AskConversation } from "./ask/ask-conversation";
 import { echoBubble } from "./ask/bubble-styles";
 import { formatDayMonth } from "../format";
+import { HomeLanguagePicker } from "./home-language-picker";
 
 export async function StudentHome({ classId }: { classId: string }) {
   const student = await requireSession();
@@ -22,7 +21,7 @@ export async function StudentHome({ classId }: { classId: string }) {
   return (
     <>
       <div className="flex justify-end">
-        <HomeLanguagePicker />
+        <HomeLanguagePicker homeLanguage={loaded?.homeLanguage ?? null} />
       </div>
 
       <p className={`${echoBubble} font-serif text-xl`}>Hi, I&apos;m Echo. Hold the mic and ask anything from your classes.</p>
@@ -84,25 +83,3 @@ async function loadStudentHome(classId: string, student: SessionUser): Promise<S
   }
 }
 
-function HomeLanguagePicker() {
-  return (
-    <details className="relative">
-      <summary className={`${secondaryButton} min-h-11 cursor-pointer list-none text-sm [&::-webkit-details-marker]:hidden`}>
-        + Home language
-      </summary>
-      <div className="absolute right-0 z-20 mt-2 w-56 space-y-2 rounded-2xl border border-line bg-paper-raised p-3 shadow-lg">
-        <p className="text-sm text-ink-soft">Echo can also reply in your home language.</p>
-        <ul className="grid grid-cols-2 gap-2">
-          {HOME_LANGUAGES.map((language) => (
-            <li key={language}>
-              <button type="button" disabled className={`${secondaryButton} min-h-11 w-full px-2 text-sm`}>
-                {HOME_LANGUAGE_NAMES[language]}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <ComingSoon />
-      </div>
-    </details>
-  );
-}

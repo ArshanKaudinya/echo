@@ -7,7 +7,7 @@ export default async function SignedInLayout({ children }: LayoutProps<"/classes
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur in-data-recording:hidden">
         <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 py-2">
           <Link href="/classes" className="flex min-h-11 items-center font-serif text-2xl font-semibold text-accent">
             Echo

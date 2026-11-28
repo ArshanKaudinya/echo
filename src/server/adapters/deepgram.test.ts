@@ -191,4 +191,86 @@ describe("Deepgram speech-to-text", () => {
       message: "Deepgram returned an unexpected response shape.",
     });
   });
+  it("sends every key term as its own keyterm, keeping multi-word terms whole", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({ results: { channels: [{ alternatives: [{ transcript: "", words: [] }] }] } }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await getSpeechToText().transcribe(webmAudio, {
+      languageHints: ["ta"],
+      keyTerms: ["Le Chatelier's principle", "van 't Hoff factor", "pH"],
+    });
+
+    const url = String(fetchSpy.mock.calls[0]![0]);
+    const params = new URL(url).searchParams;
+    expect(params.getAll("keyterm")).toEqual(["Le Chatelier's principle", "van 't Hoff factor", "pH"]);
+    expect(params.getAll("language_hint")).toEqual(["en", "ta"]);
+    expect(url).toContain("keyterm=van+%27t+Hoff+factor");
+  });
+
+  it("retries once without hints or key terms when Deepgram rejects them, and warns with its message", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ err_code: "INVALID_QUERY_PARAMETER", err_msg: "Unsupported language_hint: gu." }, 400))
+      .mockResolvedValueOnce(
+        jsonResponse({ results: { channels: [{ alternatives: [{ transcript: "Kem cho", words: [], languages: ["gu"] }] }] } }),
+      );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getSpeechToText().transcribe(webmAudio, { languageHints: ["gu"], keyTerms: ["catalyst"] });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const retried = new URL(String(fetchSpy.mock.calls[1]![0])).searchParams;
+    expect(retried.has("language_hint")).toBe(false);
+    expect(retried.has("keyterm")).toBe(false);
+    expect(retried.get("language")).toBe("multi");
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Unsupported language_hint: gu."));
+    expect(result).toEqual({ ok: true, value: { text: "Kem cho", words: [], detectedLanguages: ["gu"] } });
+    warn.mockRestore();
+  });
+
+  it("reports the second failure when the retry without options also fails", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(jsonResponse({ err_msg: "Bad keyterm." }, 400))
+        .mockResolvedValueOnce(jsonResponse({ err_msg: "Unsupported audio format." }, 400)),
+    );
+
+    await expect(getSpeechToText().transcribe(webmAudio, { keyTerms: ["catalyst"] })).resolves.toEqual({
+      ok: false,
+      reason: "provider_error",
+      message: "Deepgram HTTP 400: Unsupported audio format.",
+    });
+    warn.mockRestore();
+  });
+
+  it("does not retry a 400 when no hints or key terms were sent", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ err_msg: "Unsupported audio format." }, 400));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getSpeechToText().transcribe(webmAudio, { languageHints: [], keyTerms: [] });
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(result).toEqual({ ok: false, reason: "provider_error", message: "Deepgram HTTP 400: Unsupported audio format." });
+  });
+
+  it("does not retry other failures when hints were sent", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ err_msg: "Internal error." }, 500));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getSpeechToText().transcribe(webmAudio, { languageHints: ["hi"] });
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(result).toEqual({ ok: false, reason: "provider_error", message: "Deepgram HTTP 500: Internal error." });
+  });
 });

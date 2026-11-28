@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { z } from "zod";
+import { BuildGlossaryResponse } from "@/contracts/glossary";
 import { LectureResponse } from "@/contracts/lectures";
 import { primaryButton, secondaryButton } from "@/components/styles";
 import { callApi, type ApiCall } from "@/app/call-api";
@@ -66,6 +67,24 @@ export function PublishLectureButton({ lectureId }: { lectureId: string }) {
         className={`${primaryButton} w-full`}
       >
         {isPending ? "Publishing…" : "Publish"}
+      </button>
+      <ActionError message={error} />
+    </div>
+  );
+}
+
+export function BuildGlossaryButton({ lectureId }: { lectureId: string }) {
+  const { isPending, error, run } = useLectureAction();
+
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        disabled={isPending}
+        onClick={() => run(() => callApi(`/api/lectures/${lectureId}/glossary`, { method: "POST" }, BuildGlossaryResponse))}
+        className={`${secondaryButton} w-full`}
+      >
+        {isPending ? "Learning terms…" : "Build glossary"}
       </button>
       <ActionError message={error} />
     </div>

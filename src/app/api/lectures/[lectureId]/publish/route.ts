@@ -1,6 +1,9 @@
+import { after } from "next/server";
 import { Id } from "@/contracts/common";
-import type { LectureResponse } from "@/contracts/lectures";
+import type { Lecture, LectureResponse } from "@/contracts/lectures";
 import { getSession } from "@/server/auth/session";
+import { buildLectureGlossary } from "@/server/glossary/build-lecture-glossary";
+import { glossaryDependencies } from "@/server/glossary/glossary-dependencies";
 import { apiError } from "@/server/http/api-error";
 import { enforceRateLimit } from "@/server/http/rate-limit";
 import { failureResponse } from "@/server/http/route-failure";
@@ -26,7 +29,10 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
     if (limited) return limited;
 
     const outcome = await publishLecture(lecture);
-    if (outcome.ok) return Response.json({ lecture: outcome.lecture } satisfies LectureResponse);
+    if (outcome.ok) {
+      after(() => learnGlossary(outcome.lecture));
+      return Response.json({ lecture: outcome.lecture } satisfies LectureResponse);
+    }
     switch (outcome.reason) {
       case "still_recording":
         return apiError(409, "conflict", "End the class before publishing it.");
@@ -42,5 +48,20 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
     }
   } catch (error) {
     return failureResponse("lectures", error);
+  }
+}
+
+/** Runs after the response, so a slow or failing language model never holds up or undoes publishing. */
+async function learnGlossary(lecture: Lecture): Promise<void> {
+  try {
+    const outcome = await buildLectureGlossary(glossaryDependencies(), lecture);
+    if (outcome.ok) return;
+    if (outcome.reason === "key_not_set") {
+      console.warn(`[glossary] skipped lecture ${lecture.id}: ${outcome.missing.join(", ")} not set`);
+    } else {
+      console.error(`[glossary] building lecture ${lecture.id} failed: ${outcome.message}`);
+    }
+  } catch (error) {
+    console.error(`[glossary] building lecture ${lecture.id} failed`, error);
   }
 }

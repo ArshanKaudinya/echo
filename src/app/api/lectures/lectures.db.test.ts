@@ -24,6 +24,7 @@ const adapters = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/auth/session", () => ({ getSession: vi.fn() }));
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: vi.fn() }));
 vi.mock("@/server/adapters", () => ({
   getSpeechToText: () => adapters.speechToText,
   getEmbeddings: () => adapters.embeddings,
@@ -145,7 +146,10 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     });
     expect(retryBody).toEqual(firstBody);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledTimes(1);
-    expect(adapters.speechToText.transcribe).toHaveBeenCalledWith({ bytes: new Uint8Array([1, 2, 3, 4]), contentType: "audio/webm" });
+    expect(adapters.speechToText.transcribe).toHaveBeenCalledWith(
+      { bytes: new Uint8Array([1, 2, 3, 4]), contentType: "audio/webm" },
+      { keyTerms: [] },
+    );
     expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual(["0003.webm"]);
   });
 

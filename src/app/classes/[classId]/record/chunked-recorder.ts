@@ -89,10 +89,16 @@ export function startChunkedRecorder({
       void finishChunk();
       clock = pauseClock(clock, performance.now());
     },
+    /** Throws when recording can't restart, e.g. because the microphone was taken; the clock stays paused. */
     resume() {
       if (finishCurrentChunk) return;
       clock = runClock(clock, performance.now());
-      startChunk();
+      try {
+        startChunk();
+      } catch (error) {
+        clock = pauseClock(clock, performance.now());
+        throw error;
+      }
     },
     async stop() {
       const finished = finishChunk();

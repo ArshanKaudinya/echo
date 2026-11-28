@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type {
+  AdapterFailure,
   AdapterResult,
   AudioInput,
   SpeechToText,
@@ -55,19 +56,14 @@ async function transcribe(
   const apiKey = readEnv(API_KEY_ENV);
   if (!apiKey) return keyNotSet(API_KEY_ENV);
 
-  let response: Response;
-  try {
-    response = await fetch(listenUrl(options), {
-      method: "POST",
-      headers: { Authorization: `Token ${apiKey}`, "Content-Type": audio.contentType },
-      // Copying narrows a possibly SharedArrayBuffer-backed view to one fetch accepts.
-      body: new Uint8Array(audio.bytes),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
-    return providerError(`Deepgram request failed: ${describeError(error)}`);
+  let response = await requestTranscript(apiKey, audio, options);
+  if (response instanceof Response && response.status === 400 && hasListeningOptions(options)) {
+    console.warn(
+      `[deepgram] rejected the language hints or key terms; retrying without them. ${await describeHttpFailure(response)}`,
+    );
+    response = await requestTranscript(apiKey, audio, {});
   }
-
+  if (!(response instanceof Response)) return response;
   if (!response.ok) return providerError(await describeHttpFailure(response));
 
   const parsed = deepgramResponseSchema.safeParse(await response.json().catch(() => null));
@@ -94,6 +90,29 @@ async function transcribe(
       detectedLanguages: alternative.languages ?? languagesByWordCount(words),
     },
   };
+}
+
+async function requestTranscript(
+  apiKey: string,
+  audio: AudioInput,
+  options: TranscribeOptions,
+): Promise<Response | AdapterFailure> {
+  try {
+    return await fetch(listenUrl(options), {
+      method: "POST",
+      headers: { Authorization: `Token ${apiKey}`, "Content-Type": audio.contentType },
+      // Copying narrows a possibly SharedArrayBuffer-backed view to one fetch accepts.
+      body: new Uint8Array(audio.bytes),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return providerError(`Deepgram request failed: ${describeError(error)}`);
+  }
+}
+
+/** Deepgram answers 400 to a language hint or key term it doesn't support. */
+function hasListeningOptions(options: TranscribeOptions): boolean {
+  return Boolean(options.languageHints?.length || options.keyTerms?.length);
 }
 
 function listenUrl(options: TranscribeOptions): URL {
