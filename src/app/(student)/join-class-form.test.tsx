@@ -14,11 +14,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderForm(onJoined?: () => void) {
+function renderForm(defaultCode?: string) {
   return render(
     <I18nProvider language="en">
       <ToastProvider>
-        <JoinClassForm onJoined={onJoined} />
+        <JoinClassForm defaultCode={defaultCode} />
       </ToastProvider>
     </I18nProvider>,
   );
@@ -28,15 +28,12 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-const joinedClass = {
-  class: {
-    id: "00000000-0000-4000-8000-000000000001",
-    name: "Class 7-B",
-    subject: "Science",
-    code: "3XAM8H",
-    teacherName: "Ms. Verma",
-  },
-  alreadyMember: false,
+const class7B = {
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "Class 7-B",
+  subject: "Science",
+  code: "3XAM8H",
+  teacherName: "Ms. Verma",
 };
 
 describe("JoinClassForm", () => {
@@ -48,20 +45,53 @@ describe("JoinClassForm", () => {
     expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "3XAM8H");
   });
 
-  it("joins with the uppercased code, announces the class and refreshes", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, joinedClass));
+  it("prefills the code from a join link and focuses Join without joining", () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const onJoined = vi.fn();
-    renderForm(onJoined);
+
+    renderForm("3XAM8H");
+
+    expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "3XAM8H");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves focus alone when there is no code to prefill", () => {
+    renderForm();
+
+    expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "");
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Join" }));
+  });
+
+  it("joins with the uppercased code, announces the class, then opens it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { class: class7B, alreadyMember: false }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderForm();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Class code" }), "3xam8h");
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
 
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Joined Class 7-B.");
     expect(fetchMock).toHaveBeenCalledWith("/api/classes/join", expect.objectContaining({ body: '{"code":"3XAM8H"}' }));
+    expect(router.replace).not.toHaveBeenCalled();
+    await vi.waitFor(
+      () => expect(router.replace).toHaveBeenCalledWith("/classes/00000000-0000-4000-8000-000000000001"),
+      { timeout: 3000 },
+    );
     expect(router.refresh).toHaveBeenCalledOnce();
-    expect(onJoined).toHaveBeenCalledOnce();
-    expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "");
+  });
+
+  it("says the student is already in the class, then opens it", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(200, { class: class7B, alreadyMember: true })));
+    renderForm("3XAM8H");
+
+    await userEvent.click(screen.getByRole("button", { name: "Join" }));
+
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "You're already in Class 7-B.");
+    await vi.waitFor(
+      () => expect(router.replace).toHaveBeenCalledWith("/classes/00000000-0000-4000-8000-000000000001"),
+      { timeout: 3000 },
+    );
   });
 
   it("explains a malformed code without calling Echo", async () => {
@@ -82,14 +112,13 @@ describe("JoinClassForm", () => {
       "fetch",
       vi.fn().mockResolvedValue(jsonResponse(404, { error: { code: "not_found", message: "No class has that code." } })),
     );
-    const onJoined = vi.fn();
-    renderForm(onJoined);
+    renderForm();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Class code" }), "ZZZZZZ");
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("No class has that code. Check it with your teacher.");
-    expect(onJoined).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 

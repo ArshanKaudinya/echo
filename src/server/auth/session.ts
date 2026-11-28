@@ -5,8 +5,8 @@ import { cache } from "react";
 import type { SessionUser } from "@/contracts/session";
 import { getSessionSecret } from "./session-secret";
 import { SESSION_MAX_AGE_SECONDS, signSessionToken, verifySessionToken } from "./session-token";
+import { SESSION_COOKIE } from "./session-cookie";
 
-const SESSION_COOKIE = "echo_session";
 
 export const getSession = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
