@@ -58,6 +58,14 @@ export function createChunkBlobCache() {
       }
       evictBeyondLimit();
     },
+    /** Forgets a chunk's file and aborts its download, so the next load fetches it afresh. */
+    evict: (audioUrl: string) => {
+      abort(audioUrl);
+      const objectUrl = objectUrls.get(audioUrl);
+      if (!objectUrl) return;
+      URL.revokeObjectURL(objectUrl);
+      objectUrls.delete(audioUrl);
+    },
     clear: () => {
       for (const audioUrl of downloads.keys()) abort(audioUrl);
       for (const objectUrl of objectUrls.values()) URL.revokeObjectURL(objectUrl);

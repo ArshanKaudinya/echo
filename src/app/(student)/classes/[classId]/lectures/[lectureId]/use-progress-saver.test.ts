@@ -21,7 +21,7 @@ afterEach(() => {
 function pausedPlayerAt(initialMs: number): LecturePlayer & { moveTo: (ms: number) => void } {
   let positionMs = initialMs;
   return {
-    state: { durationMs: 600_000, playing: false, speed: 1 },
+    state: { durationMs: 600_000, playing: false, audio: "ready", speed: 1 },
     position: { getPositionMs: () => positionMs, subscribe: () => () => {} },
     controls: { seek: vi.fn(), play: vi.fn(), pause: vi.fn(), toggle: vi.fn(), skipBack: vi.fn(), cycleSpeed: vi.fn() },
     moveTo: (ms) => {

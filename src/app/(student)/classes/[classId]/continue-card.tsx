@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { SectionLabel } from "@/components/ui/section-label";
-import { useMessages } from "@/i18n/i18n-provider";
+import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import { formatClock, formatDayMonth } from "@/app/_shared/format";
 import { continueAction, type ContinueAction } from "./lecture-progress";
 
@@ -37,11 +37,12 @@ export function ContinueCard({
   className?: string;
 }) {
   const t = useMessages().lectures;
+  const language = useLanguage();
   const titleId = useId();
   const positionMs = lecture.positionMs ?? 0;
   const action = continueAction(lecture);
   const actionLabel: Record<ContinueAction, string> = { start: t.start, resume: t.resume };
-  const meta = [formatDayMonth(lecture.publishedAt), t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE))].join(" · ");
+  const meta = [formatDayMonth(lecture.publishedAt, language), t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE))].join(" · ");
 
   return (
     <Card padding={size === "overview" ? 18 : 16} className={cx("flex flex-col", cardClass[size], className)}>

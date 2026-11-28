@@ -68,6 +68,39 @@ describe("createChunkBlobCache", () => {
     await expect(wanted).resolves.toMatch(/^blob:/);
   });
 
+  it("downloads an evicted chunk afresh and forgets its old file", async () => {
+    const fetches = stubControlledFetch();
+    const cache = createChunkBlobCache();
+
+    const first = cache.load(CHUNK_0);
+    cache.keep([CHUNK_0]);
+    fetches[0]!.respond();
+    const staleObjectUrl = await first;
+    cache.evict(CHUNK_0);
+
+    expect(cache.get(CHUNK_0)).toBeNull();
+
+    const second = cache.load(CHUNK_0);
+    fetches[1]!.respond();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const freshObjectUrl = await second;
+    expect(freshObjectUrl).toMatch(/^blob:/);
+    expect(freshObjectUrl).not.toBe(staleObjectUrl);
+  });
+
+  it("aborts a chunk's download when it is evicted", async () => {
+    const fetches = stubControlledFetch();
+    const cache = createChunkBlobCache();
+
+    const loading = cache.load(CHUNK_0);
+    cache.keep([CHUNK_0]);
+    cache.evict(CHUNK_0);
+
+    expect(fetches[0]!.signal.aborted).toBe(true);
+    await expect(loading).resolves.toBeNull();
+  });
+
   it("aborts every download when cleared", () => {
     const fetches = stubControlledFetch();
     const cache = createChunkBlobCache();

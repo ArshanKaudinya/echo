@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { useMessages } from "@/i18n/i18n-provider";
-import type { LecturePlayer } from "./player-types";
+import type { LecturePlayer, PlayerState } from "./player-types";
 import { formatClock } from "@/app/_shared/format";
 import { toMinutesSeconds } from "./playback-time";
 
@@ -21,9 +21,30 @@ function playedPercent(positionMs: number, durationMs: number): string {
   return `${(Math.min(Math.max(positionMs / durationMs, 0), 1) * 100).toFixed(2)}%`;
 }
 
+function PlayButtonIcon({ playing, audio }: Pick<PlayerState, "playing" | "audio">) {
+  if (audio === "failed") {
+    return (
+      <span aria-hidden className="text-22 leading-none text-paper">
+        ↻
+      </span>
+    );
+  }
+  if (playing) {
+    return (
+      <span aria-hidden className="flex gap-1">
+        <span className="h-3.5 w-1 bg-paper" />
+        <span className="h-3.5 w-1 bg-paper" />
+      </span>
+    );
+  }
+  return <span aria-hidden className="ml-1 size-0 border-y-8 border-l-13 border-y-transparent border-l-paper" />;
+}
+
 export function PlayerBar({ player }: { player: LecturePlayer }) {
   const { state, position, controls } = player;
   const m = useMessages().player;
+  const failed = state.audio === "failed";
+  const buffering = state.audio === "buffering";
   const readSecond = () => Math.floor(position.getPositionMs() / 1000);
   const second = useSyncExternalStore(position.subscribe, readSecond, readSecond);
   const durationSeconds = Math.floor(state.durationMs / 1000);
@@ -40,14 +61,20 @@ export function PlayerBar({ player }: { player: LecturePlayer }) {
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t border-line bg-surface px-4 py-2.5">
-      <IconButton label={state.playing ? m.pause : m.play} variant="primary" size={44} shape="circle" onClick={controls.toggle}>
-        {state.playing ? (
-          <span aria-hidden className="flex gap-1">
-            <span className="h-3.5 w-1 bg-paper" />
-            <span className="h-3.5 w-1 bg-paper" />
-          </span>
-        ) : (
-          <span aria-hidden className="ml-1 size-0 border-y-8 border-l-13 border-y-transparent border-l-paper" />
+      <IconButton
+        label={failed ? m.retryLoad : state.playing ? m.pause : m.play}
+        variant="primary"
+        size={44}
+        shape="circle"
+        aria-busy={buffering || undefined}
+        onClick={controls.toggle}
+      >
+        <PlayButtonIcon playing={state.playing} audio={state.audio} />
+        {buffering && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -inset-1 rounded-pill border-2 border-ink-faint motion-safe:animate-spin motion-safe:border-t-transparent"
+          />
         )}
       </IconButton>
       <button type="button" aria-label={m.back10Label} className={cx(barButtonClass, "font-mono text-12 font-semibold")} onClick={controls.skipBack}>
@@ -78,7 +105,9 @@ export function PlayerBar({ player }: { player: LecturePlayer }) {
       <button type="button" aria-label={m.speedLabel(state.speed)} className={cx(barButtonClass, "min-w-11 text-13 font-semibold")} onClick={controls.cycleSpeed}>
         {m.speed(state.speed)}
       </button>
-      <span className="hidden whitespace-nowrap font-mono text-12 text-ink-faint lg:inline">{m.spaceHint}</span>
+      <span className="hidden whitespace-nowrap font-mono text-12 text-ink-faint lg:inline">
+        {state.playing ? m.spaceToPause : m.spaceToPlay}
+      </span>
     </div>
   );
 }

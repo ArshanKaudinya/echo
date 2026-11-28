@@ -53,10 +53,7 @@ export function DoubtsPanel({
 
   return (
     <aside className="hidden min-h-0 flex-col border-l border-line bg-surface lg:flex">
-      <header className="flex items-baseline justify-between px-5.5 pt-5 pb-3">
-        <h2 className="font-serif text-18 font-semibold">{doubts.panelTitle}</h2>
-        <p className="text-13 text-ink-soft">{doubts.aboutLecture}</p>
-      </header>
+      <h2 className="px-5.5 pt-5 pb-3 font-serif text-18 font-semibold">{doubts.panelTitle}</h2>
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto overscroll-contain px-5.5 pb-4">
         {subject ? (
           <DoubtCard

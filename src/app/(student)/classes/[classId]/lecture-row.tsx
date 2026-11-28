@@ -3,7 +3,7 @@ import type { StudentLectureSummary } from "@/contracts/student";
 import { cx } from "@/components/ui/cx";
 import { Pill } from "@/components/ui/pill";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { useMessages } from "@/i18n/i18n-provider";
+import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import { formatDayMonth } from "@/app/_shared/format";
 import { lectureProgress } from "./lecture-progress";
 
@@ -11,8 +11,9 @@ const MS_PER_MINUTE = 60_000;
 
 export function LectureRow({ lecture, selected }: { lecture: StudentLectureSummary; selected: boolean }) {
   const t = useMessages().lectures;
+  const language = useLanguage();
   const progress = lectureProgress(lecture);
-  const meta = [formatDayMonth(lecture.publishedAt), t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE))].join(" · ");
+  const meta = [formatDayMonth(lecture.publishedAt, language), t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE))].join(" · ");
 
   return (
     <Link

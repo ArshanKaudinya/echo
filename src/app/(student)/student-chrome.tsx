@@ -40,7 +40,7 @@ export function StudentChrome({ language, studentName, classes, children }: Stud
     <div
       className={cx(
         "flex min-h-0 flex-1 flex-col",
-        inLecture && "max-sm:[--toast-offset:calc(var(--spacing)*42.5)]",
+        inLecture && "max-sm:[--toast-offset:calc(var(--spacing)*42.5)] sm:[--toast-offset:calc(var(--spacing)*20)]",
         !currentClassId && "max-sm:[--toast-offset:calc(var(--spacing)*6)]",
       )}
     >

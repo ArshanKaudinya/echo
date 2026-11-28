@@ -8,7 +8,7 @@ import type { Messages } from "@/i18n/messages";
 function listMeta(lecture: TeacherLectureSummary, t: Messages["teacher"]): string {
   switch (lecture.status) {
     case "published":
-      return t.listMeta(formatDayMonth(lecture.startedAt), lecture.askCount);
+      return t.listMeta(formatDayMonth(lecture.startedAt, "en"), lecture.askCount);
     case "draft":
       return t.listMetaDraft;
     case "recording":

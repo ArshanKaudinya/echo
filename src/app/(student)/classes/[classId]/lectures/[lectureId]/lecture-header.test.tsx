@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudentLectureSummary } from "@/contracts/student";
 import { InAppHistoryProvider } from "@/app/(student)/in-app-history";
+import { I18nProvider } from "@/i18n/i18n-provider";
 import { LectureHeader } from "./lecture-header";
 
 const CLASS_ID = "5b0e7c1e-0000-4a5b-9c3d-0000000000a1";
@@ -45,6 +46,34 @@ describe("LectureHeader", () => {
 
     expect(screen.getByRole("link", { name: "Back" }).getAttribute("href")).toBe(`/classes/${CLASS_ID}`);
     expect(screen.getByRole("heading", { level: 1, name: "Nutrition in Plants" })).toBeDefined();
+  });
+
+  it("shows the teacher, date and length in English", () => {
+    navigation.pathname = LECTURE_PATH;
+
+    render(
+      <I18nProvider language="en">
+        <InAppHistoryProvider>
+          <LectureHeader lecture={lecture} />
+        </InAppHistoryProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText("Ms. Verma · 27 Nov · 42 min")).toBeDefined();
+  });
+
+  it("shows the teacher, date and length in Hindi", () => {
+    navigation.pathname = LECTURE_PATH;
+
+    render(
+      <I18nProvider language="hi">
+        <InAppHistoryProvider>
+          <LectureHeader lecture={lecture} />
+        </InAppHistoryProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText("Ms. Verma · 27 नव॰ · 42 मिनट")).toBeDefined();
   });
 
   it("goes back in history when the student came from another Echo page", async () => {

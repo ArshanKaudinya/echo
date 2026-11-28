@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
 import { formatDayMonth } from "@/app/_shared/format";
 import type { StudentLectureSummary } from "@/contracts/student";
-import { useMessages } from "@/i18n/i18n-provider";
+import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import { useHasInAppHistory } from "@/app/(student)/in-app-history";
 
 const MS_PER_MINUTE = 60_000;
@@ -14,9 +14,10 @@ const MS_PER_MINUTE = 60_000;
  */
 export function LectureHeader({ lecture }: { lecture: StudentLectureSummary }) {
   const t = useMessages().lecture;
+  const language = useLanguage();
   const router = useRouter();
   const hasInAppHistory = useHasInAppHistory();
-  const meta = t.meta(lecture.teacherName, formatDayMonth(lecture.publishedAt), Math.round(lecture.durationMs / MS_PER_MINUTE));
+  const meta = t.meta(lecture.teacherName, formatDayMonth(lecture.publishedAt, language), Math.round(lecture.durationMs / MS_PER_MINUTE));
 
   function goBack(event: MouseEvent<HTMLAnchorElement>) {
     if (!hasInAppHistory) return;

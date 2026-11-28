@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { AudioChunk } from "@/contracts/student";
+import { useToast } from "@/components/ui/toast";
+import { useMessages } from "@/i18n/i18n-provider";
+import { nextAudioStatus, type AudioEvent } from "./audio-status";
 import { createChunkBlobCache } from "./chunk-blob-cache";
-import type { LecturePlayer, PlaybackSpeed, PositionStore } from "./player-types";
+import type { AudioStatus, LecturePlayer, PlaybackSpeed, PositionStore } from "./player-types";
 import { durationOf, locate, positionOf } from "./timeline";
 
 const SKIP_BACK_MS = 10_000;
@@ -9,7 +12,18 @@ const NEXT_SPEED: Record<PlaybackSpeed, PlaybackSpeed> = { 1: 1.5, 1.5: 2, 2: 1 
 
 type AudioProps = Pick<
   ComponentProps<"audio">,
-  "ref" | "preload" | "onTimeUpdate" | "onLoadedMetadata" | "onEnded" | "onPlay" | "onPause" | "onError"
+  | "ref"
+  | "preload"
+  | "onTimeUpdate"
+  | "onLoadedMetadata"
+  | "onEnded"
+  | "onPlay"
+  | "onPause"
+  | "onError"
+  | "onWaiting"
+  | "onStalled"
+  | "onCanPlay"
+  | "onPlaying"
 >;
 
 /**
@@ -28,12 +42,15 @@ export function useLecturePlayer({
   const [{ store: position, publish }] = useState(() => createPositionStore(snap(chunks, initialPositionMs)));
   const [blobs] = useState(createChunkBlobCache);
   const [playing, setPlaying] = useState(false);
+  const [audioStatus, setAudioStatus] = useState<AudioStatus>("ready");
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const showToast = useToast();
+  const m = useMessages().player;
 
   const intendsToPlay = useRef(false);
   /** The chunk the playhead is in. */
   const cursorIndex = useRef(locate(chunks, initialPositionMs)?.index ?? 0);
-  /** The chunk whose file is in the element; null before the first play. */
+  /** The chunk whose file is in the element; null before the first play and after a failed load. */
   const loadedIndex = useRef<number | null>(null);
   /** Applied once the loaded file's metadata arrives. */
   const pendingOffsetMs = useRef<number | null>(null);
@@ -47,9 +64,15 @@ export function useLecturePlayer({
     if (chunk) void blobs.load(chunk.audioUrl);
   }, [blobs, chunks]);
 
+  function report(event: AudioEvent) {
+    const intends = intendsToPlay.current;
+    setAudioStatus((current) => nextAudioStatus(current, event, intends));
+  }
+
   function setIntent(play: boolean) {
     intendsToPlay.current = play;
     setPlaying(play);
+    if (!play) report("paused");
   }
 
   function playElement(audio: HTMLAudioElement) {
@@ -88,6 +111,7 @@ export function useLecturePlayer({
     }
     const generation = ++loadGeneration.current;
     cursorIndex.current = index;
+    report("waiting");
     audioRef.current?.pause();
     blobs.keep([chunk.audioUrl]);
     void blobs.load(chunk.audioUrl).then(() => {
@@ -101,7 +125,8 @@ export function useLecturePlayer({
     if (!target || !audio) return;
     publish(positionOf(chunks, target.index, target.offsetMs));
 
-    if (loadedIndex.current === null) {
+    if (loadedIndex.current === null && !intendsToPlay.current) {
+      loadGeneration.current += 1;
       cursorIndex.current = target.index;
       const chunk = chunks[target.index]!;
       blobs.keep([chunk.audioUrl]);
@@ -125,12 +150,26 @@ export function useLecturePlayer({
       loadChunk(0, 0);
       return;
     }
+    if (audioStatus === "failed") {
+      reloadCurrentChunk();
+      return;
+    }
     if (loadedIndex.current !== cursorIndex.current) {
       const index = cursorIndex.current;
       loadChunk(index, position.getPositionMs() - chunks[index]!.startMs);
       return;
     }
     playElement(audio);
+  }
+
+  /** After an error the element's file is dead, and a cached copy may be the broken one, so the chunk is fetched afresh. */
+  function reloadCurrentChunk() {
+    const index = cursorIndex.current;
+    const chunk = chunks[index]!;
+    blobs.evict(chunk.audioUrl);
+    loadedIndex.current = null;
+    report("waiting");
+    switchToChunk(index, position.getPositionMs() - chunk.startMs);
   }
 
   function pause() {
@@ -176,11 +215,21 @@ export function useLecturePlayer({
       const pausedByUs = !audio.paused || audio.ended || loadedIndex.current !== cursorIndex.current;
       if (!pausedByUs) setIntent(false);
     },
-    onError: () => setIntent(false),
+    onWaiting: () => report("waiting"),
+    onStalled: (event) => {
+      if (event.currentTarget.readyState < event.currentTarget.HAVE_FUTURE_DATA) report("waiting");
+    },
+    onCanPlay: () => report("flowing"),
+    onPlaying: () => report("flowing"),
+    onError: () => {
+      report("failed");
+      setIntent(false);
+      showToast(m.loadFailed);
+    },
   };
 
   return {
-    state: { durationMs, playing, speed },
+    state: { durationMs, playing, audio: audioStatus, speed },
     position,
     controls: {
       seek,

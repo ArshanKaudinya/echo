@@ -10,7 +10,12 @@ export function I18nProvider({ language, children }: { language: AppLanguage; ch
   return <LanguageContext value={language}>{children}</LanguageContext>;
 }
 
+/** The viewer's app language in client components. Server components call `viewerLanguage`. */
+export function useLanguage(): AppLanguage {
+  return use(LanguageContext);
+}
+
 /** The viewer's messages in client components. Server components call `getMessages` with the viewer's language. */
 export function useMessages(): Messages {
-  return getMessages(use(LanguageContext));
+  return getMessages(useLanguage());
 }

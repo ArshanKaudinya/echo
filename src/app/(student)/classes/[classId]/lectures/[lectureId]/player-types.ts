@@ -10,15 +10,21 @@ export type PositionStore = {
   subscribe: (onChange: () => void) => () => void;
 };
 
+/** `buffering`: the student wants to play but the audio is waiting for data. `failed`: the recording couldn't load; `play` retries it. */
+export type AudioStatus = "ready" | "buffering" | "failed";
+
 export type PlayerState = {
   durationMs: number;
+  /** Whether the student wants the lecture playing, which stays true while it buffers. */
   playing: boolean;
+  audio: AudioStatus;
   speed: PlaybackSpeed;
 };
 
 export type PlayerControls = {
   /** Moves to a point on the lecture's timeline, clamped to it; keeps playing or paused as it was. */
   seek: (positionMs: number) => void;
+  /** Also reloads the current chunk after a failure, from the same position. */
   play: () => void;
   pause: () => void;
   toggle: () => void;

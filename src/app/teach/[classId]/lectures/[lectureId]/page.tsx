@@ -24,7 +24,7 @@ function headerMeta({ lecture, listenedCount, memberCount }: LectureOverview, t:
   const duration = formatLectureDuration(lecture.durationMs, t.durationMinutes);
   switch (lecture.status) {
     case "published": {
-      const date = formatDayMonth(lecture.startedAt);
+      const date = formatDayMonth(lecture.startedAt, "en");
       return memberCount === 0
         ? t.publishedMetaNoStudents(date, duration)
         : t.publishedMeta(date, duration, listenedCount, memberCount);

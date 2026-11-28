@@ -39,12 +39,12 @@ function fakePlayer(state: PlayerState, positionMs: number) {
 
 describe("PlayerBar", () => {
   it("labels the main button Play while paused and Pause while playing", () => {
-    const paused = fakePlayer({ durationMs: 2_530_000, playing: false, speed: 1 }, 0);
+    const paused = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1 }, 0);
     const { rerender } = render(<PlayerBar player={paused.player} />);
 
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
 
-    const playing = fakePlayer({ durationMs: 2_530_000, playing: true, speed: 1 }, 0);
+    const playing = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1 }, 0);
     rerender(<PlayerBar player={playing.player} />);
 
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
@@ -52,7 +52,7 @@ describe("PlayerBar", () => {
   });
 
   it("toggles playback from the main button", async () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, speed: 1 }, 0);
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1 }, 0);
     render(<PlayerBar player={player} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -61,7 +61,7 @@ describe("PlayerBar", () => {
   });
 
   it("shows the current speed and cycles it on tap", async () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, speed: 1.5 }, 0);
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1.5 }, 0);
     render(<PlayerBar player={player} />);
 
     const speed = screen.getByRole("button", { name: "Playback speed 1.5×" });
@@ -73,7 +73,7 @@ describe("PlayerBar", () => {
   });
 
   it("goes back ten seconds from the −10s button", async () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, speed: 1 }, 60_000);
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1 }, 60_000);
     render(<PlayerBar player={player} />);
 
     const back = screen.getByRole("button", { name: "Back 10 seconds" });
@@ -85,7 +85,7 @@ describe("PlayerBar", () => {
   });
 
   it("shows the position and duration and follows the position store", () => {
-    const { player, moveTo } = fakePlayer({ durationMs: 2_530_000, playing: true, speed: 1 }, 760_000);
+    const { player, moveTo } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1 }, 760_000);
     render(<PlayerBar player={player} />);
 
     expect(screen.getByText("12:40")).toBeTruthy();
@@ -99,8 +99,56 @@ describe("PlayerBar", () => {
     expect((seek as HTMLInputElement).value).toBe("80");
   });
 
+  it("keeps the Pause label while buffering and marks the button busy", () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "buffering", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    const button = screen.getByRole("button", { name: "Pause" });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("is not busy once the audio flows", () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    expect(screen.getByRole("button", { name: "Pause" }).getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("offers a retry in place of Play when the recording failed to load", () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "failed", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    expect(screen.getByRole("button", { name: "Retry loading the recording" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+  });
+
+  it("retries a failed recording through the player's toggle", async () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "failed", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry loading the recording" }));
+
+    expect(player.controls.toggle).toHaveBeenCalledOnce();
+  });
+
+  it("hints Space to play while paused", () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    expect(screen.getByText("Space to play")).toBeTruthy();
+    expect(screen.queryByText("Space to pause")).toBeNull();
+  });
+
+  it("hints Space to pause while playing", () => {
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1 }, 0);
+    render(<PlayerBar player={player} />);
+
+    expect(screen.getByText("Space to pause")).toBeTruthy();
+    expect(screen.queryByText("Space to play")).toBeNull();
+  });
+
   it("seeks to the slider's value in milliseconds", () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, speed: 1 }, 0);
+    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1 }, 0);
     render(<PlayerBar player={player} />);
 
     fireEvent.change(screen.getByRole("slider", { name: "Seek" }), { target: { value: "95" } });
