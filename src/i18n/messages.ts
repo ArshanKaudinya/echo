@@ -1,0 +1,34 @@
+import type { AppLanguage } from "@/contracts/enums";
+import { shellMessages } from "./messages/shell";
+import { lecturesMessages } from "./messages/lectures";
+import { playerMessages } from "./messages/player";
+import { transcriptMessages } from "./messages/transcript";
+import { askMessages } from "./messages/ask";
+import { doubtsMessages } from "./messages/doubts";
+import { myDoubtsMessages } from "./messages/my-doubts";
+import { settingsMessages } from "./messages/settings";
+import { teacherMessages } from "./messages/teacher";
+import { recordMessages } from "./messages/record";
+
+/** One entry per feature; each feature owns its own file under ./messages. */
+const catalogs = {
+  shell: shellMessages,
+  lectures: lecturesMessages,
+  player: playerMessages,
+  transcript: transcriptMessages,
+  ask: askMessages,
+  doubts: doubtsMessages,
+  myDoubts: myDoubtsMessages,
+  settings: settingsMessages,
+  teacher: teacherMessages,
+  record: recordMessages,
+};
+
+type Catalogs = typeof catalogs;
+export type Messages = { [Feature in keyof Catalogs]: Catalogs[Feature]["en"] };
+
+export function getMessages(language: AppLanguage): Messages {
+  return Object.fromEntries(
+    Object.entries(catalogs).map(([feature, catalog]) => [feature, catalog[language]]),
+  ) as Messages;
+}

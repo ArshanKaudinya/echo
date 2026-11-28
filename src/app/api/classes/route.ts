@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   if (!body.success) return apiError(400, "invalid_request", "Give the class a name of up to 80 characters.");
 
   try {
-    const created = await createClass(user, body.data.name);
+    const created = await createClass(user, body.data);
     return Response.json({ class: created } satisfies CreateClassResponse, { status: 201 });
   } catch (error) {
     return failureResponse("classes", error);

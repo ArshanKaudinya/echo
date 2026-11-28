@@ -13,7 +13,7 @@ export async function findAccessibleClass(classId: string, user: SessionUser): P
       : eq(memberships.userId, user.userId);
 
   const [row] = await getDb()
-    .select({ id: classes.id, name: classes.name, code: classes.code, teacherName: users.name })
+    .select({ id: classes.id, name: classes.name, subject: classes.subject, code: classes.code, teacherName: users.name })
     .from(classes)
     .innerJoin(users, eq(users.id, classes.teacherId))
     .leftJoin(memberships, and(eq(memberships.classId, classes.id), eq(memberships.userId, user.userId)))

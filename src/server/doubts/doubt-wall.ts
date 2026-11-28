@@ -72,16 +72,29 @@ export type PostDoubtOutcome =
 /** Posts one of the student's own questions in this class; the doubt's text is the question's final text. */
 export async function postDoubt(classId: string, studentId: string, questionId: string): Promise<PostDoubtOutcome> {
   const [question] = await getDb()
-    .select({ parentQuestionId: questions.parentQuestionId, finalText: questions.finalText })
+    .select({
+      parentQuestionId: questions.parentQuestionId,
+      finalText: questions.finalText,
+      lectureId: questions.lectureId,
+      citedLineId: questions.citedLineId,
+    })
     .from(questions)
     .where(and(eq(questions.id, questionId), eq(questions.classId, classId), eq(questions.studentId, studentId)))
     .limit(1);
   if (!question) return { kind: "question_not_found" };
   if (question.parentQuestionId !== null) return { kind: "follow_up" };
+  if (question.lectureId === null) return { kind: "question_not_found" };
 
   const [posted] = await getDb()
     .insert(doubts)
-    .values({ classId, questionId, authorId: studentId, text: question.finalText })
+    .values({
+      classId,
+      lectureId: question.lectureId,
+      questionId,
+      citedLineId: question.citedLineId,
+      authorId: studentId,
+      text: question.finalText,
+    })
     .onConflictDoNothing({ target: doubts.questionId })
     .returning({ id: doubts.id });
   if (!posted) return { kind: "already_posted" };

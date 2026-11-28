@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HOME_LANGUAGES, ROLES } from "./enums";
+import { ANSWER_LANGUAGES, APP_LANGUAGES, HOME_LANGUAGES, ROLES, TEXT_SIZES } from "./enums";
 import { Id } from "./common";
 
 export const PersonName = z.string().trim().min(1).max(60);
@@ -43,3 +43,19 @@ export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
 
 export const UpdateProfileResponse = z.object({ profile: Profile });
 export type UpdateProfileResponse = z.infer<typeof UpdateProfileResponse>;
+
+export const Preferences = z.object({
+  appLanguage: z.enum(APP_LANGUAGES),
+  answerLanguage: z.enum(ANSWER_LANGUAGES),
+  textSize: z.enum(TEXT_SIZES),
+});
+export type Preferences = z.infer<typeof Preferences>;
+
+/** PATCH /api/me/preferences (student) — any subset of the preferences */
+export const UpdatePreferencesRequest = Preferences.partial().refine((body) => Object.keys(body).length > 0, {
+  message: "Send at least one preference.",
+});
+export type UpdatePreferencesRequest = z.infer<typeof UpdatePreferencesRequest>;
+
+export const PreferencesResponse = z.object({ preferences: Preferences });
+export type PreferencesResponse = z.infer<typeof PreferencesResponse>;

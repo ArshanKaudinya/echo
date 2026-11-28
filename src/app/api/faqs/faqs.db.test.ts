@@ -119,7 +119,7 @@ describe.skipIf(!testDatabaseUrl)("FAQ API against a real database", () => {
     ]);
     const [doubt] = await getDb()
       .insert(doubts)
-      .values({ classId, questionId: questionIds[2]!, authorId: (await createUser("Author", "student")).userId, text: "What is a catalyst?" })
+      .values({ classId, lectureId, questionId: questionIds[2]!, authorId: (await createUser("Author", "student")).userId, text: "What is a catalyst?" })
       .returning({ id: doubts.id });
     const classmates = [await createUser("Classmate A", "student"), await createUser("Classmate B", "student")];
     await getDb().insert(doubtVotes).values(classmates.map((classmate) => ({ doubtId: doubt!.id, userId: classmate.userId })));

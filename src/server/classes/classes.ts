@@ -18,21 +18,27 @@ export class ClassCodeExhaustedError extends Error {
 
 export async function createClass(
   teacher: SessionUser,
-  name: string,
+  { name, subject }: { name: string; subject: string | null },
   generateCode: () => string = generateClassCode,
 ): Promise<ClassSummary> {
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     const [created] = await getDb()
       .insert(classes)
-      .values({ name, code: generateCode(), teacherId: teacher.userId })
+      .values({ name, subject, code: generateCode(), teacherId: teacher.userId })
       .onConflictDoNothing({ target: classes.code })
-      .returning({ id: classes.id, name: classes.name, code: classes.code });
+      .returning({ id: classes.id, name: classes.name, subject: classes.subject, code: classes.code });
     if (created) return { ...created, teacherName: teacher.name };
   }
   throw new ClassCodeExhaustedError();
 }
 
-const classSummaryColumns = { id: classes.id, name: classes.name, code: classes.code, teacherName: users.name };
+const classSummaryColumns = {
+  id: classes.id,
+  name: classes.name,
+  subject: classes.subject,
+  code: classes.code,
+  teacherName: users.name,
+};
 
 export async function listClasses(user: SessionUser): Promise<ClassSummary[]> {
   if (user.role === "teacher") {

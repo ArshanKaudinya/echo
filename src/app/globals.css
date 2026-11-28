@@ -1,57 +1,153 @@
 @import "tailwindcss";
 
+/* Design tokens from the Lecture Replay handoff. Tailwind's defaults are reset so only these exist. See docs/FRONTEND.md §3. */
 @theme {
-  --color-paper: #f7f1e3;
-  --color-paper-deep: #efe6d2;
-  --color-paper-raised: #fcf8ef;
-  --color-ink: #2b2a28;
-  --color-ink-soft: #5f5a52;
-  --color-line: #ddd2bb;
-  --color-accent: #c0582f;
-  --color-accent-deep: #9c4422;
-  --color-accent-soft: #f3dccf;
-  --color-danger: #a8321f;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif;
+  --color-*: initial;
+  --color-ink: #1f2a44;
+  --color-ink-hover: #2c3a5c;
+  --color-ink-deep: #0f1730;
+  --color-ink-soft: #4a5570;
+  --color-ink-faint: #646d8a;
+  --color-canvas: #faf8f3;
+  --color-surface: #ffffff;
+  --color-paper: #fbf7ee;
+  --color-paper-edge: #ece4d2;
+  --color-line: #e6e1d5;
+  --color-control-edge: #d9d4c7;
+  --color-row-line: #efebe2;
+  --color-rule: #d3deec;
+  --color-margin: #e39a92;
+  --color-track: #f2efe8;
+  --color-hover-fill: #f6f3ec;
+  --color-progress-track: #ece7db;
+  --color-highlight: #f7e58a;
+  --color-highlight-strong: #f2d54e;
+  --color-highlight-mid: #f7e9a6;
+  --color-highlight-soft: #fbf0c4;
+  --color-transcript-ink: #1d2a55;
+  --color-context-ink: #33405e;
+  --color-success: #e3eedf;
+  --color-success-edge: #9cc49a;
+  --color-success-ink: #24502a;
+  --color-draft: #fff6d6;
+  --color-draft-edge: #f0dc8a;
+  --color-record: #c8342b;
+  --color-danger: #a3352b;
+  --color-disabled: #b8b2a4;
+  --color-scrim: rgb(20 24 36 / 0.32);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --breakpoint-*: initial;
+  --breakpoint-sm: 40rem;
+  --breakpoint-lg: 64rem;
+
+  --text-*: initial;
+  --text-11: 0.6875rem;
+  --text-12: 0.75rem;
+  --text-13: 0.8125rem;
+  --text-14: 0.875rem;
+  --text-15: 0.9375rem;
+  --text-16: 1rem;
+  --text-17: 1.0625rem;
+  --text-18: 1.125rem;
+  --text-19: 1.1875rem;
+  --text-20: 1.25rem;
+  --text-21: 1.3125rem;
+  --text-22: 1.375rem;
+  --text-24: 1.5rem;
+  --text-26: 1.625rem;
+  --text-28: 1.75rem;
+  --text-30: 1.875rem;
+
+  --radius-*: initial;
+  --radius-pill: 9999px;
+  --radius-sheet: 22px;
+  --radius-record: 18px;
+  --radius-card: 16px;
+  --radius-menu: 14px;
+  --radius-control: 12px;
+  --radius-row: 10px;
+  --radius-segment: 9px;
+  --radius-small: 8px;
+  --radius-tiny: 6px;
+  --radius-bar: 3px;
+
+  --shadow-*: initial;
+  --shadow-menu: 0 18px 40px -18px rgb(20 24 36 / 0.4);
+  --shadow-sheet: 0 -10px 30px -10px rgb(20 24 36 / 0.3);
+  --shadow-toast: 0 10px 30px -10px rgb(20 24 36 / 0.5);
+
+  --tracking-label: 0.06em;
+  --spacing-tap: 2.75rem;
+
+  --animate-pulse-dot: pulse-dot 1s ease-in-out infinite;
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 0.25;
+      transform: scale(0.8);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@theme inline {
+  --font-serif: var(--font-literata), var(--font-mukta), serif;
+  --font-sans: var(--font-mukta), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 @layer base {
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
-    background: var(--color-paper);
+    background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Keep every browser default that would otherwise turn blue on-palette. */
-  :root {
-    accent-color: var(--color-accent);
-    caret-color: var(--color-accent);
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
   }
 
-  :focus {
-    outline-color: var(--color-accent);
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :root {
+    accent-color: var(--color-ink);
+    caret-color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-accent);
+    outline: 3px solid var(--color-ink);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--color-accent-soft);
+    background: var(--color-highlight);
     color: var(--color-ink);
   }
 
-  input:-webkit-autofill,
-  input:-webkit-autofill:focus {
-    -webkit-text-fill-color: var(--color-ink);
-    box-shadow: 0 0 0 1000px var(--color-paper-raised) inset;
+  a {
+    color: var(--color-ink);
+    text-underline-offset: 2px;
+  }
+
+  a:hover {
+    color: var(--color-ink-deep);
   }
 }

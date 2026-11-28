@@ -3,6 +3,7 @@ import { CLASS_CODE_PATTERN } from "./enums";
 import { Id } from "./common";
 
 export const ClassName = z.string().trim().min(1).max(80);
+export const ClassSubject = z.string().trim().min(1).max(40);
 export const ClassCode = z
   .string()
   .trim()
@@ -12,6 +13,7 @@ export const ClassCode = z
 export const ClassSummary = z.object({
   id: Id,
   name: ClassName,
+  subject: ClassSubject.nullable(),
   code: z.string().regex(CLASS_CODE_PATTERN),
   teacherName: z.string(),
 });
@@ -22,7 +24,7 @@ export const ListClassesResponse = z.object({ classes: z.array(ClassSummary) });
 export type ListClassesResponse = z.infer<typeof ListClassesResponse>;
 
 /** POST /api/classes (teacher) */
-export const CreateClassRequest = z.object({ name: ClassName });
+export const CreateClassRequest = z.object({ name: ClassName, subject: ClassSubject.nullable().default(null) });
 export type CreateClassRequest = z.infer<typeof CreateClassRequest>;
 
 export const CreateClassResponse = z.object({ class: ClassSummary });

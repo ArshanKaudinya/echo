@@ -16,13 +16,17 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import {
+  ANSWER_LANGUAGES,
+  APP_LANGUAGES,
   CLASS_CODE_LENGTH,
   EMBEDDING_DIMENSIONS,
   FAQ_STATUSES,
   FOLLOW_UP_KINDS,
   HOME_LANGUAGES,
   LECTURE_STATUSES,
+  QUESTION_STATUSES,
   ROLES,
+  TEXT_SIZES,
   TRANSCRIPTION_OUTCOMES,
 } from "@/contracts/enums";
 
@@ -32,6 +36,10 @@ export const faqStatusEnum = pgEnum("faq_status", FAQ_STATUSES);
 export const homeLanguageEnum = pgEnum("home_language", HOME_LANGUAGES);
 export const transcriptionOutcomeEnum = pgEnum("transcription_outcome", TRANSCRIPTION_OUTCOMES);
 export const followUpKindEnum = pgEnum("follow_up_kind", FOLLOW_UP_KINDS);
+export const questionStatusEnum = pgEnum("question_status", QUESTION_STATUSES);
+export const appLanguageEnum = pgEnum("app_language", APP_LANGUAGES);
+export const answerLanguageEnum = pgEnum("answer_language", ANSWER_LANGUAGES);
+export const textSizeEnum = pgEnum("text_size", TEXT_SIZES);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -41,6 +49,9 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   role: roleEnum("role").notNull(),
   homeLanguage: homeLanguageEnum("home_language"),
+  appLanguage: appLanguageEnum("app_language").notNull().default("en"),
+  answerLanguage: answerLanguageEnum("answer_language").notNull().default("en"),
+  textSize: textSizeEnum("text_size").notNull().default("M"),
   createdAt: createdAt(),
 });
 
@@ -49,6 +60,7 @@ export const classes = pgTable(
   {
     id: id(),
     name: text("name").notNull(),
+    subject: text("subject"),
     code: varchar("code", { length: CLASS_CODE_LENGTH }).notNull(),
     teacherId: uuid("teacher_id")
       .notNull()
@@ -117,6 +129,48 @@ export const segments = pgTable(
   ],
 );
 
+/** Sentence-sized lines of a segment's transcript; times are from the start of the lecture. */
+export const transcriptLines = pgTable(
+  "transcript_lines",
+  {
+    id: id(),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
+    segmentId: uuid("segment_id")
+      .notNull()
+      .references(() => segments.id, { onDelete: "cascade" }),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    text: text("text").notNull(),
+  },
+  (t) => [
+    index("transcript_lines_lecture_start_idx").on(t.lectureId, t.startMs),
+    index("transcript_lines_segment_idx").on(t.segmentId),
+    check("transcript_lines_time_range", sql`${t.startMs} >= 0 AND ${t.endMs} >= ${t.startMs}`),
+  ],
+);
+
+/** A row means the student has opened the lecture. */
+export const lectureProgress = pgTable(
+  "lecture_progress",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
+    positionMs: integer("position_ms").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.lectureId] }),
+    index("lecture_progress_lecture_idx").on(t.lectureId),
+    check("lecture_progress_position", sql`${t.positionMs} >= 0`),
+  ],
+);
+
 export const questions = pgTable(
   "questions",
   {
@@ -127,6 +181,11 @@ export const questions = pgTable(
     studentId: uuid("student_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /** Null only for questions asked before questions were tied to a lecture. */
+    lectureId: uuid("lecture_id").references(() => lectures.id, { onDelete: "cascade" }),
+    contextLineId: uuid("context_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
+    citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
+    status: questionStatusEnum("status").notNull().default("answered"),
     parentQuestionId: uuid("parent_question_id").references((): AnyPgColumn => questions.id, {
       onDelete: "cascade",
     }),
@@ -143,6 +202,8 @@ export const questions = pgTable(
   },
   (t) => [
     index("questions_class_created_idx").on(t.classId, t.createdAt),
+    index("questions_lecture_idx").on(t.lectureId),
+    index("questions_student_created_idx").on(t.studentId, t.createdAt),
     index("questions_parent_idx").on(t.parentQuestionId),
     index("questions_class_teacher_answer_idx").on(t.classId).where(sql`${t.teacherAnswer} is not null`),
     check(
@@ -180,7 +241,13 @@ export const doubts = pgTable(
     classId: uuid("class_id")
       .notNull()
       .references(() => classes.id, { onDelete: "cascade" }),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
     questionId: uuid("question_id").references(() => questions.id, { onDelete: "set null" }),
+    citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
+    /** Set when the teacher ticks the doubt off as taken up in class. */
+    clearedAt: timestamp("cleared_at", { withTimezone: true }),
     authorId: uuid("author_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -189,6 +256,7 @@ export const doubts = pgTable(
   },
   (t) => [
     index("doubts_class_idx").on(t.classId),
+    index("doubts_lecture_idx").on(t.lectureId),
     uniqueIndex("doubts_question_unique").on(t.questionId),
   ],
 );
