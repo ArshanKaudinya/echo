@@ -5,6 +5,7 @@ import { correctTranscript, selectKeyTerms } from "@/server/glossary/match-gloss
 import { apiError } from "@/server/http/api-error";
 import { checkAudioUpload, isUploadWithinLimit } from "@/server/http/audio-upload";
 import { enforceRateLimit } from "@/server/http/rate-limit";
+import { formatServerTiming } from "@/server/http/server-timing";
 import { failureResponse } from "@/server/http/route-failure";
 import { authorizeClassStudent } from "@/server/questions/student-access";
 import { findHomeLanguage } from "@/server/users/profile";
@@ -62,12 +63,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
       detectedLanguages: [...transcript.value.detectedLanguages],
       ambiguity,
     } satisfies TranscribeQuestionResponse,
-    { headers: { "Server-Timing": serverTiming({ stt: sttMs, total: performance.now() - startedAt }) } },
+    { headers: { "Server-Timing": formatServerTiming({ stt: sttMs, total: performance.now() - startedAt }) } },
   );
-}
-
-function serverTiming(durations: Record<string, number>): string {
-  return Object.entries(durations)
-    .map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`)
-    .join(", ");
 }

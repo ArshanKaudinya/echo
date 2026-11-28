@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ScreenHeader } from "@/components/screen-header";
 import { primaryButton } from "@/components/styles";
 import { formatDate } from "../format";
-import { AnswerCard } from "./lectures/[lectureId]/insights/answer-card";
+import { AnswerCard } from "./answer-card";
 
 const STATUS_LABELS: Record<LectureStatus, string> = {
   recording: "Recording",

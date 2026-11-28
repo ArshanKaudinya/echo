@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { callApi } from "@/app/call-api";
 import { secondaryButton } from "@/components/styles";
-import { ActionError, useRefreshingAction } from "../lectures/[lectureId]/insights/refreshing-action";
+import { ActionError, useRefreshingAction } from "@/components/refreshing-action";
 
 export function RemoveDoubtButton({ doubtId }: { doubtId: string }) {
   const { isPending, error, run } = useRefreshingAction();

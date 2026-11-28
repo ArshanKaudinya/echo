@@ -5,7 +5,7 @@ import { z } from "zod";
 import { callApi, jsonRequest } from "@/app/call-api";
 import { FaqResponse, type Faq } from "@/contracts/faqs";
 import { card, primaryButton, secondaryButton, textInput } from "@/components/styles";
-import { ActionError, useRefreshingAction } from "./refreshing-action";
+import { ActionError, useRefreshingAction } from "@/components/refreshing-action";
 
 export function FaqCard({ faq }: { faq: Faq }) {
   const [isEditing, setIsEditing] = useState(false);

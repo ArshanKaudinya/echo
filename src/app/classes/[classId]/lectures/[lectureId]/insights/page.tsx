@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/empty-state";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { ScreenHeader } from "@/components/screen-header";
 import { WrongRoleNotice } from "@/components/wrong-role-notice";
-import { AnswerCard } from "./answer-card";
+import { AnswerCard } from "../../../answer-card";
 import { DoubtChart } from "./doubt-chart";
 import { DraftFaqsButton } from "./draft-faqs-button";
 import { FaqCard } from "./faq-card";

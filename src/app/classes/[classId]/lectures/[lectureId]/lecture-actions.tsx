@@ -1,44 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
 import { z } from "zod";
 import { BuildGlossaryResponse } from "@/contracts/glossary";
 import { LectureResponse } from "@/contracts/lectures";
+import { ActionError, useRefreshingAction } from "@/components/refreshing-action";
 import { primaryButton, secondaryButton } from "@/components/styles";
-import { callApi, type ApiCall } from "@/app/call-api";
-
-function useLectureAction() {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-
-  function run(action: () => Promise<ApiCall<unknown>>) {
-    startTransition(async () => {
-      setError(null);
-      const result = await action();
-      if (!result.ok) {
-        setError(result.failure.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
-
-  return { isPending, error, run };
-}
-
-function ActionError({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rounded-xl bg-accent-soft px-4 py-3 text-danger">
-      {message}
-    </p>
-  );
-}
+import { callApi } from "@/app/call-api";
 
 export function EndLectureButton({ lectureId }: { lectureId: string }) {
-  const { isPending, error, run } = useLectureAction();
+  const { isPending, error, run } = useRefreshingAction();
 
   return (
     <div className="space-y-3">
@@ -56,7 +26,7 @@ export function EndLectureButton({ lectureId }: { lectureId: string }) {
 }
 
 export function PublishLectureButton({ lectureId }: { lectureId: string }) {
-  const { isPending, error, run } = useLectureAction();
+  const { isPending, error, run } = useRefreshingAction();
 
   return (
     <div className="space-y-3">
@@ -74,7 +44,7 @@ export function PublishLectureButton({ lectureId }: { lectureId: string }) {
 }
 
 export function BuildGlossaryButton({ lectureId }: { lectureId: string }) {
-  const { isPending, error, run } = useLectureAction();
+  const { isPending, error, run } = useRefreshingAction();
 
   return (
     <div className="space-y-3">
@@ -92,7 +62,7 @@ export function BuildGlossaryButton({ lectureId }: { lectureId: string }) {
 }
 
 export function DeleteSegmentButton({ segmentId }: { segmentId: string }) {
-  const { isPending, error, run } = useLectureAction();
+  const { isPending, error, run } = useRefreshingAction();
 
   function confirmAndDelete() {
     if (!window.confirm("Delete this part of the recording? This can't be undone.")) return;

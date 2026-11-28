@@ -3,7 +3,7 @@
 import { callApi } from "@/app/call-api";
 import { DraftFaqsResponse } from "@/contracts/faqs";
 import { primaryButton } from "@/components/styles";
-import { ActionError, useRefreshingAction } from "./refreshing-action";
+import { ActionError, useRefreshingAction } from "@/components/refreshing-action";
 
 export function DraftFaqsButton({
   lectureId,

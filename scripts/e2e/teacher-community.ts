@@ -3,7 +3,7 @@ import { DoubtResponse, DoubtWallResponse } from "../../src/contracts/doubts";
 import { DraftFaqsResponse, FaqResponse } from "../../src/contracts/faqs";
 import { LectureInsightsResponse } from "../../src/contracts/insights";
 import { AskQuestionResponse, CorrectAnswerResponse, ListReviewedQuestionsResponse } from "../../src/contracts/questions";
-import { describeAnswer, expect, step, type Client, type Run } from "./harness";
+import { describeAnswer, expect, step, withDatabase, type Client, type Run } from "./harness";
 
 /** Doubt Wall, "Me too", Insights, FAQ drafts and teacher corrections, end to end. */
 export async function teacherCommunity(run: Run): Promise<void> {
@@ -104,6 +104,26 @@ export async function teacherCommunity(run: Run): Promise<void> {
   );
   expect(corrected.teacherAnswer !== null, "the corrected answer wasn't saved");
   step("teacher corrected Echo's answer", `"${corrected.teacherAnswer}"`);
+
+  const paraphrase = "If we increase the pressure, which way does the equilibrium move?";
+  const reAsked = await ask(classmate, created.id, paraphrase);
+  const distance = await withDatabase(async (pool) => {
+    const { rows } = await pool.query<{ distance: number }>(
+      `select corrected.embedding <=> asked.embedding as distance
+         from questions corrected, questions asked
+        where corrected.id = $1 and asked.id = $2`,
+      [asked.questionId, reAsked.questionId],
+    );
+    return rows[0]?.distance;
+  });
+  step(
+    "a classmate's paraphrase used the teacher's correction",
+    `${describeAnswer(reAsked.answer)}\n    cosine distance to the corrected question: ${distance?.toFixed(3)}`,
+  );
+  expect(
+    (reAsked.answer.kind === "from_class" && reAsked.answer.checkedByTeacher) || reAsked.answer.kind === "from_teacher",
+    "the paraphrase didn't use the teacher's correction",
+  );
 
   await teacher.send(`/api/doubts/${doubt.id}`, { method: "DELETE" });
   const afterRemoval = await classmate.call(DoubtWallResponse, doubtsRoute);
