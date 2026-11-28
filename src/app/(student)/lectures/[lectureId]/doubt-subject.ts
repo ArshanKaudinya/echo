@@ -7,10 +7,3 @@ export type DoubtSubject =
   | { kind: "mine-failed"; text: string; contextLine: LineRef | null; message: string }
   | { kind: "mine"; question: MyQuestion }
   | { kind: "classmate"; doubt: ClassDoubt };
-
-/** Tells subjects apart, so a card's local state resets when it shows a different doubt. */
-export function doubtSubjectKey(subject: DoubtSubject): string {
-  if (subject.kind === "mine") return `mine:${subject.question.id}`;
-  if (subject.kind === "classmate") return `classmate:${subject.doubt.id}`;
-  return subject.kind;
-}

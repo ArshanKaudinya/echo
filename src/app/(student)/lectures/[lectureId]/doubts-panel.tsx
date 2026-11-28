@@ -6,7 +6,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 import { useMessages } from "@/i18n/i18n-provider";
 import { ClassDoubtRow } from "./class-doubt-row";
 import { DoubtCard } from "./doubt-card";
-import { doubtSubjectKey, type DoubtSubject } from "./doubt-subject";
+import type { DoubtSubject } from "./doubt-subject";
 
 type DoubtsPanelProps = {
   teacherName: string;
@@ -18,6 +18,7 @@ type DoubtsPanelProps = {
   onClose: () => void;
   onHear: (line: LineRef) => void;
   onOutcome: (question: MyQuestion) => void;
+  onRetry: () => void;
   footer: ReactNode;
 };
 
@@ -42,6 +43,7 @@ export function DoubtsPanel({
   onClose,
   onHear,
   onOutcome,
+  onRetry,
   footer,
 }: DoubtsPanelProps) {
   const { doubts } = useMessages();
@@ -58,7 +60,6 @@ export function DoubtsPanel({
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto overscroll-contain px-5.5 pb-4">
         {subject ? (
           <DoubtCard
-            key={doubtSubjectKey(subject)}
             subject={subject}
             variant="panel"
             titleId={titleId}
@@ -66,6 +67,7 @@ export function DoubtsPanel({
             onHear={onHear}
             onClose={onClose}
             onOutcome={onOutcome}
+            onRetry={onRetry}
           />
         ) : (
           <EmptyHint>{doubts.emptyHint}</EmptyHint>

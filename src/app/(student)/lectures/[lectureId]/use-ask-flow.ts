@@ -10,7 +10,7 @@ import type { Messages } from "@/i18n/messages";
 export type ActiveAsk =
   | { status: "loading"; text: string; contextLine: LineRef | null }
   | { status: "answered"; question: MyQuestion }
-  | { status: "failed"; text: string; contextLine: LineRef | null; message: string };
+  | { status: "failed"; text: string; contextLine: LineRef | null; heardText: string; message: string };
 
 export function useAskFlow({ lectureId }: { lectureId: string }) {
   const router = useRouter();
@@ -32,11 +32,17 @@ export function useAskFlow({ lectureId }: { lectureId: string }) {
     if (thisAsk !== latestAsk.current) return;
 
     if (!result.ok) {
-      setActive({ status: "failed", text: question, contextLine, message: failureMessage(result.failure, t) });
+      setActive({ status: "failed", text: question, contextLine, heardText, message: failureMessage(result.failure, t) });
       return;
     }
     setActive({ status: "answered", question: result.data.question });
     startTransition(() => router.refresh());
+  }
+
+  /** Asks the failed question again, with the same context line and voice transcript. */
+  function retry() {
+    if (active?.status !== "failed") return;
+    void ask(active.text, active.contextLine, active.heardText);
   }
 
   function dismiss() {
@@ -44,7 +50,7 @@ export function useAskFlow({ lectureId }: { lectureId: string }) {
     setActive(null);
   }
 
-  return { active, ask, dismiss };
+  return { active, ask, retry, dismiss };
 }
 
 function failureMessage(failure: ApiFailure, t: Messages["ask"]): string {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
 });
 
@@ -330,6 +331,82 @@ describe("NotebookTranscript", () => {
     position.moveTo(770_000);
 
     expect(scrollTo.mock.calls.map(([options]) => options.behavior)).toEqual(["instant", "instant", "instant"]);
+  });
+
+  it("stops following playback while the student scrolls the transcript, and for a few seconds after", () => {
+    vi.useFakeTimers();
+    const position = positionAt(0);
+    render(
+      <NotebookTranscript
+        lines={[sunlightLine, chlorophyllLine, stomataLine]}
+        askCounts={{}}
+        textSize="M"
+        position={position}
+        focusedLineId={null}
+        onLineTap={vi.fn()}
+        onPlayFrom={vi.fn()}
+        onAskAbout={vi.fn()}
+      />,
+    );
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    scrollTo.mockClear();
+
+    fireEvent.wheel(transcript);
+    position.moveTo(9_500);
+    expect(rowOf("Chlorophyll traps sunlight.")?.getAttribute("aria-current")).toBe("true");
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(4_000);
+    position.moveTo(770_000);
+
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it("pauses following for scrolling keys and touch, and resumes on a tap in the transcript", () => {
+    const position = positionAt(0);
+    render(
+      <NotebookTranscript
+        lines={[sunlightLine, chlorophyllLine, stomataLine]}
+        askCounts={{}}
+        textSize="M"
+        position={position}
+        focusedLineId={null}
+        onLineTap={vi.fn()}
+        onPlayFrom={vi.fn()}
+        onAskAbout={vi.fn()}
+      />,
+    );
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    scrollTo.mockClear();
+
+    fireEvent.keyDown(transcript, { key: "PageDown" });
+    position.moveTo(9_500);
+    fireEvent.touchMove(transcript);
+    position.moveTo(0);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tiny pores called stomata let air in." }));
+    position.moveTo(770_000);
+
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the line times out of the Tab order, since the line text does the same", () => {
+    render(
+      <NotebookTranscript
+        lines={[sunlightLine]}
+        askCounts={{}}
+        textSize="M"
+        position={positionAt(0)}
+        focusedLineId={null}
+        onLineTap={vi.fn()}
+        onPlayFrom={vi.fn()}
+        onAskAbout={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Jump to 0:00" }).tabIndex).toBe(-1);
+    expect(screen.getByRole("button", { name: "Plants make their own food." }).tabIndex).toBe(0);
   });
 
   it("scrolls instantly again when the lines change", () => {

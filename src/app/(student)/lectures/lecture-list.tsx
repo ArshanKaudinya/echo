@@ -74,7 +74,7 @@ export function LectureList({
             ) : (
               groups.map((group) => (
                 <section key={group.key}>
-                  <SectionLabel level={2} className="px-2 pt-4 pb-1.5">
+                  <SectionLabel className="px-2 pt-4 pb-1.5">
                     {groupTitle[group.key]}
                   </SectionLabel>
                   <ul className="flex flex-col gap-0.5">

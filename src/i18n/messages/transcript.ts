@@ -7,6 +7,8 @@ const en = {
   askAboutThis: "Ask about this",
   askedCount: (count: number) => `${count} asked`,
   classmatesAsked: (count: number) => (count === 1 ? "1 classmate asked" : `${count} classmates asked`),
+  skipToPlayer: "Skip to player",
+  skipToAsk: "Skip to ask a doubt",
 };
 
 export const transcriptMessages: Catalog<typeof en> = {
@@ -18,5 +20,7 @@ export const transcriptMessages: Catalog<typeof en> = {
     askAboutThis: "इस पर पूछें",
     askedCount: (count: number) => `${count} ने पूछा`,
     classmatesAsked: (count: number) => (count === 1 ? "1 सहपाठी ने पूछा" : `${count} सहपाठियों ने पूछा`),
+    skipToPlayer: "प्लेयर पर जाएँ",
+    skipToAsk: "डाउट पूछने पर जाएँ",
   },
 };

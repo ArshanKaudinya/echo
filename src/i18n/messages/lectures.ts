@@ -15,6 +15,7 @@ const en = {
   earlier: "Earlier",
   noLecturesForSubject: "No lectures for this subject yet.",
   noLectures: "No lectures yet. When your teacher shares a lecture, it shows up here.",
+  openingLecture: "Opening your lecture…",
 };
 
 const hi: typeof en = {
@@ -32,6 +33,7 @@ const hi: typeof en = {
   earlier: "पहले",
   noLecturesForSubject: "इस विषय का अभी कोई लेक्चर नहीं है।",
   noLectures: "अभी कोई लेक्चर नहीं है। जब आपके टीचर कोई लेक्चर शेयर करेंगे, तो वह यहाँ दिखेगा।",
+  openingLecture: "आपका लेक्चर खुल रहा है…",
 };
 
 export const lecturesMessages: Catalog<typeof en> = { en, hi };

@@ -34,7 +34,7 @@ export function TextField({
 }: TextFieldProps) {
   return (
     <label className={cx("flex min-w-0 flex-col gap-1.5", className)}>
-      <span className={hideLabel ? "sr-only" : "text-14 font-semibold"}>{label}</span>
+      <span className={hideLabel ? "sr-only" : "text-14 leading-5.75 font-semibold"}>{label}</span>
       <input
         type={type}
         className={cx(

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { AudioChunk } from "@/contracts/student";
+import { createChunkBlobCache } from "./chunk-blob-cache";
 import type { LecturePlayer, PlaybackSpeed, PositionStore } from "./player-types";
 import { durationOf, locate, positionOf } from "./timeline";
 
 const SKIP_BACK_MS = 10_000;
-const MAX_OBJECT_URLS = 3;
 const NEXT_SPEED: Record<PlaybackSpeed, PlaybackSpeed> = { 1: 1.5, 1.5: 2, 2: 1 };
 
 type AudioProps = Pick<
@@ -26,7 +26,7 @@ export function useLecturePlayer({
   const durationMs = durationOf(chunks);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [{ store: position, publish }] = useState(() => createPositionStore(snap(chunks, initialPositionMs)));
-  const [blobs] = useState(createBlobCache);
+  const [blobs] = useState(createChunkBlobCache);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
 
@@ -216,60 +216,6 @@ function createPositionStore(initialMs: number): { store: PositionStore; publish
       if (next === positionMs) return;
       positionMs = next;
       for (const listener of listeners) listener();
-    },
-  };
-}
-
-/** Whole chunk files as object URLs, keyed by their network URL; at most a few, never dropping the kept ones. */
-function createBlobCache() {
-  const objectUrls = new Map<string, string>();
-  const downloads = new Map<string, Promise<string | null>>();
-  let kept = new Set<string>();
-  let generation = 0;
-
-  function evictBeyondLimit() {
-    for (const [audioUrl, objectUrl] of objectUrls) {
-      if (objectUrls.size <= MAX_OBJECT_URLS) return;
-      if (kept.has(audioUrl)) continue;
-      URL.revokeObjectURL(objectUrl);
-      objectUrls.delete(audioUrl);
-    }
-  }
-
-  async function download(audioUrl: string, startedIn: number): Promise<string | null> {
-    const response = await fetch(audioUrl).catch(() => null);
-    const blob = response?.ok ? await response.blob().catch(() => null) : null;
-    if (startedIn !== generation) return null;
-    downloads.delete(audioUrl);
-    if (!blob) return null;
-    const objectUrl = URL.createObjectURL(blob);
-    objectUrls.set(audioUrl, objectUrl);
-    evictBeyondLimit();
-    return objectUrl;
-  }
-
-  return {
-    get: (audioUrl: string): string | null => objectUrls.get(audioUrl) ?? null,
-    /** Resolves to the object URL, or null when the download failed and the network URL must play instead. */
-    load: (audioUrl: string): Promise<string | null> => {
-      const cached = objectUrls.get(audioUrl);
-      if (cached) return Promise.resolve(cached);
-      let pending = downloads.get(audioUrl);
-      if (!pending) {
-        pending = download(audioUrl, generation);
-        downloads.set(audioUrl, pending);
-      }
-      return pending;
-    },
-    keep: (audioUrls: string[]) => {
-      kept = new Set(audioUrls);
-      evictBeyondLimit();
-    },
-    clear: () => {
-      generation += 1;
-      for (const objectUrl of objectUrls.values()) URL.revokeObjectURL(objectUrl);
-      objectUrls.clear();
-      downloads.clear();
     },
   };
 }

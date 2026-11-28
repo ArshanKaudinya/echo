@@ -47,7 +47,7 @@ function classDoubt(overrides: Partial<ClassDoubt>): ClassDoubt {
 }
 
 function renderCard(subject: DoubtSubject, variant: DoubtCardVariant = "sheet") {
-  const handlers = { onHear: vi.fn(), onClose: vi.fn(), onOutcome: vi.fn() };
+  const handlers = { onHear: vi.fn(), onClose: vi.fn(), onOutcome: vi.fn(), onRetry: vi.fn() };
   render(<DoubtCard subject={subject} variant={variant} titleId="doubt-title" teacherName="Ms. Verma" {...handlers} />);
   return handlers;
 }
@@ -78,7 +78,7 @@ const variantCases: VariantCase[] = [
     label: "You asked",
     context: false,
     hear: false,
-    present: ["Echo is busy."],
+    present: ["Echo is busy.", "Try again"],
     absent: ["Got it"],
   },
   {
@@ -188,6 +188,39 @@ describe("DoubtCard", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks a failed question again and keeps focus on the card", async () => {
+    const user = userEvent.setup();
+    const { onRetry } = renderCard({ kind: "mine-failed", text: "Why green?", contextLine: null, message: "Echo is busy." });
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Why green?" }));
+  });
+
+  it("puts the answer in a live region that is already there while the answer is looked up", () => {
+    const handlers = { onHear: vi.fn(), onClose: vi.fn(), onOutcome: vi.fn(), onRetry: vi.fn() };
+    const loading: DoubtSubject = { kind: "mine-loading", text: "Why do leaves need sunlight?", contextLine: null };
+    const { rerender } = render(
+      <DoubtCard subject={loading} variant="sheet" titleId="doubt-title" teacherName="Ms. Verma" {...handlers} />,
+    );
+    const region = screen.getByText("Looking through Ms. Verma’s lecture…").closest("[aria-live]");
+    expect(region?.getAttribute("aria-live")).toBe("polite");
+
+    rerender(
+      <DoubtCard
+        subject={{ kind: "mine", question: question({}) }}
+        variant="sheet"
+        titleId="doubt-title"
+        teacherName="Ms. Verma"
+        {...handlers}
+      />,
+    );
+
+    expect(region?.isConnected).toBe(true);
+    expect(region?.textContent).toBe("Sunlight joins water and carbon dioxide into food.");
   });
 
   it("has no close button of its own in the sheet, which brings one", () => {

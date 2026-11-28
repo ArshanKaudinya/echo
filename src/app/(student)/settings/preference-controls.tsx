@@ -56,7 +56,7 @@ export function PreferenceControls({ preferences }: { preferences: Preferences }
             options={[
               { value: "en", label: settings.answerLanguageEnglish },
               { value: "hinglish", label: settings.answerLanguageHinglish },
-              { value: "hi", label: settings.answerLanguageHindi },
+              { value: "hi", label: settings.answerLanguageHindi, lang: "hi" },
             ]}
             value={shown.answerLanguage}
             onChange={(answerLanguage) => save({ answerLanguage })}

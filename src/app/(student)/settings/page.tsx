@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-140 flex-col gap-5.5 px-4 pt-6 pb-10">
-        <h1 className="sr-only font-serif text-28 font-semibold sm:not-sr-only">{settings.title}</h1>
+        <h1 className="hidden font-serif text-28 font-semibold sm:block">{settings.title}</h1>
         <PreferenceControls preferences={preferences} />
         <section className="flex flex-col gap-2">
           <SectionLabel level={2} size={12} className="px-1">

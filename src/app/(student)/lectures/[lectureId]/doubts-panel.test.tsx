@@ -52,6 +52,7 @@ function renderPanel(subject: DoubtSubject | null, overrides: { classDoubts?: Cl
     onClose: vi.fn(),
     onHear: vi.fn(),
     onOutcome: vi.fn(),
+    onRetry: vi.fn(),
   };
   render(
     <DoubtsPanel

@@ -161,9 +161,36 @@ describe("useAskFlow", () => {
       status: "failed",
       text: "Why green?",
       contextLine: chlorophyllLine,
+      heardText: "",
       message: shown,
     });
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks a failed question again with the same text, context line and voice transcript", async () => {
+    callApi
+      .mockResolvedValueOnce({ ok: false, failure: { status: null, code: null, message: "Couldn't reach Echo." } })
+      .mockResolvedValueOnce({ ok: true, data: { question: answeredQuestion() } });
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    await act(async () => {
+      const asking = result.current.ask("Why green?", chlorophyllLine, "why green");
+      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
+      await asking;
+    });
+
+    await act(async () => {
+      result.current.retry();
+      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
+    });
+
+    expect(callApi).toHaveBeenCalledTimes(2);
+    const [, retryInit] = callApi.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(retryInit.body as string)).toEqual({
+      heardText: "why green",
+      text: "Why green?",
+      contextLineId: chlorophyllLine.id,
+    });
+    expect(result.current.active).toEqual({ status: "answered", question: answeredQuestion() });
   });
 
   it("drops an answer that arrives after the student dismissed the card", async () => {

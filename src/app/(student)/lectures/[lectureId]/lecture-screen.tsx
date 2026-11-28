@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import { HEAR_LEAD_IN_MS, type TextSize } from "@/contracts/enums";
 import type { LineRef } from "@/contracts/lines";
 import type { MyQuestion, StudentLectureSummary, StudentLectureView } from "@/contracts/student";
@@ -31,6 +31,14 @@ function subscribeToLayout(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
+/** The player and ask bar sit after the transcript, so its skip link jumps here past every line. */
+const LECTURE_CONTROLS_ID = "lecture-controls";
+
+function skipToControls(event: MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  document.getElementById(LECTURE_CONTROLS_ID)?.focus();
+}
+
 const readUsesSheets = () => !window.matchMedia(PANEL_QUERY).matches;
 /** Sheets only change whether a `<dialog>` is shown, never the markup, so hydrating with them closed shifts nothing. */
 const serverUsesSheets = () => false;
@@ -54,7 +62,7 @@ export function LectureScreen({
 }: LectureScreenProps) {
   const { lecture, askCounts, audio, myQuestions } = view;
   const classmateDoubts = view.classDoubts.filter((doubt) => !doubt.postedByMe);
-  const t = useMessages().lecture;
+  const { lecture: t, transcript: transcriptCopy } = useMessages();
   /** A published transcript never changes; keeping the first copy stops each refresh from re-rendering every line. */
   const [lines] = useState(view.lines);
   const { audioProps, ...player } = useLecturePlayer({ chunks: audio, initialPositionMs });
@@ -138,31 +146,44 @@ export function LectureScreen({
       <div className="flex min-h-0 flex-col">
         <LectureHeader lecture={lecture} />
         {lines.length > 0 ? (
-          <NotebookTranscript
-            lines={lines}
-            askCounts={askCounts}
-            textSize={textSize}
-            position={player.position}
-            focusedLineId={focusedLineId}
-            onLineTap={tapLine}
-            onPlayFrom={playFrom}
-            onAskAbout={askAbout}
-          />
+          <>
+            <div className="relative z-10 h-0">
+              <a
+                href={`#${LECTURE_CONTROLS_ID}`}
+                onClick={skipToControls}
+                className="sr-only rounded-pill bg-ink text-14 font-semibold text-canvas no-underline focus:not-sr-only focus:mt-2 focus:ml-4 focus:inline-flex focus:px-4 focus:py-2.5"
+              >
+                {hasAudio ? transcriptCopy.skipToPlayer : transcriptCopy.skipToAsk}
+              </a>
+            </div>
+            <NotebookTranscript
+              lines={lines}
+              askCounts={askCounts}
+              textSize={textSize}
+              position={player.position}
+              focusedLineId={focusedLineId}
+              onLineTap={tapLine}
+              onPlayFrom={playFrom}
+              onAskAbout={askAbout}
+            />
+          </>
         ) : (
           <div className="flex-1 overflow-y-auto bg-paper p-4">
             <EmptyHint>{t.noTranscript}</EmptyHint>
           </div>
         )}
-        {hasAudio && <PlayerBar player={player} />}
-        <div className={cx("shrink-0 lg:hidden", !hasAudio && "border-t border-line bg-surface pt-3")}>
-          <AskBar
-            classId={lecture.classId}
-            contextLine={contextLine}
-            onClearContext={() => setContextLine(null)}
-            onAsk={ask}
-            classDoubtCount={classmateDoubts.length}
-            onOpenClassDoubts={() => setClassDoubtsSheetOpen(true)}
-          />
+        <div id={LECTURE_CONTROLS_ID} tabIndex={-1} className="flex shrink-0 flex-col -outline-offset-3">
+          {hasAudio && <PlayerBar player={player} />}
+          <div className={cx("lg:hidden", !hasAudio && "border-t border-line bg-surface pt-3")}>
+            <AskBar
+              classId={lecture.classId}
+              contextLine={contextLine}
+              onClearContext={() => setContextLine(null)}
+              onAsk={ask}
+              classDoubtCount={classmateDoubts.length}
+              onOpenClassDoubts={() => setClassDoubtsSheetOpen(true)}
+            />
+          </div>
         </div>
         {hasAudio && <audio {...audioProps} />}
         <DoubtSheet
@@ -172,6 +193,7 @@ export function LectureScreen({
           teacherName={lecture.teacherName}
           onHear={hear}
           onOutcome={recordOutcome}
+          onRetry={askFlow.retry}
         />
         <ClassDoubtsSheet
           open={classDoubtsSheetOpen && usesSheets}
@@ -190,6 +212,7 @@ export function LectureScreen({
         onClose={() => setSelection(null)}
         onHear={hear}
         onOutcome={recordOutcome}
+        onRetry={askFlow.retry}
         footer={
           <>
             {contextLine && (

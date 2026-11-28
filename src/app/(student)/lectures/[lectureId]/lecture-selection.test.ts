@@ -85,7 +85,7 @@ describe("selectedSubject", () => {
     const subject = selectedSubject(
       { kind: "ask" },
       {
-        active: { status: "failed", text: "Why green?", contextLine: null, message: "You're offline." },
+        active: { status: "failed", text: "Why green?", contextLine: null, heardText: "", message: "You're offline." },
         myQuestions: [],
         classDoubts: [],
         outcomes: {},

@@ -42,12 +42,25 @@ describe("LectureList", () => {
       />,
     );
 
-    const thisWeek = screen.getByRole("heading", { name: "This week" }).closest("section");
-    const lastWeek = screen.getByRole("heading", { name: "Last week" }).closest("section");
-    const earlier = screen.getByRole("heading", { name: "Earlier" }).closest("section");
+    const thisWeek = screen.getByText("This week").closest("section");
+    const lastWeek = screen.getByText("Last week").closest("section");
+    const earlier = screen.getByText("Earlier").closest("section");
     expect(within(thisWeek!).getByRole("link", { name: /Nutrition in Plants/ }).getAttribute("href")).toBe("/lectures/l1");
     expect(within(lastWeek!).getByRole("link", { name: /Fractions/ }).getAttribute("href")).toBe("/lectures/l2");
     expect(within(earlier!).getByRole("link", { name: /Poems/ }).getAttribute("href")).toBe("/lectures/l3");
+  });
+
+  it("labels the week groups without headings, so a lecture's own heading comes first beside the list", () => {
+    render(
+      <LectureList
+        lectures={[lecture({ id: "l1", title: "Nutrition in Plants", publishedAt: "2026-11-27T04:00:00.000Z" })]}
+        selectedId="l1"
+        showContinue={false}
+      />,
+    );
+
+    expect(screen.getByText("This week")).toBeDefined();
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
   it("shows the meta line, leaving out a missing subject", () => {

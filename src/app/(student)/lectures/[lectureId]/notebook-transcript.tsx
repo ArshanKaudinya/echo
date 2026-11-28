@@ -120,6 +120,7 @@ const TranscriptChunk = memo(function TranscriptChunk({
               <button
                 type="button"
                 {...lineActionData("tap")}
+                tabIndex={-1}
                 aria-label={t.jumpTo(clock)}
                 className="self-start text-center font-mono text-11 leading-(--line-height) font-medium text-ink-faint group-data-active:font-semibold group-data-active:text-ink"
               >

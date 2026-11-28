@@ -7,7 +7,7 @@ import type { LecturePlayer, PositionStore } from "./player-types";
 
 const NoContent = z.null();
 
-/** Saves the student's place: on a timer while playing, and by beacon on pause or when the page is hidden or left. */
+/** Saves the student's place: on a timer while playing, and by beacon on pause, when the page is hidden or left, and when the lecture closes. */
 export function useProgressSaver({ lectureId, player }: { lectureId: string; player: LecturePlayer }) {
   const { position } = player;
   const { playing } = player.state;
@@ -25,6 +25,7 @@ export function useProgressSaver({ lectureId, player }: { lectureId: string; pla
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", beacon);
+      beacon();
     };
   }, [lectureId, position]);
 

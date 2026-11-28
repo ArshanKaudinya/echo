@@ -67,7 +67,7 @@ describe("PreferenceControls", () => {
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
-  it("marks the Hindi app-language option as Hindi text", () => {
+  it("marks the Hindi language options as Hindi text", () => {
     render(
       <I18nProvider language="en">
         <PreferenceControls preferences={{ appLanguage: "en", answerLanguage: "en", textSize: "M" }} />
@@ -75,5 +75,6 @@ describe("PreferenceControls", () => {
     );
 
     expect(screen.getByText("हिंदी").closest("[lang]")?.getAttribute("lang")).toBe("hi");
+    expect(screen.getByText("Hindi (हिंदी)").closest("[lang]")?.getAttribute("lang")).toBe("hi");
   });
 });

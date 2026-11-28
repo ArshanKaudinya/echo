@@ -34,7 +34,7 @@ export default async function MyDoubtsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-180 flex-col gap-5.5 px-4 pt-6 pb-10">
-        <h1 className="sr-only font-serif text-28 font-semibold sm:not-sr-only">{myDoubts.title}</h1>
+        <h1 className="hidden font-serif text-28 font-semibold sm:block">{myDoubts.title}</h1>
         {groups.length === 0 ? (
           <EmptyHint size={16}>{myDoubts.empty}</EmptyHint>
         ) : (

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LineRef } from "@/contracts/lines";
 import { ToastProvider } from "@/components/ui/toast";
@@ -73,6 +74,32 @@ describe("AskBar", () => {
     await user.click(screen.getByRole("button", { name: "Remove" }));
 
     expect(onClearContext).toHaveBeenCalledOnce();
+  });
+
+  it("moves focus to the input when the chip is removed", async () => {
+    const user = userEvent.setup();
+    function BarWithContext() {
+      const [contextLine, setContextLine] = useState<LineRef | null>(chlorophyllLine);
+      return (
+        <AskBar
+          classId={CLASS_ID}
+          contextLine={contextLine}
+          onClearContext={() => setContextLine(null)}
+          onAsk={vi.fn()}
+          classDoubtCount={0}
+          onOpenClassDoubts={vi.fn()}
+        />
+      );
+    }
+    render(
+      <ToastProvider>
+        <BarWithContext />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Your doubt" }));
   });
 
   it.each(["Explain this simply", "Give me an example"])("asks “%s” in one tap", async (chip) => {

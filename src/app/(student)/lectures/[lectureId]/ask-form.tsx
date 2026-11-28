@@ -13,7 +13,7 @@ const fieldRadius: Record<AskFormShape, TextFieldRadius> = { bar: "menu", panel:
 
 const submitRadiusClass: Record<AskFormShape, string> = { bar: "rounded-menu", panel: "rounded-control" };
 
-/** Typing or speaking a doubt. The input takes focus whenever a new context line is chosen. */
+/** Typing or speaking a doubt. The input takes focus whenever the context line is chosen or removed, so focus never falls to the page. */
 export function AskForm({
   classId,
   contextLine,
@@ -44,7 +44,7 @@ export function AskForm({
   useEffect(() => {
     if (contextLineId === focusedContextLineId.current) return;
     focusedContextLineId.current = contextLineId;
-    if (contextLineId) inputRef.current?.focus();
+    inputRef.current?.focus();
   }, [contextLineId]);
 
   const question = text.trim();
