@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
@@ -22,12 +23,19 @@ export default async function RecordPage({ params }: PageProps<"/teach/[classId]
   const [classroom, language] = await Promise.all([findAccessibleClass(classId, user), viewerLanguage(user)]);
   if (user.role !== "teacher" || !classroom) notFound();
 
-  const { record: copy } = getMessages(language);
+  const { record: copy, teacher } = getMessages(language);
   const classroomLabel = classroom.subject ? `${classroom.name} · ${classroom.subject}` : classroom.name;
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-160 flex-col gap-5 px-5 pt-8 pb-12">
+      <div className="mx-auto flex max-w-160 flex-col gap-5 px-5 pt-5 pb-12 sm:pt-7">
+        <Link
+          href={`/teach/${classId}`}
+          className="-my-2 flex min-h-11 items-center gap-1.5 self-start text-15 font-semibold text-ink-soft no-underline hover:text-ink in-data-recording:invisible"
+        >
+          <span aria-hidden="true">←</span>
+          {teacher.backToLectures}
+        </Link>
         <header className="flex flex-col gap-1">
           <h1 className="font-serif text-28 font-semibold">{copy.title}</h1>
           <p className="text-15 leading-6.25 text-ink-soft">{copy.forClass(classroomLabel)}</p>

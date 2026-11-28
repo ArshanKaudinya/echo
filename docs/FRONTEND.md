@@ -35,12 +35,17 @@ These rules apply to every UI change in Echo. They sit on top of `CLAUDE.md` and
 | Logic with no UI | A `.ts` file next to the code that uses it (e.g. `timeline.ts`), with a `.test.ts` beside it |
 | Copy | `src/i18n/messages/<feature>.ts`, with `en` and `hi` |
 
-**Header and navigation.**
-- One header: `AppHeader` (`src/components/app-header.tsx`) for both roles at every width. Never build a second header for a screen; pass it a class switcher, tabs or a different `homeHref`.
-- "Echo" at the top left links home: `/classes` for students, `/teach` for teachers.
-- Inside a class, the class switcher sits next to it and keeps the current section when switching (`class-switch-href.ts`, `teacher-tabs.ts` `classSectionHref`). Its last option is "Join a class" or "+ New class".
+**Header and navigation: what goes where.** Each thing has one home, the same on every screen of a role.
+- One header: `AppHeader` (`src/components/app-header.tsx`) for both roles at every width. Never build a second header for a screen. Left to right it holds: "Echo" (home: `/classes` or `/teach`), the class switcher inside a class, the section tabs from `sm`, the class's main action, then the account menu.
+- The switcher names the class (students: the subject; teachers: "Class 7-B · Science") and keeps the current section when switching (`class-switch-href.ts`, `class-section-href.ts`). Its last option is "Join a class" or "+ New class".
+- **The header names the class, so the page never repeats it.** List-and-detail screens (a class page, a lecture page) start with their content and give the class name only as an `sr-only` `<h1>`. Single-column pages (home, Settings, My doubts, Record) have a visible title naming the page, not the class.
+- Tabs are places, not actions. Students have two places in a class (Lectures, My doubts): top tabs from `sm`, the same two in the bottom nav on phones. Teachers have one place (Lectures), so no tabs and no bottom nav; their main action, **Record a lecture**, is a button in the header on every class screen except the recorder itself (icon-only on phones).
+- Settings and Sign out live in the account menu at every width, never in a nav.
+- The teacher's class card (code, students joined, invite link, show code, edit class) appears once per screen: at the foot of the lecture column on the class page and on every lecture page; alone with the first-lecture card when the class has no lectures.
+- The left column is the same on a class page and on its lecture pages. The class page's right pane is "what to do next": students get Continue, teachers get the doubts to take up in class (the same doubts the home card counts).
+- Empty states may repeat the main action with a full label (the first-lecture card's Record button).
 - The class is in the URL (`/classes/[classId]/…`, `/teach/[classId]/…`), never in a cookie or client state.
-- Section tabs show from `sm`; phones get the bottom nav inside a class. An open student lecture on a phone hides both and has its own back button.
+- An open student lecture on a phone hides the header and the bottom nav and has its own back button. A teacher lecture on a phone, and the recorder at every width, have an "All lectures" back link.
 - Every page sets a `<title>` through `metadata` or `generateMetadata`; the root template adds ` · Echo`.
 
 **Naming.**

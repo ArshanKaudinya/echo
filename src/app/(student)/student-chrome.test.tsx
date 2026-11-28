@@ -47,11 +47,7 @@ describe("StudentChrome", () => {
       `/classes/${SCIENCE_ID}`,
       `/classes/${SCIENCE_ID}/doubts`,
     ]);
-    expect(within(bottomNav!).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Lectures",
-      "My doubts",
-      "Settings",
-    ]);
+    expect(within(bottomNav!).getAllByRole("link").map((link) => link.textContent)).toEqual(["Lectures", "My doubts"]);
     expect(within(topNav!).getByRole("link", { name: "Lectures" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("main").textContent).toBe("Page");
   });
@@ -156,6 +152,6 @@ describe("StudentChrome", () => {
     );
 
     expect(screen.getAllByRole("link", { name: "लेक्चर" })).toHaveLength(2);
-    expect(screen.getByRole("link", { name: "सेटिंग्स" })).toBeDefined();
+    expect(screen.getAllByRole("link", { name: "मेरे डाउट" })).toHaveLength(2);
   });
 });

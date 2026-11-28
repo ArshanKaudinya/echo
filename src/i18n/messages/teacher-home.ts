@@ -23,13 +23,11 @@ const en = {
   showCode: "Show code",
   joinTitle: (className: string) => `Join ${className}`,
   joinHint: "Open this link, or tap Join a class in Echo and type the code.",
-  editClass: "Edit",
+  editClass: "Edit class name or subject",
   editClassTitle: "Edit class",
   save: "Save",
   classSaved: "Class updated.",
   invalidClass: "Give the class a name of up to 80 characters and a subject of up to 40.",
-  recordCtaTitle: "Teaching today?",
-  nextRecordTitle: "Next: record your first lecture",
 };
 
 const hiCounted = (count: number, noun: string) => `${count} ${noun}`;
@@ -57,12 +55,10 @@ export const teacherHomeMessages: Catalog<typeof en> = {
     showCode: "कोड दिखाएँ",
     joinTitle: (className) => `${className} जॉइन करें`,
     joinHint: "यह लिंक खोलें, या Echo में क्लास जॉइन करें पर टैप करके कोड डालें।",
-    editClass: "बदलें",
+    editClass: "क्लास का नाम या विषय बदलें",
     editClassTitle: "क्लास बदलें",
     save: "सेव करें",
     classSaved: "क्लास अपडेट हो गई।",
     invalidClass: "क्लास का नाम 80 अक्षरों तक और विषय 40 अक्षरों तक रखें।",
-    recordCtaTitle: "आज पढ़ा रहे हैं?",
-    nextRecordTitle: "अगला कदम: अपना पहला लेक्चर रिकॉर्ड करें",
   },
 };

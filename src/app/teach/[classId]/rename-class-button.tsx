@@ -50,9 +50,13 @@ export function RenameClassButton({ classId, name, subject }: RenameClassButtonP
 
   return (
     <>
-      <Button variant="quiet" size={36} onClick={() => changeOpen(true)}>
+      <button
+        type="button"
+        onClick={() => changeOpen(true)}
+        className="-mb-2 min-h-11 self-center px-2 text-14 font-semibold text-ink-soft underline decoration-control-edge underline-offset-4 hover:text-ink hover:decoration-ink"
+      >
         {t.editClass}
-      </Button>
+      </button>
       <Sheet open={open} onOpenChange={changeOpen} labelledBy={titleId} maxHeight="86vh" closeLabel={account.close}>
         {open && (
           <form onSubmit={submit} className="flex flex-col gap-4 px-5 pt-2 pb-6">

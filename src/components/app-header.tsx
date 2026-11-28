@@ -9,12 +9,16 @@ type AppHeaderProps = {
   homeHref: string;
   classSwitcher?: ReactNode;
   tabs?: ReactNode;
+  action?: ReactNode;
   account: ReactNode;
   className?: string;
 };
 
-/** The one header for both roles at every width; the tabs show from `sm`. */
-export function AppHeader({ language, homeHref, classSwitcher, tabs, account, className }: AppHeaderProps) {
+/**
+ * The one header for both roles at every width: where you are (brand, class), where you can go inside the class (tabs,
+ * from `sm`), the class's main action, then the account. Pages below it never repeat the class name.
+ */
+export function AppHeader({ language, homeHref, classSwitcher, tabs, action, account, className }: AppHeaderProps) {
   const { shell, account: accountCopy } = getMessages(language);
 
   return (
@@ -34,8 +38,9 @@ export function AppHeader({ language, homeHref, classSwitcher, tabs, account, cl
         </Link>
         {classSwitcher && <div className="flex min-w-0">{classSwitcher}</div>}
       </div>
-      <div className="flex shrink-0 items-center gap-5">
+      <div className="flex shrink-0 items-center gap-3 sm:gap-5">
         {tabs && <div className="hidden sm:flex">{tabs}</div>}
+        {action}
         {account}
       </div>
     </header>

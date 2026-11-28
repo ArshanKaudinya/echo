@@ -10,7 +10,6 @@ import { AppHeader } from "@/components/app-header";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { ClassChoiceProvider, type TeacherClass } from "./class-picker";
 import { ClassHeader } from "./class-header";
-import { TeacherBottomNav } from "./teacher-bottom-nav";
 
 export default async function TeacherClassLayout({ children, params }: LayoutProps<"/teach/[classId]">) {
   const { classId } = await params;
@@ -40,7 +39,6 @@ export default async function TeacherClassLayout({ children, params }: LayoutPro
     <ClassChoiceProvider classId={classId} classes={classes}>
       <ClassHeader teacherName={user.name} classId={classId} language={language} />
       <main className="min-h-0 flex-1">{children}</main>
-      <TeacherBottomNav classId={classId} />
     </ClassChoiceProvider>
   );
 }

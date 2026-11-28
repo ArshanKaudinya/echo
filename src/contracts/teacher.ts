@@ -32,6 +32,16 @@ export const TeacherClassCard = z.object({
 });
 export type TeacherClassCard = z.infer<typeof TeacherClassCard>;
 
+/** Server-rendered on the teacher's class page: the doubts behind `openDoubtCount`, most votes first; never who */
+export const OpenClassDoubt = z.object({
+  id: Id,
+  text: z.string(),
+  voteCount: z.number().int().nonnegative(),
+  lectureId: Id,
+  lectureTitle: z.string(),
+});
+export type OpenClassDoubt = z.infer<typeof OpenClassDoubt>;
+
 export const TeacherClassDoubt = z.object({
   id: Id,
   text: z.string(),

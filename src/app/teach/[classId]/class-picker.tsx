@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { ClassSummary } from "@/contracts/classes";
 import { Dropdown } from "@/components/ui/dropdown";
 import { useMessages } from "@/i18n/i18n-provider";
-import { classSectionHref } from "./teacher-tabs";
+import { classSectionHref } from "./class-section-href";
 
 export type TeacherClass = Pick<ClassSummary, "id" | "name" | "subject">;
 

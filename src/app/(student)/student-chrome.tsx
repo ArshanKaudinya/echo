@@ -20,7 +20,8 @@ type StudentChromeProps = {
 };
 
 /**
- * Inside a joined class the header gains the class switcher and, from `sm`, the section tabs; phones get a bottom nav instead.
+ * Inside a joined class the header gains the class switcher and, from `sm`, the section tabs; phones get the same tabs as a
+ * bottom nav. Settings lives in the account menu at every width.
  * An open lecture is full-screen on phones, so it drops the header and the bottom nav there.
  */
 export function StudentChrome({ language, studentName, classes, children }: StudentChromeProps) {
@@ -58,7 +59,7 @@ export function StudentChrome({ language, studentName, classes, children }: Stud
           {currentClassId && !inLecture && (
             <BottomNav
               label={shell.navLabel}
-              items={[...classTabs, { href: "/settings", label: shell.settings, active: false }]}
+              items={classTabs}
               className="shrink-0 sm:hidden"
             />
           )}

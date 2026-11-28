@@ -40,7 +40,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | --- | --- |
 | `src/app` | Pages, layouts and route handlers (`src/app/api/**/route.ts`, with `*.db.test.ts` beside them); `page.tsx` is sign-in (`?next=` via `safe-next-path.ts`, `?expired=1`) and redirects by role; `manifest.ts`, `icon.svg`, `apple-icon.png` |
 | `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
-| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lectures, code, invite link, rename), `/teach/[classId]/lectures/[lectureId]` (overview, stuck chart, class doubts, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, wake lock) |
+| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, stuck chart, class doubts, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, wake lock) |
 | `src/app/_shared` | Client helpers both roles use: `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
 | `src/app/call-api.ts` | `callApi`, the browser's only fetch helper; a 401 sends the browser to `/?expired=1` |
 | `src/proxy.ts` | Sends a signed-out `/join` visitor to `/?next=/join…`; checks only that the session cookie exists |
@@ -59,7 +59,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/server/lectures` | Lecture queries, segment upload and transcript lines, publish, unpublish, rename, discard, segment deletion, ask counts per line |
 | `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing), the student's own questions and their outcomes |
 | `src/server/student` | Joined classes and class previews, student lecture lists, lecture view, audio chunks, listening progress |
-| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), lecture list, lecture overview, "where students got stuck", class doubts for teachers |
+| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), open class doubts, lecture list, lecture overview, "where students got stuck", class doubts for teachers |
 | `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
 | `src/server/users` | Preferences, speech-to-text language hints |
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |

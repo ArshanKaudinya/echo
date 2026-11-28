@@ -45,6 +45,24 @@ describe("AppHeader", () => {
     }
   });
 
+  it("puts the class's main action between the switcher and the account", () => {
+    render(
+      <AppHeader
+        language="en"
+        homeHref="/teach"
+        classSwitcher={<button type="button">Class 7-B</button>}
+        action={<button type="button">Record a lecture</button>}
+        account={<button type="button">Account</button>}
+      />,
+    );
+
+    const switcher = screen.getByRole("button", { name: "Class 7-B" });
+    const action = screen.getByRole("button", { name: "Record a lecture" });
+    const account = screen.getByRole("button", { name: "Account" });
+    expect(switcher.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(action.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("renders only the brand and account outside a class", () => {
     render(<AppHeader language="en" homeHref="/teach" account={<button type="button">Account</button>} />);
 

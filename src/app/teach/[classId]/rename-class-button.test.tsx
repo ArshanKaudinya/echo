@@ -43,7 +43,7 @@ describe("RenameClassButton", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderButton();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit class name or subject" }));
     const name = screen.getByRole("textbox", { name: "Class name" });
     await user.clear(name);
     await user.type(name, " Class 7-C ");
@@ -65,7 +65,7 @@ describe("RenameClassButton", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderButton();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit class name or subject" }));
     const name = screen.getByRole("textbox", { name: "Class name" });
     await user.clear(name);
     await user.type(name, "   ");
@@ -85,7 +85,7 @@ describe("RenameClassButton", () => {
     );
     renderButton();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit class name or subject" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("That class doesn't exist.");

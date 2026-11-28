@@ -17,10 +17,10 @@ export function ClassCard({ card, messages }: ClassCardProps) {
   const details = classInfo.subject ? `${classInfo.name} · ${classInfo.teacherName}` : classInfo.teacherName;
 
   return (
-    <Card padding={0} className="h-full">
+    <Card padding={0} className="w-full">
       <Link
         href={`/classes/${classInfo.id}`}
-        className="flex h-full min-h-12 flex-col gap-4 p-4.5 text-ink no-underline -outline-offset-3 hover:bg-hover-fill hover:text-ink"
+        className="flex h-full min-h-40 flex-col gap-4 p-4.5 text-ink no-underline -outline-offset-3 hover:bg-hover-fill hover:text-ink"
       >
         <span className="flex min-w-0 flex-col gap-1">
           <span className="truncate font-serif text-21 leading-tight font-semibold">

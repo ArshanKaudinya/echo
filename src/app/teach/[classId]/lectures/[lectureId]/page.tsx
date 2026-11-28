@@ -27,7 +27,7 @@ function headerMeta({ lecture, listenedCount, memberCount }: LectureOverview, t:
       const date = formatDayMonth(lecture.startedAt, "en");
       return memberCount === 0
         ? t.publishedMetaNoStudents(date, duration)
-        : t.publishedMeta(date, duration, listenedCount, memberCount);
+        : `${t.publishedMeta(date, duration, listenedCount, memberCount)} · ${t.doubtsAskedCount(lecture.askCount)}`;
     }
     case "draft":
       return t.draftMeta(duration);
@@ -63,7 +63,8 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
   ]);
   if (!taughtClass || overview?.lecture.classId !== classId) notFound();
 
-  const { teacher: t } = getMessages(language);
+  const copy = getMessages(language);
+  const t = copy.teacher;
   const { lecture } = overview;
   const lecturePath = `/teach/${classId}/lectures/${lectureId}`;
   const view = parseLectureView(viewParam);
@@ -71,11 +72,11 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto sm:grid sm:grid-cols-[260px_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden">
       <LectureListColumn
-        classId={classId}
-        classCode={taughtClass.code}
+        taughtClass={taughtClass}
+        studentCount={overview.memberCount}
         lectures={lectures}
         selectedId={lectureId}
-        t={t}
+        copy={copy}
         className="hidden overflow-y-auto sm:flex"
       />
       <div className="sm:overflow-y-auto">
@@ -93,7 +94,6 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
               classId: lecture.classId,
               title: lecture.title,
               status: lecture.status,
-              askCount: lecture.askCount,
             }}
             meta={headerMeta(overview, t)}
           />

@@ -32,12 +32,12 @@ function renderHeader() {
 }
 
 describe("ClassHeader", () => {
-  it("labels the current class with its subject and marks Lectures as the current tab", () => {
+  it("labels the current class with its subject and offers recording, with no section tabs", () => {
     renderHeader();
 
     expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Class 7-B · Science");
-    expect(screen.getByRole("link", { name: "Lectures" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "Record" }).getAttribute("href")).toBe("/teach/c1/record");
+    expect(screen.getByRole("link", { name: "Record a lecture" }).getAttribute("href")).toBe("/teach/c1/record");
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("links Echo to the teacher's classes and opens the account menu with their name", () => {

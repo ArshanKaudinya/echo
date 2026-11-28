@@ -33,16 +33,10 @@ export default async function ClassPage({ params }: PageProps<"/classes/[classId
 
   return (
     <div className="flex h-full min-h-0">
-      <h1 className="sr-only sm:hidden">{joined.name}</h1>
+      <h1 className="sr-only">{joined.subject ?? joined.name}</h1>
       <LectureList lectures={lectures} selectedId={null} showContinue />
       <section className="hidden min-w-0 flex-1 overflow-y-auto bg-paper sm:block">
-        <div className="mx-auto flex max-w-160 flex-col gap-6 px-8 pt-10 pb-12 lg:px-12">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-serif text-28 leading-tight font-semibold">{joined.subject ?? joined.name}</h1>
-            <p className="text-15 text-ink-soft">
-              {joined.subject ? `${joined.name} · ${joined.teacherName}` : joined.teacherName}
-            </p>
-          </div>
+        <div className="flex max-w-160 flex-col gap-6 px-8 pt-7 pb-12">
           {candidate ? (
             <ContinueCard lecture={candidate} size="overview" />
           ) : (

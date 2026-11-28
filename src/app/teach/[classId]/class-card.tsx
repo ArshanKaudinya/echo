@@ -4,25 +4,27 @@ import { cx } from "@/components/ui/cx";
 import { SectionLabel } from "@/components/ui/section-label";
 import type { Messages } from "@/i18n/messages";
 import { CopyCodeButton } from "./copy-code-button";
+import { RenameClassButton } from "./rename-class-button";
 import { ShareInviteButton } from "./share-invite-button";
 import { ShowCodeButton } from "./show-code-button";
 
 type ClassCardProps = {
-  taughtClass: Pick<ClassSummary, "name" | "code">;
+  taughtClass: Pick<ClassSummary, "id" | "name" | "subject" | "code">;
   studentCount: number;
   copy: Pick<Messages, "teacher" | "teacherHome">;
   className?: string;
 };
 
+/** Everything about the class itself: its code, who has joined, inviting more, and editing its name. One per screen. */
 export function ClassCard({ taughtClass, studentCount, copy, className }: ClassCardProps) {
   const { teacher, teacherHome } = copy;
 
   return (
-    <Card padding={18} className={cx("flex flex-col gap-4", className)}>
-      <div className="flex flex-col gap-1.5">
+    <Card padding={16} className={cx("flex flex-col gap-3.5", className)}>
+      <div className="flex flex-col gap-1">
         <SectionLabel level={2}>{teacher.classCode}</SectionLabel>
-        <p className="font-mono text-30 leading-9 font-semibold tracking-widest">{taughtClass.code}</p>
-        <p className={cx("text-15 leading-snug", studentCount > 0 ? "font-semibold" : "text-ink-soft")}>
+        <p className="font-mono text-26 leading-8 font-semibold tracking-widest">{taughtClass.code}</p>
+        <p className={cx("text-14 leading-snug", studentCount > 0 ? "font-semibold" : "text-ink-soft")}>
           {studentCount > 0 ? teacherHome.studentsJoined(studentCount) : teacherHome.noStudents}
         </p>
       </div>
@@ -31,6 +33,7 @@ export function ClassCard({ taughtClass, studentCount, copy, className }: ClassC
         <CopyCodeButton code={taughtClass.code} size={44} />
         <ShowCodeButton code={taughtClass.code} classLabel={taughtClass.name} />
       </div>
+      <RenameClassButton classId={taughtClass.id} name={taughtClass.name} subject={taughtClass.subject} />
     </Card>
   );
 }

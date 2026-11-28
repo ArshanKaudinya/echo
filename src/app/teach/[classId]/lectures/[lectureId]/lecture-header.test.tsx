@@ -31,19 +31,18 @@ function renamedReply(topic: string) {
 }
 
 describe("LectureHeader", () => {
-  it("shows the meta line, the title and the doubts asked", () => {
+  it("shows the meta line and the title", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published", askCount: 12 }}
-          meta="10 Nov · 42 min · 18 of 32 students listened"
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published" }}
+          meta="10 Nov · 42 min · 18 of 32 students listened · 12 doubts asked"
         />
       </ToastProvider>,
     );
 
-    expect(screen.getByText("10 Nov · 42 min · 18 of 32 students listened")).toBeDefined();
+    expect(screen.getByText("10 Nov · 42 min · 18 of 32 students listened · 12 doubts asked")).toBeDefined();
     expect(screen.getByRole("heading", { level: 1, name: "Nutrition in Plants" })).toBeDefined();
-    expect(screen.getByText("Doubts asked:").textContent).toBe("Doubts asked: 12");
   });
 
   it("renames the lecture on Enter, refreshes, and puts focus back on the heading", async () => {
@@ -53,7 +52,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published", askCount: 12 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published" }}
           meta="10 Nov · 42 min · 18 of 32 students listened"
         />
       </ToastProvider>,
@@ -85,7 +84,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "draft", askCount: 0 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "draft" }}
           meta="Draft · 4:05"
         />
       </ToastProvider>,
@@ -111,7 +110,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published", askCount: 12 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published" }}
           meta="10 Nov · 42 min · 18 of 32 students listened"
         />
       </ToastProvider>,
@@ -134,7 +133,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "recording", askCount: 0 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "recording" }}
           meta="Recording… · 0:25"
         />
       </ToastProvider>,
@@ -155,7 +154,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published", askCount: 12 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published" }}
           meta="10 Nov · 42 min · 18 of 32 students listened"
         />
       </ToastProvider>,
@@ -181,7 +180,7 @@ describe("LectureHeader", () => {
     render(
       <ToastProvider>
         <LectureHeader
-          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published", askCount: 12 }}
+          lecture={{ id: LECTURE_ID, classId: CLASS_ID, title: "Nutrition in Plants", status: "published" }}
           meta="10 Nov · 42 min · 18 of 32 students listened"
         />
       </ToastProvider>,
