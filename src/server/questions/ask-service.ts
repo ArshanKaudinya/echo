@@ -1,21 +1,25 @@
 import type { AdapterFailure, Embeddings, LanguageModel } from "@/contracts/adapters";
-import type { FollowUpKind } from "@/contracts/enums";
-import type { AskQuestionResponse } from "@/contracts/questions";
+import { MAX_ANSWER_REFERENCES, type FollowUpKind } from "@/contracts/enums";
+import type { AnswerReference, AskQuestionResponse } from "@/contracts/questions";
 import { parseClassAnswer, parseTextbookAnswer } from "./answer-parsing";
 import {
   buildClassAnswerRequest,
   buildTextbookAnswerRequest,
   labelSegments,
-  studentRequestText,
+  labelTeacherAnswers,
+  requestOf,
   type ConversationTurn,
+  type StudentRequest,
 } from "./answer-prompts";
 import type { LoggedQuestion, QuestionLogEntry } from "./question-log";
 import type { RetrievedSegment } from "./retrieval";
+import type { RelevantTeacherAnswer } from "./teacher-answers";
 
 export interface AskDependencies {
   embeddings: Pick<Embeddings, "embed">;
   languageModel: Pick<LanguageModel, "complete">;
   findNearestSegments(classId: string, queryEmbedding: readonly number[]): Promise<RetrievedSegment[]>;
+  findRelevantTeacherAnswers(classId: string, queryEmbedding: readonly number[]): Promise<RelevantTeacherAnswer[]>;
   findQuestionThread(questionId: string): Promise<LoggedQuestion[]>;
   logQuestion(entry: QuestionLogEntry): Promise<string>;
   saveTextbookAnswer(questionId: string, answer: string): Promise<string>;
@@ -50,48 +54,50 @@ export async function askQuestion(deps: AskDependencies, input: AskInput): Promi
     if (parent.answer === null) return failed({ reason: "nothing_to_follow_up" });
   }
 
-  const studentRequest = studentRequestText(input.finalText, input.followUp?.kind ?? null);
-  const log = (answer: string | null, notCovered: boolean, segmentIds: readonly string[]) =>
+  const request = requestOf({ finalText: input.finalText, followUpKind: input.followUp?.kind ?? null });
+  const log = (
+    fields: Pick<QuestionLogEntry, "answer" | "notCovered" | "segmentIds" | "embedding">,
+  ): Promise<string> =>
     deps.logQuestion({
       classId: input.classId,
       studentId: input.studentId,
       parentQuestionId: parent?.id ?? null,
+      followUpKind: input.followUp?.kind ?? null,
       heardText: input.heardText,
       finalText: input.finalText,
-      answer,
-      notCovered,
-      segmentIds,
+      ...fields,
     });
-  const notCovered = async (): Promise<AskOutcome> => {
-    const questionId = await log(null, true, []);
-    return { ok: true, response: { questionId, answer: { kind: "not_covered" } } };
-  };
 
   if (parent?.notCovered) {
-    const textbook = await completeFromTextbook(deps, thread, studentRequest);
+    const textbook = await completeFromTextbook(deps, thread, request);
     if (!textbook.ok) return textbook;
-    const questionId = await log(textbook.text, true, []);
+    const questionId = await log({ answer: textbook.text, notCovered: true, segmentIds: [], embedding: null });
     return { ok: true, response: { questionId, answer: { kind: "from_textbook", text: textbook.text } } };
   }
 
-  const retrievalText = thread[0]?.finalText ?? input.finalText;
-  const embedded = await deps.embeddings.embed([retrievalText], "query");
-  if (!embedded.ok) return failed(fromAdapter("embeddings", embedded));
-  const queryEmbedding = embedded.value[0];
-  if (!queryEmbedding) {
-    return failed({ reason: "provider_error", service: "embeddings", message: "No embedding was returned." });
-  }
+  const root = thread[0] ?? null;
+  const queryEmbedding = root?.embedding ?? (await embedQuery(deps, root?.finalText ?? input.finalText));
+  if (!Array.isArray(queryEmbedding)) return queryEmbedding;
+  const loggedEmbedding = root ? null : queryEmbedding;
 
-  const segments = await deps.findNearestSegments(input.classId, queryEmbedding);
-  if (segments.length === 0) return notCovered();
+  const [segments, teacherAnswers] = await Promise.all([
+    deps.findNearestSegments(input.classId, queryEmbedding),
+    deps.findRelevantTeacherAnswers(input.classId, queryEmbedding),
+  ]);
+  const notCovered = async (): Promise<AskOutcome> => {
+    const questionId = await log({ answer: null, notCovered: true, segmentIds: [], embedding: loggedEmbedding });
+    return { ok: true, response: { questionId, answer: { kind: "not_covered" } } };
+  };
+  if (segments.length === 0 && teacherAnswers.length === 0) return notCovered();
 
   const segmentsByLabel = labelSegments(segments);
+  const teacherAnswersByLabel = labelTeacherAnswers(teacherAnswers);
   const completion = await deps.languageModel.complete(
-    buildClassAnswerRequest(thread, studentRequest, segmentsByLabel),
+    buildClassAnswerRequest(thread, request, segmentsByLabel, teacherAnswersByLabel),
   );
   if (!completion.ok) return failed(fromAdapter("language_model", completion));
 
-  const parsed = parseClassAnswer(completion.value.text, segmentsByLabel);
+  const parsed = parseClassAnswer(completion.value.text, segmentsByLabel, teacherAnswersByLabel);
   switch (parsed.kind) {
     case "malformed":
       return failed({
@@ -102,13 +108,37 @@ export async function askQuestion(deps: AskDependencies, input: AskInput): Promi
     case "none":
       return notCovered();
     case "answered": {
-      const references = parsed.segments.map((segment) => segment.reference);
-      const questionId = await log(
-        parsed.text,
-        false,
-        references.map((reference) => reference.segmentId),
-      );
-      return { ok: true, response: { questionId, answer: { kind: "from_class", text: parsed.text, references, checkedByTeacher: false } } };
+      if (parsed.segments.length === 0) {
+        const questionId = await log({
+          answer: parsed.text,
+          notCovered: false,
+          segmentIds: [],
+          embedding: loggedEmbedding,
+        });
+        return { ok: true, response: { questionId, answer: { kind: "from_teacher", text: parsed.text } } };
+      }
+      const references = distinctReferences([
+        ...parsed.segments.map((segment) => segment.reference),
+        ...parsed.teacherAnswers.flatMap((teacherAnswer) => teacherAnswer.references),
+      ]).slice(0, MAX_ANSWER_REFERENCES);
+      const questionId = await log({
+        answer: parsed.text,
+        notCovered: false,
+        segmentIds: references.map((reference) => reference.segmentId),
+        embedding: loggedEmbedding,
+      });
+      return {
+        ok: true,
+        response: {
+          questionId,
+          answer: {
+            kind: "from_class",
+            text: parsed.text,
+            references,
+            checkedByTeacher: parsed.teacherAnswers.length > 0,
+          },
+        },
+      };
     }
   }
 }
@@ -130,17 +160,26 @@ export async function answerFromTextbook(deps: AskDependencies, input: TextbookI
   });
   if (question.answer !== null) return answered(question.answer);
 
-  const textbook = await completeFromTextbook(deps, thread.slice(0, -1), question.finalText);
+  const textbook = await completeFromTextbook(deps, thread.slice(0, -1), requestOf(question));
   if (!textbook.ok) return textbook;
   return answered(await deps.saveTextbookAnswer(question.id, textbook.text));
+}
+
+async function embedQuery(deps: AskDependencies, text: string): Promise<number[] | { ok: false; failure: AskFailure }> {
+  const embedded = await deps.embeddings.embed([text], "query");
+  if (!embedded.ok) return failed(fromAdapter("embeddings", embedded));
+  return (
+    embedded.value[0] ??
+    failed({ reason: "provider_error", service: "embeddings", message: "No embedding was returned." })
+  );
 }
 
 async function completeFromTextbook(
   deps: AskDependencies,
   earlierTurns: readonly ConversationTurn[],
-  studentRequest: string,
+  request: StudentRequest,
 ): Promise<{ ok: true; text: string } | { ok: false; failure: AskFailure }> {
-  const completion = await deps.languageModel.complete(buildTextbookAnswerRequest(earlierTurns, studentRequest));
+  const completion = await deps.languageModel.complete(buildTextbookAnswerRequest(earlierTurns, request));
   if (!completion.ok) return failed(fromAdapter("language_model", completion));
 
   const text = parseTextbookAnswer(completion.value.text);
@@ -152,6 +191,15 @@ async function completeFromTextbook(
     });
   }
   return { ok: true, text };
+}
+
+function distinctReferences(references: readonly AnswerReference[]): AnswerReference[] {
+  const seen = new Set<string>();
+  return references.filter((reference) => {
+    if (seen.has(reference.segmentId)) return false;
+    seen.add(reference.segmentId);
+    return true;
+  });
 }
 
 function fromAdapter(service: AiService, failure: AdapterFailure): AskFailure {

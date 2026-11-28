@@ -1,65 +1,79 @@
 "use client";
 
-import type { FollowUpKind } from "@/contracts/enums";
-import { QuestionText, type Answer, type AnswerReference } from "@/contracts/questions";
+import type { ReactNode } from "react";
+import { QuestionText, type AnswerReference } from "@/contracts/questions";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
-import type { ApiFailure } from "@/app/call-api";
-import { DECLINED_TEXTBOOK_LINE, NOT_COVERED_LINE, NOT_FROM_CLASS_BADGE } from "./ask-copy";
+import {
+  CHECKED_BY_TEACHER_BADGE,
+  DECLINED_TEXTBOOK_LINE,
+  NOT_COVERED_LINE,
+  NOT_FROM_CLASS_BADGE,
+  POST_DOUBT_PROMPT,
+  POSTED_DOUBT_LINE,
+  PRIVATE_DOUBT_LINE,
+  QUEUED_OFFLINE_LINE,
+  TEACHER_ANSWER_BADGE,
+  didYouMeanPrompt,
+  noVoiceLine,
+} from "./ask-copy";
 import { echoBubble, studentBubble } from "./bubble-styles";
-import { formatDayMonth, formatClock } from "../../format";
+import { arrangeReferences } from "./builds-on";
+import type { AskedQuestion, DoubtOffer, PromptKind, SpokenAnswer } from "./conversation";
+import type { ReplyIntent } from "./reply-intent";
+import type { SpeechLanguage } from "./speech-language";
 import type { PlaybackStatus } from "./use-lecture-playback";
-
-type SpokenAnswer = Exclude<Answer, { kind: "not_covered" }>;
-
-export type Reply =
-  | { status: "waiting" }
-  | { status: "answered"; questionId: string; answer: SpokenAnswer }
-  | { status: "not_covered"; questionId: string; offer: "open" | "fetching" | "declined"; error: string | null }
-  | { status: "failed"; failure: ApiFailure };
-
-export interface AskedQuestion {
-  /** What speech-to-text heard; empty for typed questions and follow-ups. */
-  heardText: string;
-  draft: string;
-  askedText: string;
-  followUp: { parentQuestionId: string; kind: FollowUpKind } | null;
-  reply: Reply;
-}
+import { formatClock, formatDayMonth } from "../../format";
 
 const chip =
   "min-h-11 rounded-full border border-accent/40 bg-paper-raised px-5 text-sm font-medium text-accent-deep hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60";
 
+type Choice = { label: string; onChoose: () => void };
+
 export function QuestionEntry({
   entryId,
   question,
+  openPrompt,
   isSpeaking,
   playback,
+  voicelessLanguage,
   onStopSpeaking,
   onPlayReference,
   onDraftChange,
   onAskAgain,
-  onTextbookAnswer,
-  onDeclineTextbook,
+  onAnswerPrompt,
+  onChooseCandidate,
 }: {
   entryId: number;
   question: AskedQuestion;
+  /** The conversation's open prompt, when it belongs to this question. */
+  openPrompt: PromptKind | null;
   isSpeaking: boolean;
   playback: { key: string; status: PlaybackStatus } | null;
+  /** Set when the answer's language has no voice on this phone. */
+  voicelessLanguage: SpeechLanguage | null;
   onStopSpeaking: () => void;
   onPlayReference: (key: string, reference: AnswerReference) => void;
   onDraftChange: (draft: string) => void;
   onAskAgain: () => void;
-  onTextbookAnswer: (questionId: string) => void;
-  onDeclineTextbook: (questionId: string) => void;
+  onAnswerPrompt: (intent: Exclude<ReplyIntent, "wrong">, said: string) => void;
+  onChooseCandidate: (candidate: string) => void;
 }) {
-  const { reply } = question;
+  const { reply, clarification, doubt } = question;
   const edited = question.draft.trim() !== "" && question.draft.trim() !== question.askedText;
+  const inFlight = reply.status === "waiting" || reply.status === "queued";
+  const canAskAgain = !inFlight && openPrompt !== "did_you_mean" && (edited || reply.status === "unsent");
+  const yesOrNo: Choice[] = [
+    { label: "Yes", onChoose: () => onAnswerPrompt("yes", "Yes") },
+    { label: "No", onChoose: () => onAnswerPrompt("no", "No") },
+  ];
 
   return (
     <div className="space-y-3">
       <div className="flex flex-col items-end gap-2">
         {question.followUp ? (
-          <p className={studentBubble}>{question.askedText}</p>
+          <p onClick={onStopSpeaking} className={studentBubble}>
+            {question.askedText}
+          </p>
         ) : (
           <>
             <label htmlFor={`question-${entryId}`} className="sr-only">
@@ -69,19 +83,39 @@ export function QuestionEntry({
               id={`question-${entryId}`}
               value={question.draft}
               onChange={(event) => onDraftChange(event.target.value)}
+              onFocus={onStopSpeaking}
               maxLength={QuestionText.maxLength ?? undefined}
               rows={2}
               className={`${studentBubble} w-full resize-none field-sizing-content text-ink focus:ring-2 focus:ring-accent focus:outline-none`}
             />
-            {edited && reply.status !== "waiting" && (
+            {canAskAgain && (
               <button type="button" onClick={onAskAgain} className={chip}>
-                Ask again
+                {reply.status === "unsent" ? "Ask" : "Ask again"}
               </button>
             )}
           </>
         )}
       </div>
 
+      {clarification && (
+        <PromptExchange
+          line={didYouMeanPrompt(clarification.ambiguity.candidates)}
+          choices={
+            openPrompt === "did_you_mean"
+              ? [
+                  ...clarification.ambiguity.candidates.map((candidate) => ({
+                    label: candidate,
+                    onChoose: () => onChooseCandidate(candidate),
+                  })),
+                  { label: "No", onChoose: () => onAnswerPrompt("no", "No") },
+                ]
+              : null
+          }
+          said={clarification.said}
+        />
+      )}
+
+      {reply.status === "queued" && <p className={`${echoBubble} text-ink-soft`}>{QUEUED_OFFLINE_LINE}</p>}
       {reply.status === "waiting" && <p className={`${echoBubble} text-ink-soft`}>Thinking…</p>}
 
       {reply.status === "failed" &&
@@ -97,65 +131,166 @@ export function QuestionEntry({
         ))}
 
       {reply.status === "not_covered" && (
-        <>
-          <div className={`${echoBubble} space-y-3`}>
-            <p>{NOT_COVERED_LINE}</p>
-            {reply.offer !== "declined" && (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={reply.offer === "fetching"}
-                  onClick={() => onTextbookAnswer(reply.questionId)}
-                  className={chip}
-                >
-                  {reply.offer === "fetching" ? "Answering…" : "Yes"}
-                </button>
-                <button
-                  type="button"
-                  disabled={reply.offer === "fetching"}
-                  onClick={() => onDeclineTextbook(reply.questionId)}
-                  className={chip}
-                >
-                  No
-                </button>
-              </div>
-            )}
-            {reply.error && <p className="text-sm text-danger">{reply.error}</p>}
-          </div>
-          {reply.offer === "declined" && <p className={echoBubble}>{DECLINED_TEXTBOOK_LINE}</p>}
-        </>
+        <PromptExchange
+          line={NOT_COVERED_LINE}
+          choices={openPrompt === "textbook" ? yesOrNo : null}
+          said={reply.textbook.status === "offered" ? null : reply.textbook.said}
+        >
+          {reply.textbook.status === "offered" && reply.textbook.error && (
+            <p className="text-sm text-danger">{reply.textbook.error}</p>
+          )}
+          {reply.textbook.status === "fetching" && <p className={`${echoBubble} text-ink-soft`}>Answering…</p>}
+          {reply.textbook.status === "declined" && <p className={echoBubble}>{DECLINED_TEXTBOOK_LINE}</p>}
+        </PromptExchange>
       )}
 
       {reply.status === "answered" && (
-        <div onClick={onStopSpeaking} className={`${echoBubble} space-y-3`}>
-          {reply.answer.kind === "from_textbook" && (
-            <span className="inline-block rounded-full bg-paper-deep px-3 py-1 text-xs font-semibold tracking-wide text-ink-soft uppercase">
-              {NOT_FROM_CLASS_BADGE}
-            </span>
-          )}
-          <p>{reply.answer.text}</p>
-          {isSpeaking && (
-            <button type="button" onClick={onStopSpeaking} className="text-sm font-medium text-accent-deep underline">
-              Speaking · tap to stop
-            </button>
-          )}
-          {reply.answer.kind === "from_class" && (
-            <ul aria-label="From your class" className="space-y-2">
-              {reply.answer.references.map((reference) => {
-                const key = `${entryId}:${reference.segmentId}`;
-                return (
-                  <li key={key}>
-                    <ReferenceCard
-                      reference={reference}
-                      status={playback?.key === key ? playback.status : null}
-                      onToggle={() => onPlayReference(key, reference)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+        <AnswerBubble
+          entryId={entryId}
+          answer={reply.answer}
+          isSpeaking={isSpeaking}
+          playback={playback}
+          voicelessLanguage={voicelessLanguage}
+          onStopSpeaking={onStopSpeaking}
+          onPlayReference={onPlayReference}
+        />
+      )}
+
+      {doubt && (
+        <PromptExchange
+          line={POST_DOUBT_PROMPT}
+          choices={
+            openPrompt !== "post_doubt"
+              ? null
+              : doubt.status === "failed"
+                ? [{ label: "Try again", onChoose: () => onAnswerPrompt("yes", doubt.said) }]
+                : yesOrNo
+          }
+          said={doubt.status === "offered" ? null : doubt.said}
+        >
+          <DoubtOutcome doubt={doubt} />
+        </PromptExchange>
+      )}
+    </div>
+  );
+}
+
+function PromptExchange({
+  line,
+  choices,
+  said,
+  children,
+}: {
+  line: string;
+  /** Null once the prompt is answered or has lapsed. */
+  choices: Choice[] | null;
+  said: string | null;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <div className={`${echoBubble} space-y-3`}>
+        <p>{line}</p>
+        {choices && (
+          <div className="flex flex-wrap gap-2">
+            {choices.map((choice) => (
+              <button key={choice.label} type="button" onClick={choice.onChoose} className={chip}>
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {said && (
+        <div className="flex justify-end">
+          <p className={studentBubble}>{said}</p>
         </div>
+      )}
+      {children}
+    </>
+  );
+}
+
+function DoubtOutcome({ doubt }: { doubt: DoubtOffer }) {
+  switch (doubt.status) {
+    case "offered":
+      return null;
+    case "posting":
+      return <p className={`${echoBubble} text-ink-soft`}>Posting…</p>;
+    case "posted":
+      return <p className={echoBubble}>{POSTED_DOUBT_LINE}</p>;
+    case "declined":
+      return <p className={echoBubble}>{PRIVATE_DOUBT_LINE}</p>;
+    case "failed":
+      return <p className={`${echoBubble} text-danger`}>{doubt.message}</p>;
+  }
+}
+
+const TEACHER_BADGE_STYLE = "bg-accent-soft text-accent-deep";
+
+function badgeOf(answer: SpokenAnswer): { label: string; className: string } | null {
+  switch (answer.kind) {
+    case "from_class":
+      return answer.checkedByTeacher ? { label: CHECKED_BY_TEACHER_BADGE, className: TEACHER_BADGE_STYLE } : null;
+    case "from_teacher":
+      return { label: TEACHER_ANSWER_BADGE, className: TEACHER_BADGE_STYLE };
+    case "from_textbook":
+      return { label: NOT_FROM_CLASS_BADGE, className: "bg-paper-deep text-ink-soft" };
+  }
+}
+
+function AnswerBubble({
+  entryId,
+  answer,
+  isSpeaking,
+  playback,
+  voicelessLanguage,
+  onStopSpeaking,
+  onPlayReference,
+}: {
+  entryId: number;
+  answer: SpokenAnswer;
+  isSpeaking: boolean;
+  playback: { key: string; status: PlaybackStatus } | null;
+  voicelessLanguage: SpeechLanguage | null;
+  onStopSpeaking: () => void;
+  onPlayReference: (key: string, reference: AnswerReference) => void;
+}) {
+  const badge = badgeOf(answer);
+  const arranged = answer.kind === "from_class" ? arrangeReferences(answer.references) : null;
+
+  return (
+    <div onClick={onStopSpeaking} className={`${echoBubble} space-y-3`}>
+      {badge && (
+        <span
+          className={`inline-block rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase ${badge.className}`}
+        >
+          {badge.label}
+        </span>
+      )}
+      {voicelessLanguage && <p className="text-sm text-ink-soft">{noVoiceLine(voicelessLanguage)}</p>}
+      <p>{answer.text}</p>
+      {isSpeaking && (
+        <button type="button" onClick={onStopSpeaking} className="text-sm font-medium text-accent-deep underline">
+          Speaking · tap to stop
+        </button>
+      )}
+      {arranged && (
+        <ul aria-label="From your class" className="space-y-2">
+          {arranged.references.map((reference, index) => {
+            const key = `${entryId}:${reference.segmentId}`;
+            return (
+              <li key={key} className="space-y-2">
+                {index === 1 && arranged.buildsOnLine && <p className="text-sm text-ink-soft">{arranged.buildsOnLine}</p>}
+                <ReferenceCard
+                  reference={reference}
+                  status={playback?.key === key ? playback.status : null}
+                  onToggle={() => onPlayReference(key, reference)}
+                />
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

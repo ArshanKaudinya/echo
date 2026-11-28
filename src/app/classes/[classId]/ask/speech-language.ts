@@ -1,25 +1,36 @@
-const SCRIPT_SPEECH_LANGUAGES = [
-  { script: /\p{Script=Devanagari}/gu, language: "hi-IN" },
-  { script: /\p{Script=Bengali}/gu, language: "bn-IN" },
-  { script: /\p{Script=Tamil}/gu, language: "ta-IN" },
-  { script: /\p{Script=Telugu}/gu, language: "te-IN" },
-  { script: /\p{Script=Kannada}/gu, language: "kn-IN" },
-  { script: /\p{Script=Gujarati}/gu, language: "gu-IN" },
-] as const;
+import type { HomeLanguage } from "@/contracts/enums";
 
-const DEFAULT_SPEECH_LANGUAGE = "en-IN";
+export type SpeechLanguage = HomeLanguage | "en";
 
-/** The speech language for the Indian script used most in the text; English (India) when there is none. */
-export function speechLanguageOf(text: string): string {
-  let best = { language: DEFAULT_SPEECH_LANGUAGE, characters: 0 };
-  for (const { script, language } of SCRIPT_SPEECH_LANGUAGES) {
+/** Languages written in each Indian script, the most widely spoken first. Latin-script text, Hinglish included, is read as English. */
+const SCRIPT_LANGUAGES: readonly { script: RegExp; languages: readonly [HomeLanguage, ...HomeLanguage[]] }[] = [
+  { script: /\p{Script=Devanagari}/gu, languages: ["hi", "mr"] },
+  { script: /\p{Script=Bengali}/gu, languages: ["bn"] },
+  { script: /\p{Script=Tamil}/gu, languages: ["ta"] },
+  { script: /\p{Script=Telugu}/gu, languages: ["te"] },
+  { script: /\p{Script=Kannada}/gu, languages: ["kn"] },
+  { script: /\p{Script=Gujarati}/gu, languages: ["gu"] },
+];
+
+/**
+ * The language to speak text in: that of the Indian script used most in it, English when there is none. A script
+ * shared by several languages, like Devanagari for Hindi and Marathi, is read in the student's home language if it is one of them.
+ */
+export function speechLanguageOf(text: string, homeLanguage: HomeLanguage | null): SpeechLanguage {
+  let best: { languages: readonly [HomeLanguage, ...HomeLanguage[]]; characters: number } | null = null;
+  for (const { script, languages } of SCRIPT_LANGUAGES) {
     const characters = text.match(script)?.length ?? 0;
-    if (characters > best.characters) best = { language, characters };
+    if (characters > (best?.characters ?? 0)) best = { languages, characters };
   }
-  return best.language;
+  if (!best) return "en";
+  return homeLanguage && best.languages.includes(homeLanguage) ? homeLanguage : best.languages[0];
 }
 
-/** A voice for the exact language, else one sharing its primary language, else null for the browser default. */
+export function speechTagOf(language: SpeechLanguage): string {
+  return `${language}-IN`;
+}
+
+/** A voice for the exact language, else one sharing its primary language, else null. */
 export function pickVoice<Voice extends { lang: string }>(voices: readonly Voice[], language: string): Voice | null {
   const wanted = normalizeLanguageTag(language);
   const primary = wanted.split("-")[0];

@@ -2,7 +2,7 @@ import { AskQuestionRequest } from "@/contracts/questions";
 import { apiError } from "@/server/http/api-error";
 import { enforceRateLimit } from "@/server/http/rate-limit";
 import { failureResponse } from "@/server/http/route-failure";
-import { askDependencies } from "@/server/questions/ask-dependencies";
+import { timedAskDependencies } from "@/server/questions/ask-dependencies";
 import { askFailureResponse } from "@/server/questions/ask-failure-response";
 import { askQuestion, type AskOutcome } from "@/server/questions/ask-service";
 import { authorizeClassStudent } from "@/server/questions/student-access";
@@ -10,6 +10,7 @@ import { authorizeClassStudent } from "@/server/questions/student-access";
 export const maxDuration = 60;
 
 export async function POST(request: Request, { params }: RouteContext<"/api/classes/[classId]/questions">) {
+  const startedAt = performance.now();
   const { classId } = await params;
   const access = await authorizeClassStudent(classId);
   if (!access.ok) return access.response;
@@ -23,9 +24,10 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
     return apiError(400, "invalid_request", "A follow-up needs both the earlier question and the kind of follow-up.");
   }
 
+  const { deps, serverTiming } = timedAskDependencies();
   let outcome: AskOutcome;
   try {
-    outcome = await askQuestion(askDependencies(), {
+    outcome = await askQuestion(deps, {
       classId,
       studentId: access.student.userId,
       heardText,
@@ -35,5 +37,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   } catch (error) {
     return failureResponse("questions", error);
   }
-  return outcome.ok ? Response.json(outcome.response) : askFailureResponse(outcome.failure);
+  const response = outcome.ok ? Response.json(outcome.response) : askFailureResponse(outcome.failure);
+  response.headers.set("Server-Timing", serverTiming(performance.now() - startedAt));
+  return response;
 }

@@ -22,8 +22,11 @@ interface NearestSegmentRow extends Record<string, unknown> {
 }
 
 /**
- * Ranks every embedded segment of the class's published lectures exactly. The materialized CTE keeps the planner
- * off the HNSW index, whose filtered scans can return fewer than RETRIEVAL_TOP_K rows.
+ * The RETRIEVAL_TOP_K nearest segments of the class's published lectures, then at most one more: the nearest segment
+ * of a lecture none of those come from, so an answer can show what an earlier class it builds on said.
+ *
+ * Ranks every embedded segment exactly. The materialized CTE keeps the planner off the HNSW index, whose filtered
+ * scans can return fewer rows than asked for.
  */
 export async function findNearestPublishedSegments(
   classId: string,
@@ -45,11 +48,25 @@ export async function findNearestPublishedSegments(
       where ${lectures.classId} = ${classId}
         and ${lectures.status} = 'published'
         and ${segments.embedding} is not null
+    ),
+    ranked as (
+      select *,
+             row_number() over (order by distance, segment_id) as overall_rank,
+             row_number() over (partition by lecture_id order by distance, segment_id) as lecture_rank
+      from candidates
+    ),
+    nearest as (
+      select * from ranked where overall_rank <= ${RETRIEVAL_TOP_K}
+    ),
+    other_lecture as (
+      select * from ranked
+      where lecture_rank = 1 and lecture_id not in (select lecture_id from nearest)
+      order by overall_rank
+      limit 1
     )
     select segment_id, lecture_id, lecture_topic, lecture_started_at, start_ms, text, audio_path
-    from candidates
-    order by distance, segment_id
-    limit ${RETRIEVAL_TOP_K}
+    from (select * from nearest union all select * from other_lecture) chosen
+    order by overall_rank
   `);
 
   return rows.map((row) => ({

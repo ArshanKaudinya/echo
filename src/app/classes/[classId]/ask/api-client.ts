@@ -1,3 +1,4 @@
+import { DoubtResponse, type PostDoubtRequest } from "@/contracts/doubts";
 import { GetLectureResponse } from "@/contracts/lectures";
 import {
   AskQuestionResponse,
@@ -23,4 +24,12 @@ export function requestTextbookAnswer(questionId: string) {
 
 export function fetchLecture(lectureId: string) {
   return callApi(`/api/lectures/${lectureId}`, { method: "GET" }, GetLectureResponse);
+}
+
+export function postDoubt(classId: string, questionId: string) {
+  return callApi(
+    `/api/classes/${classId}/doubts`,
+    jsonPost({ questionId } satisfies PostDoubtRequest),
+    DoubtResponse,
+  );
 }

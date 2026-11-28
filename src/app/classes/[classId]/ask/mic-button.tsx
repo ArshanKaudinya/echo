@@ -1,8 +1,9 @@
 "use client";
 
-import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { MicIcon } from "@/components/mic-icon";
-import { LEVEL_HISTORY_LENGTH, useHoldToTalk, type MicNotice, type MicPhase } from "./use-hold-to-talk";
+import { SILENT_HOLD_LINE } from "./ask-copy";
+import { LEVEL_HISTORY_LENGTH, useHoldToTalk, type HoldToTalkCallbacks, type MicPhase } from "./use-hold-to-talk";
 
 const HOLDABLE: CSSProperties = {
   touchAction: "none",
@@ -17,16 +18,9 @@ const PHASE_LABELS: Record<MicPhase, string> = {
   recording: "Listening…",
 };
 
-export function MicButton({
-  onPress,
-  onRecorded,
-  onNotice,
-}: {
-  onPress: () => void;
-  onRecorded: (audio: Blob) => void;
-  onNotice: (notice: MicNotice) => void;
-}) {
-  const { phase, levels, press, release } = useHoldToTalk(onRecorded, onNotice);
+export function MicButton({ onPress, ...callbacks }: { onPress: () => void } & HoldToTalkCallbacks) {
+  const { phase, levels, silentTooLong, press, release } = useHoldToTalk(callbacks);
+  const holdingPointer = useRef<number | null>(null);
 
   const start = () => {
     onPress();
@@ -36,8 +30,16 @@ export function MicButton({
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
+    if (holdingPointer.current !== null) return;
+    holdingPointer.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     start();
+  };
+
+  const handlePointerEnd = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerId !== holdingPointer.current) return;
+    holdingPointer.current = null;
+    release();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -62,12 +64,15 @@ export function MicButton({
         aria-pressed={isRecording}
         style={HOLDABLE}
         onPointerDown={handlePointerDown}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onLostPointerCapture={release}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handlePointerEnd}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
-        onBlur={release}
+        onBlur={() => {
+          holdingPointer.current = null;
+          release();
+        }}
         onContextMenu={(event) => event.preventDefault()}
         className={`flex size-28 flex-col items-center justify-center gap-1 rounded-full text-paper shadow-lg ring-8 transition-transform ${
           isRecording ? "scale-105 bg-accent-deep ring-accent/30" : "bg-accent ring-accent-soft hover:bg-accent-deep"
@@ -76,6 +81,11 @@ export function MicButton({
         <MicIcon className="size-11" />
         <span className="font-semibold">{PHASE_LABELS[phase]}</span>
       </button>
+      {isRecording && silentTooLong && (
+        <p role="status" className="text-center text-sm text-ink-soft">
+          {SILENT_HOLD_LINE}
+        </p>
+      )}
     </div>
   );
 }

@@ -34,16 +34,18 @@ describe.skipIf(!TEST_DATABASE_URL)("findNearestPublishedSegments", () => {
   async function createClass(name: string) {
     const [teacher] = await getDb().insert(users).values({ name: `${name} teacher`, role: "teacher" }).returning();
     createdUserIds.push(teacher!.id);
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
+    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
     const [klass] = await getDb().insert(classes).values({ name, code, teacherId: teacher!.id }).returning();
     return klass!;
   }
 
-  async function createLecture(classId: string, topic: string, status: LectureStatus) {
-    const [lecture] = await getDb()
-      .insert(lectures)
-      .values({ classId, topic, status, startedAt: new Date("2026-11-10T09:00:00.000Z") })
-      .returning();
+  async function createLecture(
+    classId: string,
+    topic: string,
+    status: LectureStatus,
+    startedAt = new Date("2026-11-10T09:00:00.000Z"),
+  ) {
+    const [lecture] = await getDb().insert(lectures).values({ classId, topic, status, startedAt }).returning();
     return lecture!;
   }
 
@@ -112,5 +114,63 @@ describe.skipIf(!TEST_DATABASE_URL)("findNearestPublishedSegments", () => {
     await createSegment(draft.id, 0, unitVector([1, 0]));
 
     expect(await findNearestPublishedSegments(chemistry.id, unitVector([1, 0]))).toEqual([]);
+  });
+
+  it("adds the nearest segment of a lecture the top three don't come from", async () => {
+    const chemistry = await createClass("Chemistry");
+    const today = await createLecture(chemistry.id, "Le Chatelier's Principle", "published");
+    const earlier = await createLecture(chemistry.id, "Equilibrium basics", "published", new Date("2026-10-29T04:30:00.000Z"));
+    const unrelated = await createLecture(chemistry.id, "Atomic structure", "published");
+
+    const first = await createSegment(today.id, 0, unitVector([1, 0]));
+    const second = await createSegment(today.id, 1, unitVector([1, 0.1]));
+    const third = await createSegment(today.id, 2, unitVector([1, 0.2]));
+    await createSegment(today.id, 3, unitVector([1, 0.3]));
+    await createSegment(earlier.id, 0, unitVector([1, 0.9]));
+    const earlierNearest = await createSegment(earlier.id, 1, unitVector([1, 0.5]));
+    await createSegment(unrelated.id, 0, unitVector([0, 1]));
+
+    const nearest = await findNearestPublishedSegments(chemistry.id, unitVector([1, 0]));
+
+    expect(nearest.map(({ reference }) => reference.segmentId)).toEqual([
+      first.id,
+      second.id,
+      third.id,
+      earlierNearest.id,
+    ]);
+    expect(nearest[3]!.reference).toMatchObject({ lectureId: earlier.id, lectureStartedAt: "2026-10-29T04:30:00.000Z" });
+  });
+
+  it("adds no fourth segment when the top three already span every lecture", async () => {
+    const chemistry = await createClass("Chemistry");
+    const today = await createLecture(chemistry.id, "Le Chatelier's Principle", "published");
+    const earlier = await createLecture(chemistry.id, "Equilibrium basics", "published");
+    await createSegment(today.id, 0, unitVector([1, 0]));
+    await createSegment(earlier.id, 0, unitVector([1, 0.1]));
+    await createSegment(today.id, 1, unitVector([1, 0.2]));
+    await createSegment(today.id, 2, unitVector([1, 0.3]));
+    await createSegment(earlier.id, 1, unitVector([1, 0.4]));
+
+    const nearest = await findNearestPublishedSegments(chemistry.id, unitVector([1, 0]));
+
+    expect(nearest).toHaveLength(3);
+  });
+
+  it("never takes the fourth segment from a draft lecture or another class", async () => {
+    const chemistry = await createClass("Chemistry");
+    const physics = await createClass("Physics");
+    const today = await createLecture(chemistry.id, "Le Chatelier's Principle", "published");
+    const draft = await createLecture(chemistry.id, "Unpublished draft", "draft");
+    const otherClassLecture = await createLecture(physics.id, "Optics", "published");
+    await createSegment(today.id, 0, unitVector([1, 0]));
+    await createSegment(today.id, 1, unitVector([1, 0.1]));
+    await createSegment(today.id, 2, unitVector([1, 0.2]));
+    await createSegment(today.id, 3, unitVector([1, 0.3]));
+    await createSegment(draft.id, 0, unitVector([1, 0.05]));
+    await createSegment(otherClassLecture.id, 0, unitVector([1, 0.05]));
+
+    const nearest = await findNearestPublishedSegments(chemistry.id, unitVector([1, 0]));
+
+    expect(nearest.map(({ reference }) => reference.lectureId)).toEqual([today.id, today.id, today.id]);
   });
 });

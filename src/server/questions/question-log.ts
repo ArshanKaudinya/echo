@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
+import type { FollowUpKind } from "@/contracts/enums";
 import { getDb } from "@/db/client";
 import { questionSegments, questions } from "@/db/schema";
 
@@ -8,7 +9,10 @@ export interface LoggedQuestion {
   classId: string;
   studentId: string;
   parentQuestionId: string | null;
+  followUpKind: FollowUpKind | null;
   finalText: string;
+  /** The question's retrieval embedding; root questions only. */
+  embedding: number[] | null;
   answer: string | null;
   notCovered: boolean;
 }
@@ -17,6 +21,9 @@ export interface QuestionLogEntry {
   classId: string;
   studentId: string;
   parentQuestionId: string | null;
+  followUpKind: FollowUpKind | null;
+  /** Root questions only; follow-ups retrieve with their root's. */
+  embedding: readonly number[] | null;
   heardText: string;
   finalText: string;
   answer: string | null;
@@ -26,9 +33,12 @@ export interface QuestionLogEntry {
 }
 
 export async function logQuestion(entry: QuestionLogEntry): Promise<string> {
-  const { segmentIds, ...question } = entry;
+  const { segmentIds, embedding, ...question } = entry;
   return getDb().transaction(async (tx) => {
-    const [row] = await tx.insert(questions).values(question).returning({ id: questions.id });
+    const [row] = await tx
+      .insert(questions)
+      .values({ ...question, embedding: embedding && [...embedding] })
+      .returning({ id: questions.id });
     if (!row) throw new Error("Inserting a question returned no row.");
     if (segmentIds.length > 0) {
       await tx
@@ -55,7 +65,10 @@ interface ThreadRow extends Record<string, unknown> {
   class_id: string;
   student_id: string;
   parent_question_id: string | null;
+  follow_up_kind: FollowUpKind | null;
   final_text: string;
+  /** pgvector's text form, e.g. "[0.1,0.2]", which is valid JSON. */
+  embedding: string | null;
   answer: string | null;
   not_covered: boolean;
 }
@@ -72,7 +85,8 @@ export async function findQuestionThread(questionId: string): Promise<LoggedQues
       from ${questions} parent
       inner join thread on parent.id = thread.parent_question_id
     )
-    select q.id, q.class_id, q.student_id, q.parent_question_id, q.final_text, q.answer, q.not_covered
+    select q.id, q.class_id, q.student_id, q.parent_question_id, q.follow_up_kind, q.final_text, q.embedding::text,
+           q.answer, q.not_covered
     from thread
     inner join ${questions} q on q.id = thread.id
     order by thread.depth desc
@@ -83,7 +97,9 @@ export async function findQuestionThread(questionId: string): Promise<LoggedQues
     classId: row.class_id,
     studentId: row.student_id,
     parentQuestionId: row.parent_question_id,
+    followUpKind: row.follow_up_kind,
     finalText: row.final_text,
+    embedding: row.embedding === null ? null : (JSON.parse(row.embedding) as number[]),
     answer: row.answer,
     notCovered: row.not_covered,
   }));

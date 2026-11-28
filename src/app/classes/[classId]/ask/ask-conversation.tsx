@@ -7,24 +7,46 @@ import {
   type FollowUpKind,
   type HomeLanguage,
 } from "@/contracts/enums";
-import { QuestionText, type AskQuestionRequest } from "@/contracts/questions";
+import { QuestionText, type AskQuestionRequest, type GlossaryAmbiguity } from "@/contracts/questions";
+import type { ApiCall } from "@/app/call-api";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { primaryButton, textInput } from "@/components/styles";
-import { askQuestion, requestTextbookAnswer, transcribeQuestion } from "./api-client";
-import { FOLLOW_UP_LABELS, NOT_COVERED_LINE, NOT_HEARD_LINE } from "./ask-copy";
+import { waitForRetry } from "../../retry";
+import { askQuestion, postDoubt, requestTextbookAnswer, transcribeQuestion } from "./api-client";
+import {
+  DECLINED_TEXTBOOK_LINE,
+  FOLLOW_UP_LABELS,
+  MISHEARD_LINE,
+  NOT_COVERED_LINE,
+  NOT_HEARD_LINE,
+  POST_DOUBT_PROMPT,
+  POSTED_DOUBT_LINE,
+  PRIVATE_DOUBT_LINE,
+  QUEUED_OFFLINE_LINE,
+  didYouMeanPrompt,
+} from "./ask-copy";
 import { echoBubble } from "./bubble-styles";
-import { QuestionEntry, type AskedQuestion, type Reply } from "./question-entry";
+import { arrangeReferences } from "./builds-on";
+import {
+  findOpenPrompt,
+  type AskedQuestion,
+  type DoubtOffer,
+  type Entry,
+  type EntryContent,
+  type OpenPrompt,
+  type Reply,
+  type SpokenAnswer,
+} from "./conversation";
+import { spokenCandidate, withCandidate } from "./did-you-mean";
 import { MicButton } from "./mic-button";
+import { QuestionEntry } from "./question-entry";
 import { isHeardClearly } from "./question-text";
-import { useLecturePlayback } from "./use-lecture-playback";
+import { classifyReply, type ReplyIntent } from "./reply-intent";
+import { sendWhenOnline } from "./send-when-online";
+import { speechLanguageOf } from "./speech-language";
 import type { MicNotice } from "./use-hold-to-talk";
+import { useLecturePlayback } from "./use-lecture-playback";
 import { useSpeech } from "./use-speech";
-
-type EntryContent =
-  | { kind: "hearing" }
-  | { kind: "note"; text: string }
-  | { kind: "question"; question: AskedQuestion };
-type Entry = EntryContent & { id: number };
 
 const MIC_NOTICES: Record<MicNotice, string> = {
   ready: "The mic is ready. Hold it while you speak.",
@@ -33,11 +55,24 @@ const MIC_NOTICES: Record<MicNotice, string> = {
   unsupported: "This browser can't record audio here. Type your question instead.",
 };
 
-function newQuestionEntry(heardText: string, finalText: string): EntryContent {
+function newQuestion(heardText: string, finalText: string, ambiguity: GlossaryAmbiguity | null): EntryContent {
   return {
     kind: "question",
-    question: { heardText, draft: finalText, askedText: finalText, followUp: null, reply: { status: "waiting" } },
+    question: {
+      heardText,
+      draft: finalText,
+      askedText: finalText,
+      followUp: null,
+      clarification: ambiguity && { ambiguity, said: null },
+      reply: ambiguity ? { status: "unsent" } : { status: "waiting" },
+      doubt: null,
+    },
   };
+}
+
+function spokenLines(answer: SpokenAnswer): string[] {
+  const buildsOn = answer.kind === "from_class" ? arrangeReferences(answer.references).buildsOnLine : null;
+  return buildsOn ? [answer.text, buildsOn] : [answer.text];
 }
 
 type AskConversationProps = {
@@ -47,7 +82,7 @@ type AskConversationProps = {
   homeLanguage: HomeLanguage | null;
 };
 
-export function AskConversation({ classId, canHear }: AskConversationProps) {
+export function AskConversation({ classId, canHear, homeLanguage }: AskConversationProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [hearingFailures, setHearingFailures] = useState(0);
   const [speechToTextMissing, setSpeechToTextMissing] = useState(!canHear);
@@ -55,14 +90,28 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
   const [micUnavailable, setMicUnavailable] = useState(false);
   const [typedQuestion, setTypedQuestion] = useState("");
   const nextEntryId = useRef(0);
+  const latestEntries = useRef(entries);
+  const mounted = useRef(false);
   const conversationList = useRef<HTMLOListElement>(null);
-  const speech = useSpeech();
+  const speech = useSpeech(homeLanguage);
   const { audioRef, audioEvents, playback, toggle: togglePlayback, pause: pausePlayback } = useLecturePlayback();
 
   const offerTextInput =
     speechToTextMissing || micUnavailable || hearingFailures >= HEARING_FAILURES_BEFORE_TEXT_INPUT;
+  const openPrompt = findOpenPrompt(entries);
   const latestReply = entries.findLast((entry) => entry.kind === "question")?.question.reply;
   const latestAnsweredQuestionId = latestReply?.status === "answered" ? latestReply.questionId : null;
+
+  useEffect(() => {
+    latestEntries.current = entries;
+  });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const latestReplyStatus = latestReply?.status;
   useEffect(() => {
@@ -79,6 +128,15 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
     setEntries((current) => current.map((existing) => (existing.id === id ? { ...content, id } : existing)));
   }
 
+  function removeEntry(id: number) {
+    setEntries((current) => current.filter((entry) => entry.id !== id));
+  }
+
+  function questionOf(id: number): AskedQuestion | null {
+    const entry = latestEntries.current.find((candidate) => candidate.id === id);
+    return entry?.kind === "question" ? entry.question : null;
+  }
+
   function updateQuestion(id: number, update: (question: AskedQuestion) => AskedQuestion) {
     setEntries((current) =>
       current.map((entry) =>
@@ -91,9 +149,31 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
     updateQuestion(id, (question) => ({ ...question, reply }));
   }
 
+  function setDoubt(id: number, doubt: DoubtOffer) {
+    updateQuestion(id, (question) => ({ ...question, doubt }));
+  }
+
+  function untilReachable<T>(call: () => Promise<ApiCall<T>>, onQueued: () => void) {
+    return sendWhenOnline(call, { wait: waitForRetry, onQueued, isWanted: () => mounted.current });
+  }
+
+  /** Offers to post a new question once it has settled; resolves the prompt to speak after Echo's reply, if any. */
+  function offerDoubt(id: number): string[] {
+    const question = questionOf(id);
+    if (!question || question.followUp || question.doubt?.status === "posted") return [];
+    setDoubt(id, { status: "offered" });
+    return [POST_DOUBT_PROMPT];
+  }
+
   async function send(id: number, request: AskQuestionRequest) {
-    updateQuestion(id, (question) => ({ ...question, askedText: request.finalText, reply: { status: "waiting" } }));
-    const result = await askQuestion(classId, request);
+    updateQuestion(id, (question) => ({
+      ...question,
+      askedText: request.finalText,
+      reply: { status: "waiting" },
+      doubt: question.doubt?.status === "posted" ? question.doubt : null,
+    }));
+    const result = await untilReachable(() => askQuestion(classId, request), () => setReply(id, { status: "queued" }));
+    if (!result) return;
     if (!result.ok) {
       setReply(id, { status: "failed", failure: result.failure });
       return;
@@ -101,43 +181,174 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
 
     const { questionId, answer } = result.data;
     if (answer.kind === "not_covered") {
-      setReply(id, { status: "not_covered", questionId, offer: "open", error: null });
-      speech.speak(String(id), NOT_COVERED_LINE);
+      setReply(id, { status: "not_covered", questionId, textbook: { status: "offered", error: null } });
+      speech.speak(String(id), [NOT_COVERED_LINE]);
       return;
     }
     setReply(id, { status: "answered", questionId, answer });
-    speech.speak(String(id), answer.text);
+    speech.speak(String(id), [...spokenLines(answer), ...offerDoubt(id)]);
   }
 
-  function askNewQuestion(id: number, heardText: string, finalText: string) {
-    void send(id, { heardText, finalText, parentQuestionId: null, followUp: null });
+  /** Sends the question as it now reads; `said` answers an unanswered "Did you mean", else the text itself does. */
+  function askDraft(id: number, said: string | null) {
+    const question = questionOf(id);
+    const finalText = question?.draft.trim();
+    if (!question || !finalText) return;
+    updateQuestion(id, (current) => ({
+      ...current,
+      clarification: current.clarification && {
+        ...current.clarification,
+        said: current.clarification.said ?? said ?? finalText,
+      },
+    }));
+    void send(id, {
+      heardText: question.heardText,
+      finalText,
+      parentQuestionId: question.followUp?.parentQuestionId ?? null,
+      followUp: question.followUp?.kind ?? null,
+    });
   }
 
-  function countHearingFailure(id: number, text: string) {
-    replaceEntry(id, { kind: "note", text });
+  function chooseCandidate(id: number, candidate: string, said: string) {
+    const question = questionOf(id);
+    if (!question?.clarification) return;
+    const finalText = withCandidate(question.draft, question.clarification.ambiguity, candidate);
+    updateQuestion(id, (current) => ({
+      ...current,
+      draft: finalText,
+      clarification: current.clarification && { ...current.clarification, said },
+    }));
+    void send(id, { heardText: question.heardText, finalText, parentQuestionId: null, followUp: null });
+  }
+
+  async function answerFromTextbook(id: number, questionId: string, said: string) {
+    setReply(id, { status: "not_covered", questionId, textbook: { status: "fetching", said } });
+    const result = await requestTextbookAnswer(questionId);
+    if (!result.ok) {
+      setReply(id, { status: "not_covered", questionId, textbook: { status: "offered", error: result.failure.message } });
+      return;
+    }
+    setReply(id, { status: "answered", questionId, answer: result.data.answer });
+    speech.speak(String(id), [result.data.answer.text, ...offerDoubt(id)]);
+  }
+
+  function declineTextbook(id: number, questionId: string, said: string) {
+    setReply(id, { status: "not_covered", questionId, textbook: { status: "declined", said } });
+    speech.speak(String(id), [DECLINED_TEXTBOOK_LINE, ...offerDoubt(id)]);
+  }
+
+  async function postToDoubtWall(id: number, questionId: string, said: string) {
+    setDoubt(id, { status: "posting", said });
+    const result = await postDoubt(classId, questionId);
+    if (result.ok || result.failure.status === 409) {
+      setDoubt(id, { status: "posted", said });
+      speech.speak(String(id), [POSTED_DOUBT_LINE]);
+      return;
+    }
+    setDoubt(id, { status: "failed", said, message: result.failure.message });
+  }
+
+  function keepDoubtPrivate(id: number, said: string) {
+    setDoubt(id, { status: "declined", said });
+    speech.speak(String(id), [PRIVATE_DOUBT_LINE]);
+  }
+
+  /** False when the reply means nothing for this prompt, e.g. "yes" to "Did you mean A or B?". */
+  function answerPrompt(prompt: OpenPrompt, intent: Exclude<ReplyIntent, "wrong">, said: string): boolean {
+    speech.stop();
+    switch (prompt.kind) {
+      case "did_you_mean":
+        if (intent === "yes") return false;
+        askDraft(prompt.entryId, said);
+        return true;
+      case "textbook":
+        if (intent === "yes") void answerFromTextbook(prompt.entryId, prompt.questionId, said);
+        else declineTextbook(prompt.entryId, prompt.questionId, said);
+        return true;
+      case "post_doubt":
+        if (intent === "yes") void postToDoubtWall(prompt.entryId, prompt.questionId, said);
+        else keepDoubtPrivate(prompt.entryId, said);
+        return true;
+    }
+  }
+
+  function countHearingFailure() {
     setHearingFailures((count) => count + 1);
   }
 
+  function admitMishearing(id: number) {
+    addEntry({ kind: "note", text: MISHEARD_LINE });
+    countHearingFailure();
+    document.getElementById(`question-${id}`)?.focus();
+    speech.speak(`misheard-${id}`, [MISHEARD_LINE]);
+  }
+
+  /** Handles a reply to Echo instead of a new question; false when the text should be asked. */
+  function handleReply(text: string): boolean {
+    const said = text.trim();
+    const intent = classifyReply(said);
+    if (intent === "wrong") {
+      const misheard = latestEntries.current.findLast((entry) => entry.kind === "question" && !entry.question.followUp);
+      if (!misheard) return false;
+      admitMishearing(misheard.id);
+      return true;
+    }
+
+    const prompt = findOpenPrompt(latestEntries.current);
+    if (!prompt) return false;
+    if (prompt.kind === "did_you_mean") {
+      const candidate = spokenCandidate(said, prompt.ambiguity.candidates);
+      if (candidate) {
+        chooseCandidate(prompt.entryId, candidate, said);
+        return true;
+      }
+    }
+    return intent !== null && answerPrompt(prompt, intent, said);
+  }
+
+  function askHeardQuestion(id: number, heardText: string, finalText: string, ambiguity: GlossaryAmbiguity | null) {
+    replaceEntry(id, newQuestion(heardText, finalText, ambiguity));
+    if (ambiguity) {
+      speech.speak(String(id), [didYouMeanPrompt(ambiguity.candidates)]);
+      return;
+    }
+    void send(id, { heardText, finalText, parentQuestionId: null, followUp: null });
+  }
+
   async function handleRecorded(audio: Blob) {
-    const id = addEntry({ kind: "hearing" });
-    const result = await transcribeQuestion(classId, audio);
+    const id = addEntry({ kind: "hearing", queued: false });
+    const result = await untilReachable(
+      () => transcribeQuestion(classId, audio),
+      () => replaceEntry(id, { kind: "hearing", queued: true }),
+    );
+    if (!result) return;
     if (!result.ok) {
       if (result.failure.code === "key_not_set") {
         setSpeechToTextMissing(true);
-        setEntries((current) => current.filter((entry) => entry.id !== id));
+        removeEntry(id);
       } else {
-        countHearingFailure(id, result.failure.message);
+        replaceEntry(id, { kind: "note", text: result.failure.message });
+        countHearingFailure();
       }
       return;
     }
 
-    const { heardText, correctedText } = result.data;
-    if (!isHeardClearly(correctedText)) {
-      countHearingFailure(id, NOT_HEARD_LINE);
+    const { heardText, correctedText, ambiguity } = result.data;
+    if (handleReply(correctedText)) {
+      removeEntry(id);
       return;
     }
-    replaceEntry(id, newQuestionEntry(heardText, correctedText));
-    askNewQuestion(id, heardText, correctedText);
+    if (!isHeardClearly(correctedText)) {
+      replaceEntry(id, { kind: "note", text: NOT_HEARD_LINE });
+      countHearingFailure();
+      return;
+    }
+    askHeardQuestion(id, heardText, correctedText, ambiguity);
+  }
+
+  function handleNoSpeech() {
+    addEntry({ kind: "note", text: NOT_HEARD_LINE });
+    countHearingFailure();
   }
 
   function handleTypedQuestion(event: FormEvent<HTMLFormElement>) {
@@ -145,18 +356,9 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
     const text = typedQuestion.trim();
     if (!text) return;
     setTypedQuestion("");
-    askNewQuestion(addEntry(newQuestionEntry("", text)), "", text);
-  }
-
-  function askAgain(id: number, question: AskedQuestion) {
-    const finalText = question.draft.trim();
-    if (!finalText) return;
-    void send(id, {
-      heardText: question.heardText,
-      finalText,
-      parentQuestionId: question.followUp?.parentQuestionId ?? null,
-      followUp: question.followUp?.kind ?? null,
-    });
+    if (handleReply(text)) return;
+    const id = addEntry(newQuestion("", text, null));
+    void send(id, { heardText: "", finalText: text, parentQuestionId: null, followUp: null });
   }
 
   function followUp(parentQuestionId: string, kind: FollowUpKind) {
@@ -169,26 +371,12 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
         draft: label,
         askedText: label,
         followUp: { parentQuestionId, kind },
+        clarification: null,
         reply: { status: "waiting" },
+        doubt: null,
       },
     });
     void send(id, { heardText: "", finalText: label, parentQuestionId, followUp: kind });
-  }
-
-  async function answerFromTextbook(id: number, questionId: string) {
-    setReply(id, { status: "not_covered", questionId, offer: "fetching", error: null });
-    const result = await requestTextbookAnswer(questionId);
-    if (!result.ok) {
-      setReply(id, { status: "not_covered", questionId, offer: "open", error: result.failure.message });
-      return;
-    }
-    setReply(id, { status: "answered", questionId, answer: result.data.answer });
-    speech.speak(String(id), result.data.answer.text);
-  }
-
-  function declineTextbook(id: number, questionId: string) {
-    speech.stop();
-    setReply(id, { status: "not_covered", questionId, offer: "declined", error: null });
   }
 
   function handleMicPress() {
@@ -202,6 +390,12 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
     if (notice === "permission_denied" || notice === "unsupported") setMicUnavailable(true);
   }
 
+  function voicelessLanguageOf(question: AskedQuestion) {
+    if (question.reply.status !== "answered") return null;
+    const language = speechLanguageOf(question.reply.answer.text, homeLanguage);
+    return speech.voiceless.has(language) ? language : null;
+  }
+
   return (
     <>
       {speechToTextMissing && (
@@ -213,23 +407,34 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
       <ol ref={conversationList} aria-label="Conversation" aria-live="polite" className="space-y-4">
         {entries.map((entry) => (
           <li key={entry.id} className="scroll-mb-64">
-            {entry.kind === "hearing" && <p className={`${echoBubble} text-ink-soft`}>Listening to your question…</p>}
+            {entry.kind === "hearing" && (
+              <p className={`${echoBubble} text-ink-soft`}>
+                {entry.queued ? QUEUED_OFFLINE_LINE : "Listening to your question…"}
+              </p>
+            )}
             {entry.kind === "note" && <p className={echoBubble}>{entry.text}</p>}
             {entry.kind === "question" && (
               <QuestionEntry
                 entryId={entry.id}
                 question={entry.question}
+                openPrompt={openPrompt?.entryId === entry.id ? openPrompt.kind : null}
                 isSpeaking={speech.speakingKey === String(entry.id)}
                 playback={playback}
+                voicelessLanguage={voicelessLanguageOf(entry.question)}
                 onStopSpeaking={speech.stop}
                 onPlayReference={(key, reference) => {
                   speech.stop();
-                  void togglePlayback(key, reference);
+                  togglePlayback(key, reference);
                 }}
                 onDraftChange={(draft) => updateQuestion(entry.id, (question) => ({ ...question, draft }))}
-                onAskAgain={() => askAgain(entry.id, entry.question)}
-                onTextbookAnswer={(questionId) => void answerFromTextbook(entry.id, questionId)}
-                onDeclineTextbook={(questionId) => declineTextbook(entry.id, questionId)}
+                onAskAgain={() => askDraft(entry.id, null)}
+                onAnswerPrompt={(intent, said) => {
+                  if (openPrompt?.entryId === entry.id) answerPrompt(openPrompt, intent, said);
+                }}
+                onChooseCandidate={(candidate) => {
+                  speech.stop();
+                  chooseCandidate(entry.id, candidate, candidate);
+                }}
               />
             )}
           </li>
@@ -282,7 +487,12 @@ export function AskConversation({ classId, canHear }: AskConversationProps) {
           </form>
         )}
         {!speechToTextMissing && (
-          <MicButton onPress={handleMicPress} onRecorded={handleRecorded} onNotice={handleMicNotice} />
+          <MicButton
+            onPress={handleMicPress}
+            onRecorded={handleRecorded}
+            onNoSpeech={handleNoSpeech}
+            onNotice={handleMicNotice}
+          />
         )}
         {micNotice && (
           <p role="status" className="text-center text-sm text-ink-soft">

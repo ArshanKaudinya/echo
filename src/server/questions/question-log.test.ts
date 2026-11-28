@@ -1,10 +1,15 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, getPool } from "@/db/client";
+import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import { classes, lectures, questionSegments, questions, segments, users } from "@/db/schema";
 import { findQuestionThread, logQuestion, saveTextbookAnswer } from "./question-log";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+
+function vectorOf(value: number): number[] {
+  return Array.from({ length: EMBEDDING_DIMENSIONS }, () => value);
+}
 
 describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
   const createdUserIds: string[] = [];
@@ -26,7 +31,7 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
     const [teacher] = await getDb().insert(users).values({ name: "Teacher", role: "teacher" }).returning();
     const [student] = await getDb().insert(users).values({ name: "Riya", role: "student" }).returning();
     createdUserIds.push(teacher!.id, student!.id);
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
+    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
     const [klass] = await getDb().insert(classes).values({ name: "Chemistry", code, teacherId: teacher!.id }).returning();
     return { classId: klass!.id, studentId: student!.id };
   }
@@ -61,6 +66,8 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
       classId,
       studentId,
       parentQuestionId: null,
+      followUpKind: null,
+      embedding: null,
       heardText: "pressure badhane se kya hota hai",
       finalText: "Pressure badhane se kya hota hai?",
       answer: "Equilibrium shifts to fewer gas moles.",
@@ -73,6 +80,8 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
       classId,
       studentId,
       parentQuestionId: null,
+      followUpKind: null,
+      embedding: null,
       heardText: "pressure badhane se kya hota hai",
       finalText: "Pressure badhane se kya hota hai?",
       answer: "Equilibrium shifts to fewer gas moles.",
@@ -89,6 +98,45 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
     ]);
   });
 
+  it("stores a root question's embedding and a follow-up's kind", async () => {
+    const { classId, studentId } = await createClassWithStudent();
+    const rootId = await logQuestion({
+      classId,
+      studentId,
+      parentQuestionId: null,
+      followUpKind: null,
+      embedding: vectorOf(0.5),
+      heardText: "",
+      finalText: "Why does pressure shift equilibrium?",
+      answer: "It moves to fewer gas moles.",
+      notCovered: false,
+      segmentIds: [],
+    });
+    const followUpId = await logQuestion({
+      classId,
+      studentId,
+      parentQuestionId: rootId,
+      followUpKind: "example",
+      embedding: null,
+      heardText: "",
+      finalText: "Give me an example",
+      answer: "Squeezing a syringe of NO2.",
+      notCovered: false,
+      segmentIds: [],
+    });
+
+    const stored = await getDb()
+      .select({ id: questions.id, embedding: questions.embedding, followUpKind: questions.followUpKind })
+      .from(questions)
+      .where(inArray(questions.id, [rootId, followUpId]));
+    expect(stored).toEqual(
+      expect.arrayContaining([
+        { id: rootId, embedding: vectorOf(0.5), followUpKind: null },
+        { id: followUpId, embedding: null, followUpKind: "example" },
+      ]),
+    );
+  });
+
   it("stores a not-covered question with no answer and no segments", async () => {
     const { classId, studentId } = await createClassWithStudent();
 
@@ -96,6 +144,8 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
       classId,
       studentId,
       parentQuestionId: null,
+      followUpKind: null,
+      embedding: null,
       heardText: "",
       finalText: "What is a black hole?",
       answer: null,
@@ -112,25 +162,53 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
   it("finds a follow-up's thread from the root question down", async () => {
     const { classId, studentId } = await createClassWithStudent();
     const base = { classId, studentId, heardText: "", notCovered: false, segmentIds: [] };
-    const rootId = await logQuestion({ ...base, parentQuestionId: null, finalText: "Why?", answer: "Because." });
+    const rootId = await logQuestion({
+      ...base,
+      parentQuestionId: null,
+      followUpKind: null,
+      embedding: vectorOf(0.25),
+      finalText: "Why?",
+      answer: "Because.",
+    });
     const simplerId = await logQuestion({
       ...base,
       parentQuestionId: rootId,
+      followUpKind: "simpler",
+      embedding: null,
       finalText: "Explain it more simply",
       answer: "Simply, because.",
     });
-    const deeperId = await logQuestion({ ...base, parentQuestionId: simplerId, finalText: "Go deeper", answer: null });
+    const deeperId = await logQuestion({
+      ...base,
+      parentQuestionId: simplerId,
+      followUpKind: "deeper",
+      embedding: null,
+      finalText: "Go deeper",
+      answer: null,
+    });
 
     const thread = await findQuestionThread(deeperId);
 
     expect(thread).toEqual([
-      { id: rootId, classId, studentId, parentQuestionId: null, finalText: "Why?", answer: "Because.", notCovered: false },
+      {
+        id: rootId,
+        classId,
+        studentId,
+        parentQuestionId: null,
+        followUpKind: null,
+        finalText: "Why?",
+        embedding: vectorOf(0.25),
+        answer: "Because.",
+        notCovered: false,
+      },
       {
         id: simplerId,
         classId,
         studentId,
         parentQuestionId: rootId,
+        followUpKind: "simpler",
         finalText: "Explain it more simply",
+        embedding: null,
         answer: "Simply, because.",
         notCovered: false,
       },
@@ -139,7 +217,9 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
         classId,
         studentId,
         parentQuestionId: simplerId,
+        followUpKind: "deeper",
         finalText: "Go deeper",
+        embedding: null,
         answer: null,
         notCovered: false,
       },
@@ -156,6 +236,8 @@ describe.skipIf(!TEST_DATABASE_URL)("question log", () => {
       classId,
       studentId,
       parentQuestionId: null,
+      followUpKind: null,
+      embedding: null,
       heardText: "",
       finalText: "What is a black hole?",
       answer: null,
