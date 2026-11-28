@@ -100,7 +100,7 @@
 @theme inline {
   --font-serif: var(--font-literata), var(--font-mukta), serif;
   --font-sans: var(--font-mukta), system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-mono: var(--font-plex-mono), var(--font-mukta), ui-monospace, monospace;
 }
 
 @layer base {

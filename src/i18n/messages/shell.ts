@@ -1,5 +1,52 @@
 import type { Catalog } from "../catalog";
 
-const en = {};
+const en = {
+  appName: "Echo",
+  tagline: "Replay your teacher's lectures and ask doubts about any line.",
+  nameLabel: "Your name",
+  roleLegend: "I am a",
+  roleTeacher: "Teacher",
+  roleStudent: "Student",
+  signIn: "Continue",
+  navLabel: "Main",
+  lectures: "Lectures",
+  myDoubts: "My doubts",
+  settings: "Settings",
+  joinClass: "Join a class",
+  record: "Record",
+  classPicker: "Class",
+  newClass: "+ New class",
+  errorTitle: "Something went wrong",
+  errorBody: "Echo hit a problem loading this screen.",
+  retry: "Try again",
+  notFoundTitle: "Page not found",
+  notFoundBody: "This link doesn't lead to a class or lecture Echo knows about.",
+  backHome: "Back to Echo",
+};
 
-export const shellMessages: Catalog<typeof en> = { en, hi: {} };
+export const shellMessages: Catalog<typeof en> = {
+  en,
+  hi: {
+    appName: "Echo",
+    tagline: "अपने टीचर के लेक्चर दोबारा सुनें और किसी भी लाइन पर डाउट पूछें।",
+    nameLabel: "आपका नाम",
+    roleLegend: "मैं हूँ",
+    roleTeacher: "टीचर",
+    roleStudent: "स्टूडेंट",
+    signIn: "आगे बढ़ें",
+    navLabel: "मुख्य",
+    lectures: "लेक्चर",
+    myDoubts: "मेरे डाउट",
+    settings: "सेटिंग्स",
+    joinClass: "क्लास जॉइन करें",
+    record: "रिकॉर्ड",
+    classPicker: "क्लास",
+    newClass: "+ नई क्लास",
+    errorTitle: "कुछ गड़बड़ हो गई",
+    errorBody: "यह स्क्रीन खोलने में Echo को दिक्कत आई।",
+    retry: "फिर से कोशिश करें",
+    notFoundTitle: "पेज नहीं मिला",
+    notFoundBody: "यह लिंक किसी ऐसी क्लास या लेक्चर तक नहीं जाता जिसे Echo जानता है।",
+    backHome: "Echo पर वापस जाएँ",
+  },
+};

@@ -11,6 +11,7 @@ export type PendingChunk = ChunkTiming & {
 
 export type PendingChunkStore = ChunkStore<PendingChunk> & {
   listForClass(classId: string): Promise<PendingChunk[]>;
+  removeForLecture(lectureId: string): Promise<void>;
 };
 
 const DATABASE_NAME = "echo";
@@ -30,6 +31,10 @@ export function openPendingChunkStore(): PendingChunkStore | null {
     },
     async remove(chunk) {
       await inTransaction(await database(), "readwrite", (store) => store.delete([chunk.lectureId, chunk.position]));
+    },
+    async removeForLecture(lectureId) {
+      const lectureChunks = IDBKeyRange.bound([lectureId, -Infinity], [lectureId, Infinity]);
+      await inTransaction(await database(), "readwrite", (store) => store.delete(lectureChunks));
     },
     async listForClass(classId) {
       const chunks = await inTransaction(await database(), "readonly", (store) =>

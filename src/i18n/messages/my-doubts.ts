@@ -1,5 +1,28 @@
 import type { Catalog } from "../catalog";
 
-const en = {};
+const en = {
+  title: "My doubts",
+  groupInClass: "In class doubts",
+  groupAnswered: "Answered",
+  groupDone: "Done",
+  statusAnswered: "Answered",
+  statusResolved: "Understood",
+  statusUnclear: "In class doubts",
+  statusCleared: "Taken up in class",
+  empty: "No doubts yet. Open a lecture, tap a line, and ask.",
+};
 
-export const myDoubtsMessages: Catalog<typeof en> = { en, hi: {} };
+export const myDoubtsMessages: Catalog<typeof en> = {
+  en,
+  hi: {
+    title: "मेरे डाउट",
+    groupInClass: "क्लास के डाउट",
+    groupAnswered: "जवाब मिले",
+    groupDone: "पूरे हुए",
+    statusAnswered: "जवाब मिला",
+    statusResolved: "समझ आ गया",
+    statusUnclear: "क्लास के डाउट",
+    statusCleared: "क्लास में लिया गया",
+    empty: "अभी कोई डाउट नहीं है। कोई लेक्चर खोलें, किसी लाइन पर टैप करें और पूछें।",
+  },
+};

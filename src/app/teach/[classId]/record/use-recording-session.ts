@@ -1,0 +1,262 @@
+import { useRouter } from "next/navigation";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { callApi, jsonPost } from "@/app/call-api";
+import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
+import { QUIET_RECORDING_WARNING_MS, RECORDING_CHUNK_MS } from "@/contracts/enums";
+import { LectureResponse, type Lecture } from "@/contracts/lectures";
+import { useMessages } from "@/i18n/i18n-provider";
+import type { Messages } from "@/i18n/messages";
+import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
+import { startLevelMeter } from "./level-meter";
+import { openPendingChunkStore, type PendingChunk } from "./pending-chunks";
+import { INITIAL_RECORDING_STATE, liveLinesOf, recordingReducer } from "./recording-state";
+import { holdScreenWakeLock } from "./screen-wake-lock";
+import { sendChunk, uploadOutcomeOf } from "./send-chunk";
+import { createUploadQueue, isSettled, isStalled, type UploadQueue } from "./upload-queue";
+import { useResends } from "./use-resends";
+
+const ELAPSED_REFRESH_MS = 250;
+
+/** The browser side of one recording: the microphone, the recorder and the uploads it feeds. */
+type Capture = {
+  lectureId: string;
+  stream: MediaStream;
+  audioContext: AudioContext;
+  recorder: ChunkedRecorder;
+  queue: UploadQueue<PendingChunk>;
+  finishedWithoutMissing: boolean;
+};
+
+function subscribeToNothing() {
+  return () => {};
+}
+
+function canRecordAudio(): boolean {
+  return typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
+}
+
+function microphoneErrorMessage(copy: Messages["record"], error: unknown): string {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return copy.microphoneBlocked;
+  if (name === "NotFoundError") return copy.microphoneMissing;
+  return copy.microphoneFailed;
+}
+
+function releaseMicrophone(stream: MediaStream, audioContext: AudioContext) {
+  for (const track of stream.getTracks()) track.stop();
+  void audioContext.close().catch(() => undefined);
+}
+
+function pendingChunkOf(lecture: Lecture, chunk: RecordedChunk): PendingChunk {
+  return { ...chunk, lectureId: lecture.id, classId: lecture.classId, topic: lecture.topic, savedAt: Date.now() };
+}
+
+export function useRecordingSession(classId: string) {
+  const { record: copy } = useMessages();
+  const router = useRouter();
+  const canRecord = useSyncExternalStore(subscribeToNothing, canRecordAudio, () => true);
+  const [pendingStore] = useState(openPendingChunkStore);
+  const [state, dispatch] = useReducer(recordingReducer, INITIAL_RECORDING_STATE);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [quiet, setQuiet] = useState(false);
+  const captureRef = useRef<Capture | null>(null);
+  const resends = useResends(classId, pendingStore);
+
+  const isRecording = state.phase === "recording";
+  const holdsMicrophone = state.phase === "recording" || state.phase === "processing";
+  const uploads = state.phase === "idle" ? [] : state.recording.uploads;
+  const unsentParts = uploads.filter((upload) => !isSettled(upload.state)).length;
+  const guardsUnload = holdsMicrophone || unsentParts > 0;
+  const canFinishWithoutMissing =
+    state.phase === "processing" && !state.ending && !state.error && uploads.some((upload) => isStalled(upload.state));
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const interval = setInterval(() => setElapsedMs(captureRef.current?.recorder.elapsedMs() ?? 0), ELAPSED_REFRESH_MS);
+    return () => clearInterval(interval);
+  }, [isRecording]);
+
+  useEffect(() => {
+    const capture = captureRef.current;
+    if (!isRecording || !capture) return;
+    const detector = createSpeechDetector(SPEECH_DETECTION);
+    return startLevelMeter(capture.audioContext, capture.stream, (level) => {
+      const now = performance.now();
+      detector.observe(level, now);
+      setQuiet(detector.quietForMs(now) >= QUIET_RECORDING_WARNING_MS);
+    });
+  }, [isRecording]);
+
+  useEffect(() => {
+    if (!holdsMicrophone) return;
+    const root = document.documentElement;
+    root.dataset.recording = "";
+    const releaseWakeLock = holdScreenWakeLock();
+    return () => {
+      releaseWakeLock();
+      delete root.dataset.recording;
+    };
+  }, [holdsMicrophone]);
+
+  useEffect(() => {
+    if (!guardsUnload) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [guardsUnload]);
+
+  useEffect(
+    () => () => {
+      const capture = captureRef.current;
+      if (!capture) return;
+      void capture.recorder.stop();
+      releaseMicrophone(capture.stream, capture.audioContext);
+    },
+    [],
+  );
+
+  async function start(topic: string) {
+    if (state.phase !== "idle" && state.phase !== "done") return;
+    dispatch({ type: "start_requested" });
+    const audioContext = new AudioContext();
+    void navigator.storage?.persist?.().catch(() => false);
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      void audioContext.close().catch(() => undefined);
+      dispatch({ type: "start_failed", message: microphoneErrorMessage(copy, error) });
+      return;
+    }
+
+    const started = await callApi(`/api/classes/${classId}/lectures`, jsonPost({ topic }), LectureResponse);
+    if (!started.ok) {
+      releaseMicrophone(stream, audioContext);
+      dispatch({ type: "start_failed", message: started.failure.message });
+      return;
+    }
+
+    const lecture = started.data.lecture;
+    const queue = createUploadQueue<PendingChunk>({
+      upload: async (chunk) => {
+        const sent = await sendChunk(chunk);
+        if (sent.ok) dispatch({ type: "chunk_transcribed", lectureId: lecture.id, position: chunk.position, lines: sent.data.lines });
+        return uploadOutcomeOf(sent);
+      },
+      onChange: (lectureUploads) => dispatch({ type: "uploads_changed", lectureId: lecture.id, uploads: lectureUploads }),
+      store: pendingStore,
+    });
+    let recorder: ChunkedRecorder;
+    try {
+      recorder = startChunkedRecorder({
+        stream,
+        mimeType: pickRecorderMimeType((mimeType) => MediaRecorder.isTypeSupported(mimeType)),
+        chunkMs: RECORDING_CHUNK_MS,
+        onChunk: (chunk) => queue.add(pendingChunkOf(lecture, chunk)),
+        onError: () => dispatch({ type: "recording_problem", message: copy.recordingProblem }),
+      });
+    } catch {
+      releaseMicrophone(stream, audioContext);
+      dispatch({ type: "start_failed", message: copy.recorderUnsupported });
+      return;
+    }
+
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener("ended", () => dispatch({ type: "recording_problem", message: copy.microphoneStopped }));
+    }
+    captureRef.current = { lectureId: lecture.id, stream, audioContext, recorder, queue, finishedWithoutMissing: false };
+    setElapsedMs(0);
+    setQuiet(false);
+    dispatch({ type: "started", lecture });
+  }
+
+  async function stop() {
+    const capture = captureRef.current;
+    if (!capture || state.phase !== "recording") return;
+    dispatch({ type: "stop_requested" });
+    await capture.recorder.stop();
+    setElapsedMs(capture.recorder.elapsedMs());
+    releaseMicrophone(capture.stream, capture.audioContext);
+    await capture.queue.settled();
+    if (capture.finishedWithoutMissing) return;
+    await end(capture.lectureId);
+  }
+
+  function finishWithoutMissing() {
+    const capture = captureRef.current;
+    if (!capture || !canFinishWithoutMissing) return;
+    capture.finishedWithoutMissing = true;
+    void end(capture.lectureId);
+  }
+
+  async function end(lectureId: string) {
+    dispatch({ type: "end_requested" });
+    const ended = await callApi(`/api/lectures/${lectureId}/end`, { method: "POST" }, LectureResponse);
+    dispatch(ended.ok ? { type: "ended" } : { type: "end_failed", message: ended.failure.message });
+  }
+
+  function retryEnd() {
+    if (state.phase === "processing" && state.error) void end(state.recording.lecture.id);
+  }
+
+  async function share(): Promise<boolean> {
+    if (state.phase !== "review") return false;
+    const shared = await callApi(`/api/lectures/${state.recording.lecture.id}/publish`, { method: "POST" }, LectureResponse);
+    if (!shared.ok) {
+      dispatch({ type: "review_failed", message: shared.failure.message });
+      return false;
+    }
+    dispatch({ type: "shared" });
+    router.refresh();
+    return true;
+  }
+
+  function saveDraft() {
+    dispatch({ type: "saved_as_draft" });
+  }
+
+  async function discard(): Promise<boolean> {
+    if (state.phase !== "review") return false;
+    const lectureId = state.recording.lecture.id;
+    const discarded = await callApi(`/api/lectures/${lectureId}`, { method: "DELETE" }, z.null());
+    if (!discarded.ok) {
+      dispatch({ type: "review_failed", message: discarded.failure.message });
+      return false;
+    }
+    await pendingStore
+      ?.removeForLecture(lectureId)
+      .catch((error: unknown) => console.warn("[recorder] couldn't forget a discarded lecture's chunks", error));
+    captureRef.current = null;
+    setElapsedMs(0);
+    dispatch({ type: "discarded" });
+    router.refresh();
+    return true;
+  }
+
+  function reset() {
+    captureRef.current = null;
+    setElapsedMs(0);
+    dispatch({ type: "reset" });
+  }
+
+  return {
+    state,
+    canRecord,
+    elapsedMs,
+    quiet: isRecording && quiet,
+    liveLines: liveLinesOf(state),
+    unsentParts,
+    canFinishWithoutMissing,
+    resends,
+    start,
+    stop,
+    finishWithoutMissing,
+    retryEnd,
+    share,
+    saveDraft,
+    discard,
+    reset,
+  };
+}

@@ -1,8 +1,10 @@
 export function DatabaseUnavailableNotice() {
   return (
-    <div role="status" className="rounded-2xl border border-danger/40 bg-accent-soft px-4 py-3">
-      <p className="font-semibold text-danger">Database unavailable</p>
-      <p className="text-sm text-ink-soft">Echo can&apos;t reach its database right now. Please try again soon.</p>
+    <div role="status" className="rounded-menu border border-draft-edge bg-draft px-4 py-3.5">
+      <p className="text-15 font-semibold text-ink">Database unavailable</p>
+      <p className="text-14 leading-normal text-ink-soft">
+        Echo can&apos;t reach its database right now. Please try again soon.
+      </p>
     </div>
   );
 }

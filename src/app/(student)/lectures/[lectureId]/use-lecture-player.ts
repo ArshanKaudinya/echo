@@ -1,0 +1,275 @@
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import type { AudioChunk } from "@/contracts/student";
+import type { LecturePlayer, PlaybackSpeed, PositionStore } from "./player-types";
+import { durationOf, locate, positionOf } from "./timeline";
+
+const SKIP_BACK_MS = 10_000;
+const MAX_OBJECT_URLS = 3;
+const NEXT_SPEED: Record<PlaybackSpeed, PlaybackSpeed> = { 1: 1.5, 1.5: 2, 2: 1 };
+
+type AudioProps = Pick<
+  ComponentProps<"audio">,
+  "ref" | "preload" | "onTimeUpdate" | "onLoadedMetadata" | "onEnded" | "onPlay" | "onPause" | "onError"
+>;
+
+/**
+ * Plays a lecture's chunks as one timeline through a single `<audio>`; the screen renders `<audio {...audioProps} />`.
+ * `chunks` must describe the same audio for the player's lifetime.
+ */
+export function useLecturePlayer({
+  chunks,
+  initialPositionMs,
+}: {
+  chunks: AudioChunk[];
+  initialPositionMs: number;
+}): LecturePlayer & { audioProps: AudioProps } {
+  const durationMs = durationOf(chunks);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [{ store: position, publish }] = useState(() => createPositionStore(snap(chunks, initialPositionMs)));
+  const [blobs] = useState(createBlobCache);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+
+  const intendsToPlay = useRef(false);
+  /** The chunk the playhead is in. */
+  const cursorIndex = useRef(locate(chunks, initialPositionMs)?.index ?? 0);
+  /** The chunk whose file is in the element; null before the first play. */
+  const loadedIndex = useRef<number | null>(null);
+  /** Applied once the loaded file's metadata arrives. */
+  const pendingOffsetMs = useRef<number | null>(null);
+  /** Bumped by every load, so a chunk that finishes downloading after a newer seek is not loaded. */
+  const loadGeneration = useRef(0);
+
+  useEffect(() => () => blobs.clear(), [blobs]);
+
+  useEffect(() => {
+    const chunk = chunks[cursorIndex.current];
+    if (chunk) void blobs.load(chunk.audioUrl);
+  }, [blobs, chunks]);
+
+  function setIntent(play: boolean) {
+    intendsToPlay.current = play;
+    setPlaying(play);
+  }
+
+  function playElement(audio: HTMLAudioElement) {
+    audio.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setIntent(false);
+    });
+  }
+
+  function loadChunk(index: number, offsetMs: number) {
+    const audio = audioRef.current;
+    const chunk = chunks[index];
+    if (!audio || !chunk) return;
+    loadGeneration.current += 1;
+    cursorIndex.current = index;
+    loadedIndex.current = index;
+    pendingOffsetMs.current = offsetMs > 0 ? offsetMs : null;
+
+    const rate = audio.playbackRate;
+    audio.src = blobs.get(chunk.audioUrl) ?? chunk.audioUrl;
+    audio.playbackRate = rate;
+    if (intendsToPlay.current) playElement(audio);
+
+    const next = chunks[index + 1];
+    blobs.keep(next ? [chunk.audioUrl, next.audioUrl] : [chunk.audioUrl]);
+    if (next) void blobs.load(next.audioUrl);
+  }
+
+  /** WebM from MediaRecorder has no cues, so a mid-file start waits for the whole file unless it is already here. */
+  function switchToChunk(index: number, offsetMs: number) {
+    const chunk = chunks[index];
+    if (!chunk) return;
+    if (offsetMs === 0 || blobs.get(chunk.audioUrl)) {
+      loadChunk(index, offsetMs);
+      return;
+    }
+    const generation = ++loadGeneration.current;
+    cursorIndex.current = index;
+    audioRef.current?.pause();
+    blobs.keep([chunk.audioUrl]);
+    void blobs.load(chunk.audioUrl).then(() => {
+      if (generation === loadGeneration.current) loadChunk(index, offsetMs);
+    });
+  }
+
+  function seek(positionMs: number) {
+    const target = locate(chunks, Math.min(Math.max(positionMs, 0), durationMs));
+    const audio = audioRef.current;
+    if (!target || !audio) return;
+    publish(positionOf(chunks, target.index, target.offsetMs));
+
+    if (loadedIndex.current === null) {
+      cursorIndex.current = target.index;
+      const chunk = chunks[target.index]!;
+      blobs.keep([chunk.audioUrl]);
+      void blobs.load(chunk.audioUrl);
+      return;
+    }
+    if (loadedIndex.current !== target.index || cursorIndex.current !== target.index) {
+      switchToChunk(target.index, target.offsetMs);
+      return;
+    }
+    if (audio.readyState >= audio.HAVE_METADATA) audio.currentTime = target.offsetMs / 1000;
+    else pendingOffsetMs.current = target.offsetMs;
+  }
+
+  function play() {
+    const audio = audioRef.current;
+    if (!audio || chunks.length === 0) return;
+    setIntent(true);
+    if (position.getPositionMs() >= durationMs) {
+      publish(0);
+      loadChunk(0, 0);
+      return;
+    }
+    if (loadedIndex.current !== cursorIndex.current) {
+      const index = cursorIndex.current;
+      loadChunk(index, position.getPositionMs() - chunks[index]!.startMs);
+      return;
+    }
+    playElement(audio);
+  }
+
+  function pause() {
+    setIntent(false);
+    audioRef.current?.pause();
+  }
+
+  function cycleSpeed() {
+    const next = NEXT_SPEED[speed];
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  }
+
+  const audioProps: AudioProps = {
+    ref: audioRef,
+    preload: "auto",
+    onLoadedMetadata: (event) => {
+      const offsetMs = pendingOffsetMs.current;
+      if (offsetMs === null) return;
+      pendingOffsetMs.current = null;
+      event.currentTarget.currentTime = offsetMs / 1000;
+    },
+    onTimeUpdate: (event) => {
+      const index = loadedIndex.current;
+      if (index === null || index !== cursorIndex.current || pendingOffsetMs.current !== null) return;
+      const chunk = chunks[index]!;
+      publish(Math.min(chunk.startMs + event.currentTarget.currentTime * 1000, chunk.endMs));
+    },
+    onEnded: () => {
+      const next = (loadedIndex.current ?? 0) + 1;
+      if (next < chunks.length) {
+        loadChunk(next, 0);
+        return;
+      }
+      setIntent(false);
+      publish(durationMs);
+    },
+    onPlay: () => {
+      if (!intendsToPlay.current) setIntent(true);
+    },
+    onPause: (event) => {
+      const audio = event.currentTarget;
+      const pausedByUs = !audio.paused || audio.ended || loadedIndex.current !== cursorIndex.current;
+      if (!pausedByUs) setIntent(false);
+    },
+    onError: () => setIntent(false),
+  };
+
+  return {
+    state: { durationMs, playing, speed },
+    position,
+    controls: {
+      seek,
+      play,
+      pause,
+      toggle: () => (intendsToPlay.current ? pause() : play()),
+      skipBack: () => seek(position.getPositionMs() - SKIP_BACK_MS),
+      cycleSpeed,
+    },
+    audioProps,
+  };
+}
+
+function snap(chunks: AudioChunk[], positionMs: number): number {
+  const target = locate(chunks, Math.max(positionMs, 0));
+  return target ? positionOf(chunks, target.index, target.offsetMs) : 0;
+}
+
+function createPositionStore(initialMs: number): { store: PositionStore; publish: (positionMs: number) => void } {
+  let positionMs = initialMs;
+  const listeners = new Set<() => void>();
+  return {
+    store: {
+      getPositionMs: () => positionMs,
+      subscribe: (onChange) => {
+        listeners.add(onChange);
+        return () => {
+          listeners.delete(onChange);
+        };
+      },
+    },
+    publish: (next) => {
+      if (next === positionMs) return;
+      positionMs = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+/** Whole chunk files as object URLs, keyed by their network URL; at most a few, never dropping the kept ones. */
+function createBlobCache() {
+  const objectUrls = new Map<string, string>();
+  const downloads = new Map<string, Promise<string | null>>();
+  let kept = new Set<string>();
+  let generation = 0;
+
+  function evictBeyondLimit() {
+    for (const [audioUrl, objectUrl] of objectUrls) {
+      if (objectUrls.size <= MAX_OBJECT_URLS) return;
+      if (kept.has(audioUrl)) continue;
+      URL.revokeObjectURL(objectUrl);
+      objectUrls.delete(audioUrl);
+    }
+  }
+
+  async function download(audioUrl: string, startedIn: number): Promise<string | null> {
+    const response = await fetch(audioUrl).catch(() => null);
+    const blob = response?.ok ? await response.blob().catch(() => null) : null;
+    if (startedIn !== generation) return null;
+    downloads.delete(audioUrl);
+    if (!blob) return null;
+    const objectUrl = URL.createObjectURL(blob);
+    objectUrls.set(audioUrl, objectUrl);
+    evictBeyondLimit();
+    return objectUrl;
+  }
+
+  return {
+    get: (audioUrl: string): string | null => objectUrls.get(audioUrl) ?? null,
+    /** Resolves to the object URL, or null when the download failed and the network URL must play instead. */
+    load: (audioUrl: string): Promise<string | null> => {
+      const cached = objectUrls.get(audioUrl);
+      if (cached) return Promise.resolve(cached);
+      let pending = downloads.get(audioUrl);
+      if (!pending) {
+        pending = download(audioUrl, generation);
+        downloads.set(audioUrl, pending);
+      }
+      return pending;
+    },
+    keep: (audioUrls: string[]) => {
+      kept = new Set(audioUrls);
+      evictBeyondLimit();
+    },
+    clear: () => {
+      generation += 1;
+      for (const objectUrl of objectUrls.values()) URL.revokeObjectURL(objectUrl);
+      objectUrls.clear();
+      downloads.clear();
+    },
+  };
+}

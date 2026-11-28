@@ -1,5 +1,86 @@
 import type { Catalog } from "../catalog";
 
-const en = {};
+const doubtCount = (count: number) => (count === 1 ? "1 doubt" : `${count} doubts`);
 
-export const teacherMessages: Catalog<typeof en> = { en, hi: {} };
+const en = {
+  yourLectures: "Your lectures",
+  listMeta: (date: string, askCount: number) => `${date} · ${doubtCount(askCount)}`,
+  listMetaDraft: "Draft · not shared",
+  listMetaRecording: "Recording…",
+  lecturePicker: "Lecture",
+  draftOption: (title: string) => `${title} (draft)`,
+  publishedMeta: (date: string, minutes: number, listened: number, members: number) =>
+    `${date} · ${minutes} min · ${listened} of ${members} students listened`,
+  draftMeta: (minutes: number) => `Draft · ${minutes} min`,
+  recordingMeta: (minutes: number) => `Recording… · ${minutes} min`,
+  doubtsAsked: "Doubts asked:",
+  draftNotice: "Not shared yet. Only you can see this lecture.",
+  shareWith: (className: string) => `Share with ${className}`,
+  sharedWith: (className: string) => `Shared with ${className}.`,
+  recordingNotice: "This recording was never finished.",
+  finishRecording: "Finish recording",
+  view: "View",
+  overview: "Overview",
+  transcript: "Transcript",
+  lineDoubts: doubtCount,
+  noTranscript: "No transcript yet.",
+  noLectures: "No lectures yet.",
+  noLecturesHint: "Record your class, check the transcript, then share it with your students.",
+  recordLecture: "Record a lecture",
+  classCode: "Class code",
+  classCodeHint: "Students join with this code.",
+  copyCode: "Copy code",
+  codeCopied: "Code copied.",
+  copyFailed: "Couldn't copy. Read the code out to your students instead.",
+  createClass: "Create a class",
+  className: "Class name",
+  classNamePlaceholder: "e.g. Class 7-B",
+  subject: "Subject (optional)",
+  subjectPlaceholder: "e.g. Science",
+  create: "Create class",
+  backToClasses: "Back to your classes",
+};
+
+const hiDoubtCount = (count: number) => `${count} डाउट`;
+
+export const teacherMessages: Catalog<typeof en> = {
+  en,
+  hi: {
+    yourLectures: "आपके लेक्चर",
+    listMeta: (date, askCount) => `${date} · ${hiDoubtCount(askCount)}`,
+    listMetaDraft: "ड्राफ़्ट · शेयर नहीं किया",
+    listMetaRecording: "रिकॉर्ड हो रहा है…",
+    lecturePicker: "लेक्चर",
+    draftOption: (title) => `${title} (ड्राफ़्ट)`,
+    publishedMeta: (date, minutes, listened, members) =>
+      `${date} · ${minutes} मिनट · ${members} में से ${listened} छात्रों ने सुना`,
+    draftMeta: (minutes) => `ड्राफ़्ट · ${minutes} मिनट`,
+    recordingMeta: (minutes) => `रिकॉर्ड हो रहा है… · ${minutes} मिनट`,
+    doubtsAsked: "पूछे गए डाउट:",
+    draftNotice: "अभी शेयर नहीं किया। यह लेक्चर सिर्फ़ आप देख सकते हैं।",
+    shareWith: (className) => `${className} के साथ शेयर करें`,
+    sharedWith: (className) => `${className} के साथ शेयर किया।`,
+    recordingNotice: "यह रिकॉर्डिंग पूरी नहीं हुई थी।",
+    finishRecording: "रिकॉर्डिंग पूरी करें",
+    view: "देखें",
+    overview: "सारांश",
+    transcript: "ट्रांसक्रिप्ट",
+    lineDoubts: hiDoubtCount,
+    noTranscript: "अभी कोई ट्रांसक्रिप्ट नहीं है।",
+    noLectures: "अभी कोई लेक्चर नहीं है।",
+    noLecturesHint: "अपनी क्लास रिकॉर्ड करें, ट्रांसक्रिप्ट जाँचें, फिर अपने छात्रों के साथ शेयर करें।",
+    recordLecture: "लेक्चर रिकॉर्ड करें",
+    classCode: "क्लास कोड",
+    classCodeHint: "छात्र इस कोड से जुड़ते हैं।",
+    copyCode: "कोड कॉपी करें",
+    codeCopied: "कोड कॉपी हो गया।",
+    copyFailed: "कॉपी नहीं हो सका। छात्रों को कोड पढ़कर बता दें।",
+    createClass: "क्लास बनाएँ",
+    className: "क्लास का नाम",
+    classNamePlaceholder: "जैसे Class 7-B",
+    subject: "विषय (ज़रूरी नहीं)",
+    subjectPlaceholder: "जैसे विज्ञान",
+    create: "क्लास बनाएँ",
+    backToClasses: "अपनी क्लास पर वापस जाएँ",
+  },
+};

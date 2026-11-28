@@ -1,5 +1,50 @@
 import type { Catalog } from "../catalog";
 
-const en = {};
+const en = {
+  questionLabel: "Your doubt",
+  askPlaceholder: "Ask a doubt…",
+  askAboutPlaceholder: (time: string) => `Ask about ${time}…`,
+  transcribingPlaceholder: "Writing down your doubt…",
+  ask: "Ask",
+  speak: "Speak your doubt",
+  stop: "Stop",
+  aboutLine: (time: string) => `About ${time}`,
+  removeContext: "Remove",
+  explainSimply: "Explain this simply",
+  giveExample: "Give me an example",
+  classDoubts: (count: number) => `Class doubts · ${count}`,
+  offline: "You're offline. Ask again when you're back online.",
+  rateLimited: "Too many questions at once. Wait a minute and ask again.",
+  answerFailed: "Echo couldn't answer just now. Please ask again.",
+  listening: "Listening… speak your doubt",
+  micBlocked: "Couldn't hear you. Check microphone access.",
+  voiceUnsupported: "Voice input isn't available in this browser. Try Chrome.",
+  heardNothing: "I didn't catch that. Try again, a little closer.",
+  speechKeyNotSet: "Speech-to-text key not set, so type your doubt instead.",
+};
 
-export const askMessages: Catalog<typeof en> = { en, hi: {} };
+export const askMessages: Catalog<typeof en> = {
+  en,
+  hi: {
+    questionLabel: "आपका डाउट",
+    askPlaceholder: "अपना डाउट पूछें…",
+    askAboutPlaceholder: (time: string) => `${time} के बारे में पूछें…`,
+    transcribingPlaceholder: "आपका डाउट लिखा जा रहा है…",
+    ask: "पूछें",
+    speak: "अपना डाउट बोलें",
+    stop: "रोकें",
+    aboutLine: (time: string) => `${time} के बारे में`,
+    removeContext: "हटाएँ",
+    explainSimply: "इसे आसान भाषा में समझाइए",
+    giveExample: "एक उदाहरण दीजिए",
+    classDoubts: (count: number) => `क्लास के डाउट · ${count}`,
+    offline: "आप ऑफ़लाइन हैं। इंटरनेट वापस आने पर फिर से पूछें।",
+    rateLimited: "एक साथ बहुत सारे सवाल हो गए। एक मिनट रुककर फिर से पूछें।",
+    answerFailed: "Echo अभी जवाब नहीं दे पाया। कृपया फिर से पूछें।",
+    listening: "सुन रहे हैं… अपना डाउट बोलें",
+    micBlocked: "आपकी आवाज़ नहीं सुनाई दी। माइक्रोफ़ोन की अनुमति देखें।",
+    voiceUnsupported: "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं है। Chrome आज़माएँ।",
+    heardNothing: "ठीक से सुनाई नहीं दिया। थोड़ा पास आकर फिर से बोलें।",
+    speechKeyNotSet: "स्पीच-टू-टेक्स्ट की key सेट नहीं है, इसलिए अपना डाउट टाइप करें।",
+  },
+};

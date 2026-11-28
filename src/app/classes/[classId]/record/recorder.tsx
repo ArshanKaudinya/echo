@@ -10,10 +10,10 @@ import { card, primaryButton, secondaryButton, textInput } from "@/components/st
 import { callApi, jsonPost } from "@/app/call-api";
 import { formatClock } from "@/app/_shared/format";
 import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
-import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
-import { startLevelMeter } from "./level-meter";
-import { openPendingChunkStore, type PendingChunk } from "./pending-chunks";
-import { holdScreenWakeLock } from "./screen-wake-lock";
+import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "@/app/teach/[classId]/record/chunked-recorder";
+import { startLevelMeter } from "@/app/teach/[classId]/record/level-meter";
+import { openPendingChunkStore, type PendingChunk } from "@/app/teach/[classId]/record/pending-chunks";
+import { holdScreenWakeLock } from "@/app/teach/[classId]/record/screen-wake-lock";
 import {
   createUploadQueue,
   isRetryableStatus,
@@ -23,7 +23,7 @@ import {
   type ChunkUploadState,
   type UploadOutcome,
   type UploadQueue,
-} from "./upload-queue";
+} from "@/app/teach/[classId]/record/upload-queue";
 
 const LEVEL_METER_BARS = 24;
 const SILENT_LEVELS: readonly number[] = Array.from({ length: LEVEL_METER_BARS }, () => 0);

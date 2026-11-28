@@ -18,7 +18,7 @@ const ADAPTER_DETAILS: Record<AdapterStatus, string> = {
   key_not_set: "key not set",
 };
 
-export function storageName(health: HealthResponse): string {
+function storageName(health: HealthResponse): string {
   return STORAGE_KIND_NAMES[health.storage.active];
 }
 

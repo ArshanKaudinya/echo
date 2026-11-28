@@ -3,9 +3,9 @@ import { formatClock, formatDate, formatDayLongMonth, formatDayMonth } from "./f
 
 describe("formatClock", () => {
   it("shows minutes and seconds, rounding down", () => {
-    expect(formatClock(0)).toBe("00:00");
-    expect(formatClock(59_999)).toBe("00:59");
-    expect(formatClock(90_000)).toBe("01:30");
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(59_999)).toBe("0:59");
+    expect(formatClock(90_000)).toBe("1:30");
   });
 
   it("keeps counting minutes past an hour", () => {

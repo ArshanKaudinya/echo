@@ -1,82 +1,65 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { SignInResponse } from "@/contracts/session";
+import type { Role } from "@/contracts/enums";
 import { callApi, jsonPost } from "@/app/call-api";
-import { ROLES, type Role } from "@/contracts/enums";
-import { card, primaryButton, textInput } from "@/components/styles";
+import { useMessages } from "@/i18n/i18n-provider";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { TextField } from "@/components/ui/text-field";
 
-const ROLE_LABELS: Record<Role, string> = { teacher: "Teacher", student: "Student" };
+type SignInState = { error: string | null; name: string };
 
-type SignInState = { error: string | null; name: string; role: string };
-
-const INITIAL_STATE: SignInState = { error: null, name: "", role: "" };
+const INITIAL_STATE: SignInState = { error: null, name: "" };
 
 export function SignInForm({ nameMaxLength }: { nameMaxLength: number | undefined }) {
+  const { shell } = useMessages();
   const router = useRouter();
+  const [role, setRole] = useState<Role>("student");
 
   async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
-    const submitted = { name: String(form.get("name") ?? ""), role: String(form.get("role") ?? "") };
-    const result = await callApi("/api/session", jsonPost(submitted), SignInResponse);
-    if (!result.ok) return { ...submitted, error: result.failure.message };
+    const name = String(form.get("name") ?? "");
+    const result = await callApi("/api/session", jsonPost({ name, role: form.get("role") }), SignInResponse);
+    if (!result.ok) return { name, error: result.failure.message };
 
-    router.replace("/classes");
     router.refresh();
-    return { ...submitted, error: null };
+    return { name, error: null };
   }
 
-  // React resets the form after each action, so the submitted values come back as defaults.
+  // React resets the form after each action, so the submitted name comes back as the default.
   const [state, submit, isPending] = useActionState(signIn, INITIAL_STATE);
 
   return (
-    <form action={submit} className={`${card} space-y-6`}>
-      <div className="space-y-2">
-        <label htmlFor="name" className="block font-semibold">
-          Your name
-        </label>
-        <input
-          id="name"
-          name="name"
-          required
-          autoComplete="name"
-          maxLength={nameMaxLength}
-          defaultValue={state.name}
-          className={textInput}
-        />
-      </div>
-
-      <fieldset className="space-y-2">
-        <legend className="mb-2 font-semibold">I am a</legend>
-        <div className="grid grid-cols-2 gap-3">
-          {ROLES.map((role) => (
-            <label
-              key={role}
-              className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-line bg-paper px-3 text-lg font-medium has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
-            >
-              <input
-                type="radio"
-                name="role"
-                value={role}
-                required
-                defaultChecked={state.role === role}
-                className="sr-only"
-              />
-              {ROLE_LABELS[role]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
+    <form action={submit} className="flex flex-col gap-5">
+      <TextField
+        label={shell.nameLabel}
+        name="name"
+        required
+        autoComplete="name"
+        maxLength={nameMaxLength}
+        defaultValue={state.name}
+      />
+      <SegmentedControl
+        legend={shell.roleLegend}
+        name="role"
+        layout="fill"
+        options={[
+          { value: "teacher", label: shell.roleTeacher },
+          { value: "student", label: shell.roleStudent },
+        ]}
+        value={role}
+        onChange={setRole}
+      />
       {state.error && (
-        <p role="alert" className="rounded-xl bg-accent-soft px-4 py-3 text-danger">
+        <p role="alert" className="text-14 leading-normal text-danger">
           {state.error}
         </p>
       )}
-
-      <button type="submit" disabled={isPending} className={`${primaryButton} w-full`}>
-        {isPending ? "Signing in…" : "Continue"}
-      </button>
+      <Button type="submit" variant="primary" size={48} pending={isPending}>
+        {shell.signIn}
+      </Button>
     </form>
   );
 }
