@@ -35,13 +35,22 @@ function toStudentLectureSummary({ publishedAt, ...row }: StudentLectureRow): St
   return { ...row, publishedAt: publishedAt.toISOString() };
 }
 
-/** Cached per request: the student layout and the page both read it. */
+/** Lectures of every class the student has joined, newest first. Cached per request. */
 export const listStudentLectures = cache(async (studentId: string): Promise<StudentLectureSummary[]> => {
   const rows = await selectStudentLectures(studentId).orderBy(desc(lectures.publishedAt));
   return rows.map(toStudentLectureSummary);
 });
 
-export async function findStudentLecture(lectureId: string, studentId: string): Promise<StudentLectureSummary | null> {
-  const [row] = await selectStudentLectures(studentId, eq(lectures.id, lectureId)).limit(1);
-  return row ? toStudentLectureSummary(row) : null;
-}
+/** One class's lectures, newest first; empty unless the student has joined it. Cached per request. */
+export const listClassLectures = cache(async (studentId: string, classId: string): Promise<StudentLectureSummary[]> => {
+  const rows = await selectStudentLectures(studentId, eq(lectures.classId, classId)).orderBy(desc(lectures.publishedAt));
+  return rows.map(toStudentLectureSummary);
+});
+
+/** Cached per request: the lecture page and its metadata both read it. */
+export const findStudentLecture = cache(
+  async (lectureId: string, studentId: string): Promise<StudentLectureSummary | null> => {
+    const [row] = await selectStudentLectures(studentId, eq(lectures.id, lectureId)).limit(1);
+    return row ? toStudentLectureSummary(row) : null;
+  },
+);

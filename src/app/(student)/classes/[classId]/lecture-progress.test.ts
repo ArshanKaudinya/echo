@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StudentLectureSummary } from "@/contracts/student";
-import { continueCandidate, lectureProgress } from "./lecture-progress";
+import { continueAction, continueCandidate, lectureProgress } from "./lecture-progress";
 
 function lecture(id: string, positionMs: number | null, durationMs = 1_000_000): StudentLectureSummary {
   return {
@@ -43,13 +43,39 @@ describe("continueCandidate", () => {
     expect(continueCandidate(lectures)?.id).toBe("half");
   });
 
-  it("falls back to the newest lecture when none is partly played", () => {
+  it("falls back to the newest unfinished lecture when none is partly played", () => {
     const lectures = [lecture("newest", null), lecture("done", 950_000), lecture("opened", 0)];
 
     expect(continueCandidate(lectures)?.id).toBe("newest");
   });
 
+  it("skips finished lectures when falling back", () => {
+    const lectures = [lecture("done", 950_000), lecture("opened", 0), lecture("new", null)];
+
+    expect(continueCandidate(lectures)?.id).toBe("opened");
+  });
+
+  it("is null when every lecture is finished", () => {
+    const lectures = [lecture("done", 950_000), lecture("also-done", 1_000_000)];
+
+    expect(continueCandidate(lectures)).toBeNull();
+  });
+
   it("is null with no lectures", () => {
     expect(continueCandidate([])).toBeNull();
+  });
+});
+
+describe("continueAction", () => {
+  it("starts a lecture never opened", () => {
+    expect(continueAction({ positionMs: null, durationMs: 1_000_000 })).toBe("start");
+  });
+
+  it("starts a lecture opened but played from 0", () => {
+    expect(continueAction({ positionMs: 0, durationMs: 1_000_000 })).toBe("start");
+  });
+
+  it("resumes a partly played lecture", () => {
+    expect(continueAction({ positionMs: 420_000, durationMs: 1_000_000 })).toBe("resume");
   });
 });

@@ -31,11 +31,11 @@ export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<
 /** The student's questions about shared lectures, newest first; questions from before lectures are left out. */
 export async function listMyQuestions(
   studentId: string,
-  options: { lectureId?: string } = {},
+  scope: { lectureId: string } | { classId: string },
 ): Promise<MyQuestionListItem[]> {
   const rows = await selectMyQuestions(
     studentId,
-    options.lectureId === undefined ? undefined : eq(questions.lectureId, options.lectureId),
+    "lectureId" in scope ? eq(questions.lectureId, scope.lectureId) : eq(lectures.classId, scope.classId),
   );
   return rows.map((row) => ({ ...toMyQuestion(row), lectureTitle: row.lectureTitle }));
 }

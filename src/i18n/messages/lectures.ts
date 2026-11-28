@@ -2,9 +2,8 @@ import type { Catalog } from "../catalog";
 
 const en = {
   listLabel: "Lectures",
-  subjectFilter: "Subject",
-  allSubjects: "All subjects",
   continueLabel: "Continue",
+  start: "Start",
   resume: "Resume",
   newBadge: "New",
   done: "Done",
@@ -13,16 +12,16 @@ const en = {
   thisWeek: "This week",
   lastWeek: "Last week",
   earlier: "Earlier",
-  noLecturesForSubject: "No lectures for this subject yet.",
   noLectures: "No lectures yet. When your teacher shares a lecture, it shows up here.",
-  openingLecture: "Opening your lecture…",
+  noLecturesFromTeacher: (teacherName: string) => `No lectures yet. ${teacherName}'s recordings appear here.`,
+  allCaughtUp: "You've finished every lecture. Pick one from the list to replay it.",
+  notMember: "You haven't joined this class. Ask your teacher for the class code.",
 };
 
 const hi: typeof en = {
   listLabel: "लेक्चर",
-  subjectFilter: "विषय",
-  allSubjects: "सभी विषय",
   continueLabel: "जारी रखें",
+  start: "शुरू करें",
   resume: "आगे सुनें",
   newBadge: "नया",
   done: "पूरा",
@@ -31,9 +30,10 @@ const hi: typeof en = {
   thisWeek: "इस हफ़्ते",
   lastWeek: "पिछले हफ़्ते",
   earlier: "पहले",
-  noLecturesForSubject: "इस विषय का अभी कोई लेक्चर नहीं है।",
   noLectures: "अभी कोई लेक्चर नहीं है। जब आपके टीचर कोई लेक्चर शेयर करेंगे, तो वह यहाँ दिखेगा।",
-  openingLecture: "आपका लेक्चर खुल रहा है…",
+  noLecturesFromTeacher: (teacherName: string) => `अभी कोई लेक्चर नहीं है। ${teacherName} की रिकॉर्डिंग यहाँ दिखेंगी।`,
+  allCaughtUp: "आपने सारे लेक्चर पूरे कर लिए हैं। दोबारा सुनने के लिए लिस्ट से कोई भी लेक्चर चुनें।",
+  notMember: "आपने यह क्लास जॉइन नहीं की है। क्लास कोड के लिए अपने टीचर से पूछें।",
 };
 
 export const lecturesMessages: Catalog<typeof en> = { en, hi };

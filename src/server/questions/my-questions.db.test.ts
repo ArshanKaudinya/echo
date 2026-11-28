@@ -92,7 +92,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       createdAt: new Date("2026-11-28T10:00:00.000Z"),
     });
 
-    expect(await listMyQuestions(student.id)).toEqual([
+    expect(await listMyQuestions(student.id, { classId: plants.classId })).toEqual([
       {
         id: newer.id,
         lectureId: plants.id,
@@ -155,7 +155,8 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         },
       ]);
 
-    const statuses = Object.fromEntries((await listMyQuestions(student.id)).map((question) => [question.id, question.status]));
+    const listed = await listMyQuestions(student.id, { classId: plants.classId });
+    const statuses = Object.fromEntries(listed.map((question) => [question.id, question.status]));
 
     expect(statuses).toEqual({ [cleared.id]: "cleared", [waiting.id]: "unclear" });
   });
@@ -168,7 +169,19 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
     await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: null });
     await createQuestion({ classId: plants.classId, studentId: classmate.id, lectureId: plants.id });
 
-    expect((await listMyQuestions(student.id)).map((question) => question.id)).toEqual([own.id]);
+    expect((await listMyQuestions(student.id, { classId: plants.classId })).map((question) => question.id)).toEqual([own.id]);
+  });
+
+  it("lists only the questions about the given class's lectures", async () => {
+    const student = await createUser("Aarav", "student");
+    const plants = await createLecture("Nutrition in Plants");
+    const fractions = await createLecture("Fractions");
+    const aboutPlants = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+    await createQuestion({ classId: fractions.classId, studentId: student.id, lectureId: fractions.id });
+
+    const listed = await listMyQuestions(student.id, { classId: plants.classId });
+
+    expect(listed.map((question) => question.id)).toEqual([aboutPlants.id]);
   });
 
   it("narrows the list to one lecture", async () => {

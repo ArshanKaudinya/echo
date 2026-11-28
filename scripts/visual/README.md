@@ -17,6 +17,6 @@ Screenshots of the app next to screenshots of the Lecture Replay prototype. Run 
    `npx tsx scripts/visual/populate.ts` creates Ms. Verma, Class 7-B · Science, Aarav Sharma and Priya, and a published four-segment "Nutrition in Plants". It saves the teacher's and Aarav's cookies to `scripts/visual/.sessions.json` (gitignored). Each run adds a new class; drop and recreate `echo_visual` for a clean slate.
 5. **Shoot** a screen:
    ```sh
-   npx tsx scripts/visual/shoot.ts --url http://localhost:3100/lectures --as student --width 375 --out /tmp/lectures@375.png [--full-page] [--wait-for "main"]
+   npx tsx scripts/visual/shoot.ts --url http://localhost:3100/classes --as student --width 375 --out /tmp/classes@375.png [--full-page] [--wait-for "main"]
    ```
    `shoot(browser, shot)` is exported for scripts that take many shots.

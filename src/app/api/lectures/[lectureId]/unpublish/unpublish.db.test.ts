@@ -257,7 +257,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/unpublish agai
     );
     const audio = await streamAudio(new Request("http://echo.test"), { params: Promise.resolve({ key: audioKey.split("/") }) });
     const view = await getStudentLectureView(lectureId, asker.userId);
-    const myQuestions = await listMyQuestions(asker.userId);
+    const myQuestions = await listMyQuestions(asker.userId, { classId });
     actAs(classmate);
     const voted = await vote(new Request("http://echo.test", { method: "PUT" }), { params: Promise.resolve({ doubtId }) });
 

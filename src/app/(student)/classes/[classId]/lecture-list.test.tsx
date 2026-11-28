@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudentLectureSummary } from "@/contracts/student";
 import { LectureList } from "./lecture-list";
@@ -34,8 +33,8 @@ describe("LectureList", () => {
       <LectureList
         lectures={[
           lecture({ id: "l1", title: "Nutrition in Plants", publishedAt: "2026-11-27T04:00:00.000Z" }),
-          lecture({ id: "l2", title: "Fractions", subject: "Maths", publishedAt: "2026-11-18T04:00:00.000Z" }),
-          lecture({ id: "l3", title: "Poems", subject: "English", publishedAt: "2026-10-01T04:00:00.000Z" }),
+          lecture({ id: "l2", title: "Fractions", publishedAt: "2026-11-18T04:00:00.000Z" }),
+          lecture({ id: "l3", title: "Poems", publishedAt: "2026-10-01T04:00:00.000Z" }),
         ]}
         selectedId={null}
         showContinue={false}
@@ -45,9 +44,9 @@ describe("LectureList", () => {
     const thisWeek = screen.getByText("This week").closest("section");
     const lastWeek = screen.getByText("Last week").closest("section");
     const earlier = screen.getByText("Earlier").closest("section");
-    expect(within(thisWeek!).getByRole("link", { name: /Nutrition in Plants/ }).getAttribute("href")).toBe("/lectures/l1");
-    expect(within(lastWeek!).getByRole("link", { name: /Fractions/ }).getAttribute("href")).toBe("/lectures/l2");
-    expect(within(earlier!).getByRole("link", { name: /Poems/ }).getAttribute("href")).toBe("/lectures/l3");
+    expect(within(thisWeek!).getByRole("link", { name: /Nutrition in Plants/ }).getAttribute("href")).toBe("/classes/class-1/lectures/l1");
+    expect(within(lastWeek!).getByRole("link", { name: /Fractions/ }).getAttribute("href")).toBe("/classes/class-1/lectures/l2");
+    expect(within(earlier!).getByRole("link", { name: /Poems/ }).getAttribute("href")).toBe("/classes/class-1/lectures/l3");
   });
 
   it("labels the week groups without headings, so a lecture's own heading comes first beside the list", () => {
@@ -63,19 +62,19 @@ describe("LectureList", () => {
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("shows the meta line, leaving out a missing subject", () => {
+  it("shows each lecture's date and length, without the class's subject", () => {
     render(
       <LectureList
         lectures={[
           lecture({ id: "l1", title: "Nutrition in Plants", publishedAt: "2026-11-10T04:00:00.000Z", durationMs: 2_520_000 }),
-          lecture({ id: "l2", title: "Assembly talk", subject: null, publishedAt: "2026-11-11T04:00:00.000Z", durationMs: 600_000 }),
+          lecture({ id: "l2", title: "Assembly talk", publishedAt: "2026-11-11T04:00:00.000Z", durationMs: 600_000 }),
         ]}
         selectedId={null}
         showContinue={false}
       />,
     );
 
-    expect(screen.getByText("Science · 10 Nov · 42 min")).toBeDefined();
+    expect(screen.getByText("10 Nov · 42 min")).toBeDefined();
     expect(screen.getByText("11 Nov · 10 min")).toBeDefined();
   });
 
@@ -115,53 +114,6 @@ describe("LectureList", () => {
     expect(screen.getByRole("link", { name: /Nutrition in Plants/ }).hasAttribute("aria-current")).toBe(false);
   });
 
-  it("filters by subject and hides the Continue card unless all subjects are shown", async () => {
-    const user = userEvent.setup();
-    render(
-      <LectureList
-        lectures={[
-          lecture({ id: "l1", title: "Nutrition in Plants", subject: "Science", positionMs: 600_000 }),
-          lecture({ id: "l2", title: "Fractions", subject: "Maths" }),
-        ]}
-        selectedId={null}
-        showContinue
-      />,
-    );
-
-    expect(screen.getByRole("heading", { name: "Continue" })).toBeDefined();
-
-    await user.click(screen.getByRole("combobox", { name: "Subject" }));
-    await user.click(screen.getByRole("option", { name: "Maths" }));
-
-    expect(screen.getByRole("link", { name: /Fractions/ })).toBeDefined();
-    expect(screen.queryByRole("link", { name: /Nutrition in Plants/ })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Continue" })).toBeNull();
-  });
-
-  it("offers All subjects and each distinct subject in alphabetical order", async () => {
-    const user = userEvent.setup();
-    render(
-      <LectureList
-        lectures={[
-          lecture({ id: "l1", title: "A", subject: "Science" }),
-          lecture({ id: "l2", title: "B", subject: "Maths" }),
-          lecture({ id: "l3", title: "C", subject: "Science" }),
-          lecture({ id: "l4", title: "D", subject: null }),
-        ]}
-        selectedId={null}
-        showContinue={false}
-      />,
-    );
-
-    await user.click(screen.getByRole("combobox", { name: "Subject" }));
-
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "All subjects",
-      "Maths",
-      "Science",
-    ]);
-  });
-
   it("points the Continue card at the newest partly played lecture", () => {
     render(
       <LectureList
@@ -175,7 +127,7 @@ describe("LectureList", () => {
     );
 
     const resume = screen.getByRole("link", { name: "Resume" });
-    expect(resume.getAttribute("href")).toBe("/lectures/l2");
+    expect(resume.getAttribute("href")).toBe("/classes/class-1/lectures/l2");
     expect(screen.getByText("4:20 / 42:00")).toBeDefined();
   });
 
@@ -183,6 +135,5 @@ describe("LectureList", () => {
     render(<LectureList lectures={[]} selectedId={null} showContinue />);
 
     expect(screen.getByText("No lectures yet. When your teacher shares a lecture, it shows up here.")).toBeDefined();
-    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

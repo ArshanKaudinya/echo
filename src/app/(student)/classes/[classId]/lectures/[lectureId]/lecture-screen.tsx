@@ -7,7 +7,7 @@ import type { MyQuestion, StudentLectureSummary, StudentLectureView } from "@/co
 import { cx } from "@/components/ui/cx";
 import { EmptyHint } from "@/components/ui/empty-hint";
 import { useMessages } from "@/i18n/i18n-provider";
-import { LectureList } from "../lecture-list";
+import { LectureList } from "../../lecture-list";
 import { AskBar, AskContextRow } from "./ask-bar";
 import { AskForm } from "./ask-form";
 import { ClassDoubtsSheet } from "./class-doubts-sheet";

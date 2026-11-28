@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { LectureStatus, Role } from "@/contracts/enums";
 import { getDb, getPool } from "@/db/client";
 import { classes, lectureProgress, lectures, memberships, segments, users } from "@/db/schema";
-import { findStudentLecture, listStudentLectures } from "./student-lectures";
+import { findStudentLecture, listClassLectures, listStudentLectures } from "./student-lectures";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -102,6 +102,31 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
         positionMs: 42_000,
       },
     ]);
+  });
+
+  it("lists only the given class's lectures, newest first", async () => {
+    const teacherId = await createUser("Mrs Iyer", "teacher");
+    const studentId = await createUser("Asha", "student");
+    const chemistryId = await createClass(teacherId, "Class 10 B", "Chemistry");
+    const physicsId = await createClass(teacherId, "Class 10 B Physics", null);
+    await join(studentId, chemistryId);
+    await join(studentId, physicsId);
+    const olderId = await createLecture(chemistryId, "Le Chatelier's Principle", "published", new Date("2026-11-20T09:00:00Z"));
+    const newerId = await createLecture(chemistryId, "Catalysts", "published", new Date("2026-11-24T09:00:00Z"));
+    await createLecture(physicsId, "Newton's Third Law", "published", new Date("2026-11-25T09:00:00Z"));
+
+    const listed = await listClassLectures(studentId, chemistryId);
+
+    expect(listed.map((lecture) => lecture.id)).toEqual([newerId, olderId]);
+  });
+
+  it("lists no lectures of a class the student hasn't joined", async () => {
+    const teacherId = await createUser("Mrs Iyer", "teacher");
+    const outsiderId = await createUser("Ravi", "student");
+    const classId = await createClass(teacherId, "Class 10 B", "Chemistry");
+    await createLecture(classId, "Le Chatelier's Principle", "published", new Date("2026-11-20T09:00:00Z"));
+
+    expect(await listClassLectures(outsiderId, classId)).toEqual([]);
   });
 
   it("hides draft and recording lectures", async () => {

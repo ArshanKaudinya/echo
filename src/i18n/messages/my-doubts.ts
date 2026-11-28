@@ -9,7 +9,7 @@ const en = {
   statusResolved: "Understood",
   statusUnclear: "In class doubts",
   statusCleared: "Taken up in class",
-  empty: "No doubts yet. Open a lecture, tap a line, and ask.",
+  empty: (className: string) => `No doubts in ${className} yet. Open a lecture, tap a line, and ask.`,
 };
 
 export const myDoubtsMessages: Catalog<typeof en> = {
@@ -23,6 +23,7 @@ export const myDoubtsMessages: Catalog<typeof en> = {
     statusResolved: "समझ आ गया",
     statusUnclear: "क्लास डाउट में",
     statusCleared: "क्लास में लिया गया",
-    empty: "अभी कोई डाउट नहीं है। कोई लेक्चर खोलें, किसी लाइन पर टैप करें और पूछें।",
+    empty: (className: string) =>
+      `${className} में अभी कोई डाउट नहीं है। कोई लेक्चर खोलें, किसी लाइन पर टैप करें और पूछें।`,
   },
 };

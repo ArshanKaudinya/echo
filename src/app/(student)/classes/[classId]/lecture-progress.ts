@@ -13,7 +13,17 @@ export function lectureProgress({ positionMs, durationMs }: ProgressFields): Lec
   return "opened";
 }
 
-/** The newest partly played lecture, else the newest lecture. Expects lectures newest first. */
+/** The newest partly played lecture, else the newest unfinished one; never a finished one. Expects lectures newest first. */
 export function continueCandidate(lectures: readonly StudentLectureSummary[]): StudentLectureSummary | null {
-  return lectures.find((lecture) => lectureProgress(lecture) === "partlyPlayed") ?? lectures[0] ?? null;
+  return (
+    lectures.find((lecture) => lectureProgress(lecture) === "partlyPlayed") ??
+    lectures.find((lecture) => lectureProgress(lecture) !== "done") ??
+    null
+  );
+}
+
+export type ContinueAction = "start" | "resume";
+
+export function continueAction(lecture: ProgressFields): ContinueAction {
+  return lectureProgress(lecture) === "partlyPlayed" ? "resume" : "start";
 }

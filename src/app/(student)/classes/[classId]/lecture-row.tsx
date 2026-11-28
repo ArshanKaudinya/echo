@@ -12,17 +12,11 @@ const MS_PER_MINUTE = 60_000;
 export function LectureRow({ lecture, selected }: { lecture: StudentLectureSummary; selected: boolean }) {
   const t = useMessages().lectures;
   const progress = lectureProgress(lecture);
-  const meta = [
-    lecture.subject,
-    formatDayMonth(lecture.publishedAt),
-    t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE)),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [formatDayMonth(lecture.publishedAt), t.minutes(Math.round(lecture.durationMs / MS_PER_MINUTE))].join(" · ");
 
   return (
     <Link
-      href={`/lectures/${lecture.id}`}
+      href={`/classes/${lecture.classId}/lectures/${lecture.id}`}
       aria-current={selected ? "page" : undefined}
       className={cx(
         "relative flex w-full flex-col gap-1.5 overflow-hidden rounded-row p-3 text-ink no-underline hover:bg-surface",

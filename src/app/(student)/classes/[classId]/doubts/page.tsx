@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Id } from "@/contracts/common";
 import type { MyQuestionListItem, MyQuestionStatus } from "@/contracts/student";
 import { formatClock } from "@/app/_shared/format";
 import { Card } from "@/components/ui/card";
@@ -9,6 +12,7 @@ import { getMessages, type Messages } from "@/i18n/messages";
 import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
 import { listMyQuestions } from "@/server/questions/my-questions";
+import { listJoinedClasses } from "@/server/student/student-classes";
 import { groupMyDoubts, type MyDoubtGroup } from "./my-doubt-groups";
 
 type MyDoubtsMessages = Messages["myDoubts"];
@@ -20,9 +24,21 @@ const pillOfStatus: Record<MyQuestionStatus, PillVariant> = {
   cleared: "success",
 };
 
-export default async function MyDoubtsPage() {
+export async function generateMetadata(): Promise<Metadata> {
   const user = await requireSession();
-  const [questions, language] = await Promise.all([listMyQuestions(user.userId), viewerLanguage(user)]);
+  return { title: getMessages(await viewerLanguage(user)).myDoubts.title };
+}
+
+export default async function MyDoubtsPage({ params }: PageProps<"/classes/[classId]/doubts">) {
+  const [{ classId }, user] = await Promise.all([params, requireSession()]);
+  if (!Id.safeParse(classId).success) notFound();
+  const [classes, questions, language] = await Promise.all([
+    listJoinedClasses(user),
+    listMyQuestions(user.userId, { classId }),
+    viewerLanguage(user),
+  ]);
+  const joined = classes.find((candidate) => candidate.id === classId);
+  if (!joined) notFound();
   const { myDoubts } = getMessages(language);
   const groups = groupMyDoubts(questions);
   const groupLabel: Record<MyDoubtGroup, string> = {
@@ -34,9 +50,9 @@ export default async function MyDoubtsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-180 flex-col gap-5.5 px-4 pt-6 pb-10">
-        <h1 className="hidden font-serif text-28 font-semibold sm:block">{myDoubts.title}</h1>
+        <h1 className="font-serif text-24 font-semibold sm:text-28">{myDoubts.title}</h1>
         {groups.length === 0 ? (
-          <EmptyHint size={16}>{myDoubts.empty}</EmptyHint>
+          <EmptyHint size={16}>{myDoubts.empty(joined.subject ?? joined.name)}</EmptyHint>
         ) : (
           groups.map(({ group, questions: grouped }) => (
             <section key={group} className="flex flex-col gap-2">
@@ -47,7 +63,7 @@ export default async function MyDoubtsPage() {
                 <ul>
                   {grouped.map((question) => (
                     <li key={question.id} className="border-t border-row-line first:border-t-0">
-                      <MyDoubtRow question={question} messages={myDoubts} />
+                      <MyDoubtRow classId={classId} question={question} messages={myDoubts} />
                     </li>
                   ))}
                 </ul>
@@ -60,7 +76,9 @@ export default async function MyDoubtsPage() {
   );
 }
 
-function MyDoubtRow({ question, messages }: { question: MyQuestionListItem; messages: MyDoubtsMessages }) {
+type MyDoubtRowProps = { classId: string; question: MyQuestionListItem; messages: MyDoubtsMessages };
+
+function MyDoubtRow({ classId, question, messages }: MyDoubtRowProps) {
   const statusLabel: Record<MyQuestionStatus, string> = {
     answered: messages.statusAnswered,
     resolved: messages.statusResolved,
@@ -74,7 +92,7 @@ function MyDoubtRow({ question, messages }: { question: MyQuestionListItem; mess
 
   return (
     <Link
-      href={`/lectures/${question.lectureId}?doubt=${question.id}${lineQuery}`}
+      href={`/classes/${classId}/lectures/${question.lectureId}?doubt=${question.id}${lineQuery}`}
       className="flex flex-col gap-1.5 bg-surface px-4 py-3.5 no-underline hover:bg-canvas"
     >
       <span className="text-16 leading-snug font-semibold">{question.text}</span>
