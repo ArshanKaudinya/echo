@@ -8,9 +8,9 @@ Screens don't fetch their first view through these routes: pages read through `s
 
 - **Errors** are `ApiError` (`src/contracts/common.ts`): `{ "error": { "code", "message" } }`. `message` is written for the user and safe to show.
 - **Auth.** The session is the `echo_session` cookie set by `POST /api/session`. A missing or invalid session is 401 `unauthenticated`.
-- **Role.** A route for the other role is 403 `forbidden`. The one exception is `DELETE /api/lectures/[lectureId]`, which answers 404 to a student.
+- **Role.** A route for the other role is 403 `forbidden`. The exceptions are `DELETE /api/lectures/[lectureId]` and `PATCH /api/classes/[classId]`, which answer 404 to a student.
 - **Ownership.** "Teacher" below means the teacher of the class; "member" means a student who has joined it. An id that is malformed, unknown, or not visible to the caller is 404 `not_found`; the API never says which.
-- **Students and lectures.** Students see only `published` lectures, and only in classes they joined.
+- **Students and lectures.** Students see only `published` lectures, and only in classes they joined. While a lecture is unshared, every student route about it, its doubts or questions on it is 404; sharing it again restores them.
 - **Unexpected failures** (every route except `GET /api/health` and `DELETE /api/session`): 503 `database_unavailable` when the database is unreachable, 401 `unauthenticated` (cookie cleared) when the session's user no longer exists, else 500 `internal`. See [ARCHITECTURE.md](ARCHITECTURE.md#error-mapping).
 - **Provider keys.** A missing key is 503 `key_not_set` with a message naming the variable; a provider failure is 502 `provider_error`.
 - **Rate limits** return 429 `rate_limited`. Limits are in [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits).
@@ -35,7 +35,9 @@ Contracts: `src/contracts/classes.ts`.
 | --- | --- | --- | --- | --- |
 | GET | `/api/classes` | Signed in | → `200 ListClassesResponse`: classes the teacher teaches, or the student has joined | |
 | POST | `/api/classes` | Teacher | `CreateClassRequest` (`name`, optional `subject`) → `201 CreateClassResponse` with a new 6-character code | 400; 403 |
-| POST | `/api/classes/join` | Student | `JoinClassRequest` (code is trimmed and upper-cased) → `200 JoinClassResponse`. Joining twice is a no-op. | 400; 403; 404 "No class has that code." |
+| POST | `/api/classes/join` | Student | `JoinClassRequest` (code is trimmed and upper-cased) → `200 JoinClassResponse`. Joining twice is a no-op that reports `alreadyMember: true`. | 400; 403; 404 "No class has that code." |
+| PATCH | `/api/classes/[classId]` | Teacher | `UpdateClassRequest` (`name`, `subject` or null to clear it; both trimmed) → `200 UpdateClassResponse`. The code doesn't change. | 400; 404 (also for students) |
+| DELETE | `/api/classes/[classId]/membership` | Member | → `204`. Deletes only the membership; the student's questions, doubts, votes and progress stay. | 403; 404 when not a member |
 
 ## Recording and publishing
 
@@ -47,7 +49,9 @@ Contracts: `src/contracts/lectures.ts`, `src/contracts/segments.ts`, `src/contra
 | POST | `/api/lectures/[lectureId]/segments` | Teacher. Rate limit `segmentUpload`. | Multipart: `audio` file plus `UploadSegmentFields` (`position`, `startMs`, `endMs`) → `200 UploadSegmentResponse`: the segment, its transcription outcome and its transcript lines. Uploading a position again returns the saved segment, transcribing it if it never was. | 400 (fields missing, `endMs` before `startMs`, not audio, empty); 403; 404; 409 "This lecture is already published."; 413; 429; 502 when storage fails |
 | POST | `/api/lectures/[lectureId]/end` | Teacher | → `200 LectureResponse`; `recording` becomes `draft`, other statuses are returned unchanged | 403; 404 |
 | POST | `/api/lectures/[lectureId]/publish` | Teacher. Rate limit `teacherModelCall`. | → `200 LectureResponse`, status `published`. Embeds segments that have text but no embedding; publishing again repairs gaps. Builds the glossary after the response. | 403; 404; 409 "End the class before publishing it."; 429; 503 `key_not_set` (embeddings; stays a draft); 502 |
+| POST | `/api/lectures/[lectureId]/unpublish` | Teacher | → `200 LectureResponse`; `published` becomes `draft` with `publishedAt` null, and students stop seeing it. Questions, doubts and progress are kept; the lecture's glossary is dropped and rebuilt when it is published again. | 403; 404; 409 "This lecture isn't shared." |
 | GET | `/api/lectures/[lectureId]` | Teacher, or member when published | → `200 GetLectureResponse` (lecture and its segments in order) | 404 |
+| PATCH | `/api/lectures/[lectureId]` | Teacher | `UpdateLectureRequest` (`topic`, trimmed) → `200 LectureResponse`; any status | 400; 403; 404 |
 | DELETE | `/api/lectures/[lectureId]` | Teacher | → `204`. Discards a `recording` or `draft` lecture with its audio, segments and lines. | 404 (also for students); 409 "Shared lectures can't be discarded." |
 | DELETE | `/api/segments/[segmentId]` | Teacher | → `204`, deletes the segment, its lines and its audio. The app doesn't call it; the e2e scripts use it to clean up. | 403; 404 |
 | GET | `/api/audio/[...key]` | Signed in, and the key's lecture is visible to the caller | Optional `Range: bytes=start-end` → `200` or `206` audio with `Accept-Ranges`, `Content-Range`, `Cache-Control: private` | 400 invalid key; 404; 416 with `Content-Range: bytes */size`; 502 when storage fails |

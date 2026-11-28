@@ -3,7 +3,7 @@ import { and, desc, eq, exists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ClassDoubt } from "@/contracts/student";
 import { getDb } from "@/db/client";
-import { doubtVotes, doubts, memberships, questions, transcriptLines } from "@/db/schema";
+import { doubtVotes, doubts, lectures, memberships, questions, transcriptLines } from "@/db/schema";
 
 const CLASS_DOUBT_LIMIT = 100;
 
@@ -60,12 +60,16 @@ export async function findClassDoubt(doubtId: string, viewerId: string): Promise
 
 export type SetVoteOutcome = { kind: "updated"; doubt: ClassDoubt } | { kind: "doubt_not_found" } | { kind: "own_doubt" };
 
-/** Votes are for classmates: members of the doubt's class other than its author. Both directions are idempotent. */
+/**
+ * Votes are for classmates: members of the doubt's class other than its author, while its lecture is shared. Both
+ * directions are idempotent.
+ */
 export async function setVote(doubtId: string, studentId: string, voted: boolean): Promise<SetVoteOutcome> {
   const [doubt] = await getDb()
     .select({ postedByStudent: sql<boolean>`${doubts.authorId} = ${studentId}` })
     .from(doubts)
     .innerJoin(memberships, and(eq(memberships.classId, doubts.classId), eq(memberships.userId, studentId)))
+    .innerJoin(lectures, and(eq(lectures.id, doubts.lectureId), eq(lectures.status, "published")))
     .where(eq(doubts.id, doubtId))
     .limit(1);
   if (!doubt) return { kind: "doubt_not_found" };

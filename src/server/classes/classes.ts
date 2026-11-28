@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { ClassSummary } from "@/contracts/classes";
 import type { SessionUser } from "@/contracts/session";
 import { getDb } from "@/db/client";
@@ -77,4 +77,35 @@ export async function joinClassByCode(
     .onConflictDoNothing()
     .returning({ classId: memberships.classId });
   return { class: found, alreadyMember: inserted.length === 0 };
+}
+
+/** Resolves null when the class doesn't exist or isn't the teacher's. */
+export async function updateClass(
+  teacher: SessionUser,
+  classId: string,
+  { name, subject }: { name: string; subject: string | null },
+): Promise<ClassSummary | null> {
+  const [updated] = await getDb()
+    .update(classes)
+    .set({ name, subject })
+    .where(and(eq(classes.id, classId), eq(classes.teacherId, teacher.userId)))
+    .returning({ id: classes.id, name: classes.name, subject: classes.subject, code: classes.code });
+  return updated ? { ...updated, teacherName: teacher.name } : null;
+}
+
+/** Removes only the membership; the student's questions, doubts, votes and progress stay. Resolves false when they weren't a member. */
+export async function leaveClass(student: SessionUser, classId: string): Promise<boolean> {
+  const removed = await getDb()
+    .delete(memberships)
+    .where(and(eq(memberships.classId, classId), eq(memberships.userId, student.userId)))
+    .returning({ classId: memberships.classId });
+  return removed.length > 0;
+}
+
+export async function countClassMembers(classId: string): Promise<number> {
+  const [row] = await getDb()
+    .select({ count: sql<number>`count(*)::int` })
+    .from(memberships)
+    .where(eq(memberships.classId, classId));
+  return row?.count ?? 0;
 }

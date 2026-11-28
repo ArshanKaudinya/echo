@@ -81,7 +81,7 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 
 ### Where students got stuck
 
-`teacher/lecture-overview.ts` `getLectureOverview` builds the teacher's Overview tab in one round of parallel queries:
+`teacher/lecture-overview.ts` `getLectureOverview` builds the teacher's Overview tab in parallel queries; only the member count (`classes/classes.ts` `countClassMembers`) waits for the lecture's row:
 
 1. **Asks per line** (`lectures/line-ask-counts.ts`): every question on the lecture counts once, at its context line, or its cited line when it has none. Students and teachers see the same numbers.
 2. **Stuck by minute** (`teacher/stuck-by-minute.ts`): one bin per started minute of the lecture. Each line adds its asks to its own minute and `STUCK_SPILL` (0.35) of them to each neighbouring minute.
@@ -102,6 +102,13 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 ### Discard
 
 `DELETE /api/lectures/[lectureId]` → `lectures/discard-lecture.ts`. In one transaction it locks the lecture row (the same lock publish and upload take), refuses a published lecture (409), deletes every segment's audio from storage, then deletes the lecture; segments and lines go by cascade. If storage fails, the lecture stays and can be discarded again. The record screen also forgets the lecture's chunks in IndexedDB.
+
+### Rename, unshare and leave
+
+- `PATCH /api/classes/[classId]` → `classes/classes.ts` `updateClass`: one update guarded by the class's teacher; anyone else gets 404.
+- `PATCH /api/lectures/[lectureId]` → `lectures/rename-lecture.ts`: renames the teacher's lecture in any status.
+- `POST /api/lectures/[lectureId]/unpublish` → `lectures/unpublish-lecture.ts`: under the lecture row lock, moves `published` back to `draft`, clears `published_at` and `glossary_built_at`, and deletes the lecture's glossary terms so another lecture can own them. Questions, doubts and progress stay; publishing again embeds only what is missing and rebuilds the glossary.
+- `DELETE /api/classes/[classId]/membership` → `classes/classes.ts` `leaveClass`: deletes only the membership row; the student's questions, doubts and progress stay, and the class's lectures answer 404 to them because access needs membership.
 
 ## Data model
 

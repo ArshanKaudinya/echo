@@ -28,7 +28,7 @@ export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<
   return { id: row.id, createdAt: row.createdAt.toISOString() };
 }
 
-/** The student's questions about lectures, newest first; questions from before lectures are left out. */
+/** The student's questions about shared lectures, newest first; questions from before lectures are left out. */
 export async function listMyQuestions(
   studentId: string,
   options: { lectureId?: string } = {},
@@ -48,7 +48,10 @@ export async function findMyQuestion(questionId: string, studentId: string): Pro
 const contextLines = alias(transcriptLines, "context_line");
 const citedLines = alias(transcriptLines, "cited_line");
 
-/** The inner join on lectures leaves out questions asked before questions were tied to a lecture. */
+/**
+ * The inner join on lectures leaves out questions asked before questions were tied to a lecture. Questions about a
+ * lecture the teacher stopped sharing are hidden until it is shared again.
+ */
 function selectMyQuestions(studentId: string, condition: SQL | undefined) {
   return getDb()
     .select({
@@ -72,7 +75,7 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
     .leftJoin(contextLines, eq(contextLines.id, questions.contextLineId))
     .leftJoin(citedLines, eq(citedLines.id, questions.citedLineId))
     .leftJoin(doubts, eq(doubts.questionId, questions.id))
-    .where(and(eq(questions.studentId, studentId), condition))
+    .where(and(eq(questions.studentId, studentId), eq(lectures.status, "published"), condition))
     .orderBy(desc(questions.createdAt), desc(questions.id));
 }
 

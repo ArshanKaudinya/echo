@@ -4,6 +4,7 @@ import { STUCK_TOP_MOMENTS } from "@/contracts/enums";
 import type { LectureOverview, TeacherLine } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { lectureProgress, lectures, memberships, transcriptLines } from "@/db/schema";
+import { countClassMembers } from "@/server/classes/classes";
 import { countAsksByLine } from "@/server/lectures/line-ask-counts";
 import { stuckByMinute } from "./stuck-by-minute";
 import { listTeacherClassDoubts } from "./teacher-class-doubts";
@@ -13,9 +14,12 @@ const rowCount = sql<number>`count(*)::int`;
 
 /** The caller has checked that the viewer teaches the lecture's class. */
 export async function getLectureOverview(lectureId: string): Promise<LectureOverview | null> {
-  const [[lectureRow], memberCount, listenedCount, lineRows, asksByLine, classDoubts] = await Promise.all([
-    selectTeacherLectureSummaries().where(eq(lectures.id, lectureId)),
-    countMembers(lectureId),
+  const lectureRowQuery = selectTeacherLectureSummaries()
+    .where(eq(lectures.id, lectureId))
+    .then(([row]) => row);
+  const [lectureRow, memberCount, listenedCount, lineRows, asksByLine, classDoubts] = await Promise.all([
+    lectureRowQuery,
+    lectureRowQuery.then((row) => (row ? countClassMembers(row.classId) : 0)),
     countListeners(lectureId),
     getDb()
       .select({
@@ -50,15 +54,6 @@ function mostAskedLines(lines: TeacherLine[]): TeacherLine[] {
     .filter((line) => line.askCount > 0)
     .toSorted((a, b) => b.askCount - a.askCount || a.startMs - b.startMs)
     .slice(0, STUCK_TOP_MOMENTS);
-}
-
-async function countMembers(lectureId: string): Promise<number> {
-  const [row] = await getDb()
-    .select({ count: rowCount })
-    .from(memberships)
-    .innerJoin(lectures, eq(lectures.classId, memberships.classId))
-    .where(eq(lectures.id, lectureId));
-  return row?.count ?? 0;
 }
 
 /** Members who have played some of the lecture; people who have since left the class don't count. */
