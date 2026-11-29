@@ -13,7 +13,7 @@ export function useSignOut(): { signOut: () => void; isSigningOut: boolean } {
     signOut: () =>
       startTransition(async () => {
         await signOut();
-        window.location.assign("/");
+        window.location.assign(new URL("/", window.location.origin));
       }),
   };
 }
