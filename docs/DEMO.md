@@ -1,35 +1,33 @@
 # Demo
 
-A 4-minute walkthrough for judges, on https://echo-pi-eight.vercel.app, with two devices:
+A two-minute walkthrough for judges: a student replays a class, asks about it aloud, gets help that stays private until they choose to share, and tries a new example; the teacher sees the shared doubt without a name.
 
-- **Laptop (teacher),** screen shared. Chrome has two windows: a normal window signed in as the teacher, and a private window for the sign-in page.
-- **Phone (student),** mirrored or held up to the camera. It starts signed out, with a chat open (WhatsApp, Telegram or email to yourself) that the laptop can send a link to.
+The demo runs on a **prepared lecture**, recorded and shared before the clock starts. Recording live is not part of the two minutes.
+
+Run it on a deployment of this branch (production is https://echo-pi-eight.vercel.app), with two devices:
+
+- **Laptop (teacher),** screen shared, signed in as the teacher.
+- **Phone (student),** mirrored or held up to the camera, signed in as a student. Asking aloud needs its microphone.
 
 ## Before the clock starts
 
-1. **Teacher (laptop, normal window):** sign in as Teacher, "Mrs Sharma". Create a class: name "Class 12", subject "Chemistry". Record and share the backup lecture there with the script below. Open **Record** once so Chrome asks for microphone permission now, not during the demo. Stay signed in: signing out loses the classes. Leave the window on `/teach` (**Your classes**, one card).
-2. **Laptop, private window:** open https://echo-pi-eight.vercel.app. This is the sign-in page the judges see first.
-3. **Phone:** clear Echo's site data so it is signed out, and open the chat with the laptop.
+1. **Teacher (laptop):** sign in as Teacher, "Mrs Sharma". Create a class: name "Class 12", subject "Chemistry". **Record** → topic "Chemical equilibrium" → speak the lecture script below (about 50 seconds) → stop. On the review card, wait until every part is received and captioned (tap **Retry captions** if one isn't), then tap **Share with Class 12**. Stay signed in: signing out loses the class.
+2. **Teacher:** on the lecture's Overview, tap **Add a practice question**. Question: "If we keep removing ammonia as it forms, which way does the equilibrium shift?" Answer: "Towards ammonia: the system makes more of what was taken away." **Save**. Leave the laptop on the class page, where **Doubts to take up in class** will show the shared doubt.
+3. **Phone:** sign in as Student, "Aarav", and join Class 12 with its code (the class page's **Show to class** shows it). Open the lecture once, dismiss "Tap a sentence to replay it or ask" with **Got it**, tap the mic and stay silent, then tap **Stop**, so the browser asks for the microphone now (a silent recording isn't sent). Go back to the class page.
 
-## The 4 minutes
+## The two minutes
 
 | Time | Who | Do | Say |
 | --- | --- | --- | --- |
-| 0:00 | Laptop, private window | The sign-in page: tagline and **How it works**. | "Echo turns every class into something a student can replay and question. The teacher records; students replay any line and ask." |
-| 0:15 | Teacher | Switch to the teacher window: **Your classes**. Tap **New class** → name "Class 11", subject "Chemistry" → **Create class**. The class page shows the code and "No students yet". | "A teacher creates a class in two fields." |
-| 0:30 | Teacher | Tap **Share invite link**. Pick the chat in the share sheet, or, where there is none, the toast says "Invite link copied." and you paste it into the chat. | "Students join with a link or the 6-character code. No accounts, no app store." |
-| 0:45 | Teacher | **Record** → topic "Chemical equilibrium" → tap the record button. Speak the script for about 50 seconds. Lines appear under **Live transcript** as each 30-second part is transcribed. | "Echo records in 30-second parts and transcribes each one while the class goes on." |
-| 1:40 | Teacher | Tap stop. "Making the transcript…", then the review card. Tap **Share with Class 11**, then **View lecture**. | "The teacher checks the transcript and shares it. Students see nothing until then." |
-| 1:50 | Teacher | On the lecture, ⋯ → **Rename** → "Le Chatelier's principle" → **Save**. | "Titles, sharing and drafts stay in the teacher's hands: rename, unshare or discard from here." |
-| 2:00 | Phone | Tap the link in the chat. Echo opens on sign-in, because the phone is signed out. Sign in as Student, "Aarav". Echo opens **Join your class** with the code filled in and **Join** focused. Tap **Join**. The toast says "Joined Class 11." and the class opens, with the lecture marked **New**. | "The link survives sign-in: one tap, a name, and the student is in the class." |
-| 2:25 | Phone | Open the lecture and press play. The highlighted line follows the audio. Tap the line about pressure → **Ask about this**. Type "Why does it shift towards ammonia?" and tap **Ask**. | "Students replay the class as a notebook. Any line can be questioned, and Echo knows which line you mean." |
-| 2:45 | Phone | The answer appears with the line it came from. Tap **Hear it from class**. | "The answer comes only from this teacher's lecture, and it plays the teacher saying it." |
-| 2:55 | Phone | Tap **Still unclear**. The toast says it was added to the class doubts anonymously. | "If it still doesn't make sense, it goes to the class doubts without a name." |
-| 3:05 | Teacher | Reload the lecture page. Show **Where students got stuck**, **Most-asked moments** ("Asked once") and **Class doubts, by votes**. Tick **Taken up in class**. | "The teacher sees where the class got stuck, as counts, never names, and ticks off what they covered." |
-| 3:25 | Both | **Teacher:** class switcher → **Class 12** → **Show code**. **Phone:** back to the class, class switcher → **Join a class**, type the code shown on the laptop, **Join**. Class 12 opens. | "A student can be in every class they take." |
-| 3:45 | Phone | Tap **My doubts**, then switch the class in the header to **Class 11**: still on My doubts, and the doubt reads **Taken up in class**. Tap **Echo** at the top left: **Your classes**, with both classes. | "The student knows the teacher took it up, and every class is one tap from home." |
+| 0:00 | Phone | Open "Chemical equilibrium". Tap the line about pressure, then **Play from here**. Let one sentence play, then pause. | "Every class becomes a notebook the student can replay, in the teacher's own voice." |
+| 0:15 | Phone | In the ask bar, set the answer-language chip to **Hinglish**. Tap the same line → **Ask about this**. Tap the mic and ask aloud: "Pressure badhane se equilibrium ammonia ki taraf kyun jaata hai?" Tap **Stop**. The words land in the field; fix any word, then tap **Ask**. | "Students ask the way they talk, in Hinglish, and can fix what Echo heard before asking." |
+| 0:40 | Phone | The answer card: a Hinglish answer, the teacher's line quoted, and **Hear it from class**. Tap it: the teacher says the line. | "The answer comes only from this lecture, and shows the exact line it came from." |
+| 0:55 | Phone | Type "Who invented the telephone?" and tap **Ask**. The card says **Not in this lecture** and offers **Ask my class without my name**. | "When the lecture doesn't cover it, Echo says so instead of making something up." |
+| 1:10 | Phone | Tap back (←), then **My doubts**, then the Hinglish question: the lecture opens on its answer. Tap **Still unclear**: "Only you can see that." Tap **Ask my class without my name**, adjust the wording, tap **Add to class doubts**. | "Still unclear stays private. Sharing is the student's choice, and it never carries their name." |
+| 1:30 | Laptop | Reload the class page. Under **Doubts to take up in class**, the doubt shows with the time and the start of the line it was asked about. | "The teacher sees what to take up, and exactly where in the lecture, but never who asked." |
+| 1:40 | Phone | Scroll to the end of the transcript: **Try a new example**. Type or say an answer, tap **Check my answer**. "You wrote" and **Teacher's answer** appear; under "How did yours compare?" tap **Got it** or **Partly**. | "The student tries first, then sees the teacher's answer. That's how they find out if they really understood." |
 
-If there is time: in **Settings**, set the app language to **हिंदी** and **Answers to my doubts** to **Hinglish**, then ask **Give me an example** on any line.
+If there is time: reload the lecture's Overview on the laptop to show the practice counts ("1 tried · 1 got it · …") and **Questions by minute**.
 
 ### Lecture script (about 50 seconds)
 
@@ -41,26 +39,21 @@ Speak naturally and say the named terms clearly.
 
 | Problem | What you see | Fallback |
 | --- | --- | --- |
-| `DEEPGRAM_API_KEY` missing | The record screen shows "Speech-to-text key not set". Parts save their audio but no lines appear. The mic in the ask bar says to type instead. | Switch to the backup lecture (below). Type questions. |
-| `GEMINI_API_KEY` missing | **Share** fails with "Embeddings key not set (GEMINI_API_KEY)… It stays a draft." Asking shows "Embeddings key not set… Echo can't answer until it is added." | Fix the key and redeploy before the demo; there is no way round it live. |
-| Gemini busy or rate-limited | "Echo couldn't answer just now. Please ask again." | Ask again after a few seconds. |
-| The answer says the lecture doesn't cover it | No cited line; **Hear it from class** plays the line you asked about. | Ask about a line you actually taught. |
-| Network drops while recording | Parts show as still sending. After 4 failures on one part, **Finish without the last part(s)** appears. | Keep talking; parts wait in the browser and resend. Tap Finish if needed and share. |
-| The teacher's chart is empty | The page was rendered before the question. | Reload the lecture page. |
-| Live recording fails | | Carry on with the invite link. After the student joins Class 11 (2:00), do the 3:25 step (Show code for Class 12, the student joins it) and continue from 2:25 in the backup lecture. |
-| The link doesn't reach the phone | | Tap **Show code** on the class page. On the phone, open Echo, sign in as a student and type the code on **Join your class**. |
-| The phone was already signed in with a stale cookie | Sign-in opens without the code. | Sign in, then type the code from **Show code**. |
+| `DEEPGRAM_API_KEY` missing | The mic says "Speech-to-text key not set, so type your doubt instead." | Type the Hinglish question. |
+| `GEMINI_API_KEY` missing | "AI key not set, so Echo can't answer doubts yet." Sharing the lecture also failed beforehand. | Fix the key and redeploy before the demo; there is no way round it live. |
+| Gemini busy or rate-limited | "Echo couldn't answer just now. Please ask again." | Tap **Try again**: it resends the same question, so nothing is saved twice. |
+| The pressure question says "Not in this lecture" | No quoted line. | Tap the line → **Ask about this** → the quick ask **Explain this simply**. |
+| The off-topic question gets a cited answer | A quote from the lecture. | Ask something further from chemistry, such as "Who won the last cricket world cup?" |
+| The teacher's page doesn't show the doubt | The page was rendered before the share. | Reload it. |
+| The phone was signed out | Sign-in opens. | Sign in again as a new student and join with the code; the earlier questions belong to the old account. |
 
 The status banner on sign-in and teacher screens names anything that isn't configured; students never see it. `/api/health` shows the same.
 
 ## Pre-demo checklist
 
-- [ ] `https://echo-pi-eight.vercel.app/api/health` returns `"ok": true` (database, storage, speech-to-text, language model, embeddings, session secret).
-- [ ] In the last 10 minutes, in a throwaway private window, sign in as a student, join Class 12, ask one question in the backup lecture and get an answer, to confirm Gemini isn't rate-limited. Close that window.
-- [ ] Don't rehearse sharing more than a few times on the demo teacher: publishing is limited to 10 per teacher per hour.
-- [ ] Backup lecture: recorded and shared in Class 12 with the same script.
-- [ ] Laptop: microphone permission granted; keep the record screen in front while recording.
-- [ ] Phone: volume up, screen-lock delay long enough.
-- [ ] Laptop: the teacher window on **Your classes**, and a private window on the sign-in page.
-- [ ] Phone: Echo's site data cleared, so the invite link goes through sign-in; the chat with the laptop open.
+- [ ] `/api/health` on the demo deployment returns `"ok": true`.
+- [ ] The prepared lecture is shared in Class 12, fully captioned, with its practice question saved.
+- [ ] In the last 10 minutes, in a throwaway private window, sign in as another student, join Class 12, ask one question in the lecture and get an answer, to confirm Gemini isn't rate-limited. Close that window.
+- [ ] Laptop: the teacher window on the Class 12 page.
+- [ ] Phone: signed in as Aarav, a member of Class 12, microphone permission granted, on the class page; volume up and a long screen-lock delay.
 - [ ] Both devices on working connections, with a hotspot ready.

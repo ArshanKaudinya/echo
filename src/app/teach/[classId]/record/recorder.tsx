@@ -101,7 +101,7 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
         <ReviewCard
           classroomLabel={classroomLabel}
           classroomName={classroom.name}
-          coverage={recordingCoverageOf(state.recording.uploads, state.retranscribed)}
+          coverage={recordingCoverageOf(state.recording.uploads, state.recoveredCaptions)}
           error={state.error}
           actions={session}
         />

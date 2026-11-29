@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { classLabel } from "@/app/_shared/class-label";
 import { formatDayMonth } from "@/app/_shared/format";
 import { Id } from "@/contracts/common";
 import type { LectureOverview } from "@/contracts/teacher";
@@ -44,7 +45,7 @@ export async function generateMetadata({
   if (user.role !== "teacher" || !Id.safeParse(classId).success || !Id.safeParse(lectureId).success) return {};
   const [taughtClass, lecture] = await Promise.all([findAccessibleClass(classId, user), findLecture(lectureId, user)]);
   if (!taughtClass || lecture?.classId !== classId) return {};
-  return { title: `${lecture.topic} · ${taughtClass.name}` };
+  return { title: `${lecture.topic} · ${classLabel(taughtClass)}` };
 }
 
 export default async function Page({ params, searchParams }: PageProps<"/teach/[classId]/lectures/[lectureId]">) {
@@ -104,7 +105,8 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
               classId={classId}
               lectureId={lecture.id}
               status={lecture.status}
-              classLabel={taughtClass.name}
+              classLabel={classLabel(taughtClass)}
+              coverage={overview.coverage}
             />
           )}
           <LectureViewTabs lecturePath={lecturePath} view={view} />

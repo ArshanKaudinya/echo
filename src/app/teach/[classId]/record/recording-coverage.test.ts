@@ -9,9 +9,7 @@ describe("recordingCoverageOf", () => {
         { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "uploaded", transcription: "failed" } },
         { position: 2, startMs: 60_000, endMs: 90_000, state: { kind: "uploaded", transcription: "key_not_set" } },
         { position: 3, startMs: 90_000, endMs: 100_000, state: { kind: "uploading", attempt: 1 } },
-      ],
-      null,
-    );
+      ], 0);
 
     expect(coverage).toEqual({
       recorded: 4,
@@ -30,9 +28,7 @@ describe("recordingCoverageOf", () => {
         { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "left_out" } },
         { position: 2, startMs: 60_000, endMs: 90_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 3, startMs: 90_000, endMs: 120_000, state: { kind: "paused" } },
-      ],
-      null,
-    );
+      ], 0);
 
     expect(coverage.missing).toEqual([
       { startMs: 0, endMs: 60_000 },
@@ -42,13 +38,26 @@ describe("recordingCoverageOf", () => {
     expect(formatTimeRanges(coverage.missing)).toBe("0:00–1:00, 1:30–2:00");
   });
 
-  it("takes the captioned count from the server once captions were retried", () => {
+  it("adds the parts Retry captions recovered to those captioned on upload", () => {
     const coverage = recordingCoverageOf(
       [
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "failed" } },
         { position: 1, startMs: 30_000, endMs: 50_000, state: { kind: "uploaded", transcription: "failed" } },
       ],
-      { parts: 2, captionedParts: 2 },
+      2,
+    );
+
+    expect(coverage.captioned).toBe(2);
+    expect(hasGaps(coverage)).toBe(false);
+  });
+
+  it("keeps counting parts that upload and transcribe after captions were retried", () => {
+    const coverage = recordingCoverageOf(
+      [
+        { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "failed" } },
+        { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "uploaded", transcription: "transcribed" } },
+      ],
+      1,
     );
 
     expect(coverage.captioned).toBe(2);
@@ -62,9 +71,7 @@ describe("hasGaps", () => {
       [
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 1, startMs: 30_000, endMs: 40_000, state: { kind: "left_out" } },
-      ],
-      null,
-    );
+      ], 0);
 
     expect(hasGaps(coverage)).toBe(true);
   });

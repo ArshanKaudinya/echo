@@ -130,6 +130,44 @@ describe("createUploadQueue", () => {
   });
 });
 
+describe("createUploadQueue setting stalled chunks aside", () => {
+  it("stops retrying a stalled chunk, counts it as refused, and sends it again on retry", async () => {
+    let failing = true;
+    let uploadsTried = 0;
+    let latest: ChunkUpload[] = [];
+    let releaseWait: () => void = () => {};
+    const queue = createUploadQueue({
+      upload: async () => {
+        uploadsTried++;
+        return failing
+          ? { ok: false, failure: "transient", message: "Server error" }
+          : { ok: true, transcription: "transcribed" };
+      },
+      onChange: (uploads) => {
+        latest = [...uploads];
+      },
+      wait: (ms) =>
+        ms >= 8_000 ? new Promise<void>((resolve) => (releaseWait = resolve)) : Promise.resolve(),
+    });
+
+    queue.add(chunk(0));
+    await vi.waitFor(() => expect(isStalled(latest[0]!.state)).toBe(true));
+    queue.setAsideStalled();
+    const triedBeforeSetAside = uploadsTried;
+    releaseWait();
+    await queue.settled();
+
+    expect(latest[0]?.state).toEqual({ kind: "rejected", message: "Server error" });
+    expect(uploadsTried).toBe(triedBeforeSetAside);
+
+    failing = false;
+    queue.retryRejected();
+    await queue.settled();
+
+    expect(latest[0]?.state).toEqual({ kind: "uploaded", transcription: "transcribed" });
+  });
+});
+
 describe("isStalled", () => {
   it("is false until a chunk has failed four times", () => {
     expect(isStalled({ kind: "retrying", attempt: 3, retryInMs: 4_000, message: "offline" })).toBe(false);

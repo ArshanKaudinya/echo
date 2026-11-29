@@ -6,6 +6,7 @@ import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/
 import { QUIET_RECORDING_WARNING_MS, RECORDING_CHUNK_MS } from "@/contracts/enums";
 import { LectureResponse, type Lecture } from "@/contracts/lectures";
 import { RetranscribeResponse } from "@/contracts/teacher";
+import { captionedOnUpload } from "./recording-coverage";
 import { useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
 import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
@@ -208,6 +209,7 @@ export function useRecordingSession(classId: string) {
     const capture = captureRef.current;
     if (!capture || !canFinishWithoutMissing) return;
     capture.finishedWithoutMissing = true;
+    capture.queue.setAsideStalled();
     void end(capture.lectureId);
   }
 
@@ -242,7 +244,8 @@ export function useRecordingSession(classId: string) {
       dispatch({ type: "review_failed", message: retried.failure.message });
       return false;
     }
-    dispatch({ type: "captions_retried", coverage: retried.data.coverage });
+    const recoveredCaptions = Math.max(0, retried.data.coverage.captionedParts - captionedOnUpload(state.recording.uploads));
+    dispatch({ type: "captions_retried", recoveredCaptions });
     return true;
   }
 

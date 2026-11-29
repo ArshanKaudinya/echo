@@ -22,25 +22,19 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 
 - **Context:** The student is replaying one lecture and asks about it. The old retrieval searched every published lecture of the class.
 - **Decision:** `questions/ask-about-lecture.ts` embeds the question, takes the lines of this lecture's 3 nearest segments plus the tapped line and 3 lines either side, and asks Gemini for `{answer, line}` in 2-3 sentences, in the student's answer language: simple English, Hinglish, or Hindi in Devanagari (`questions/line-prompt.ts`).
-- **Consequences:** Reuses the verified embedding pipeline and keeps answers grounded in the teacher's words. A question answered in another lecture gets an answer saying this lecture doesn't cover it. `line: null` is how the model says the lecture doesn't cover it; there is no textbook fallback.
+- **Consequences:** Reuses the verified embedding pipeline and keeps answers grounded in the teacher's words. A question answered in another lecture is "not in this lecture" here (see [An answer cites a line or says it isn't in the lecture](#an-answer-cites-a-line-or-says-it-isnt-in-the-lecture)); there is no textbook fallback.
 
 ### One audio element over blob chunks
 
 - **Context:** A lecture is many 30 s files. WebM from MediaRecorder has no cues, so seeking inside a file that isn't fully loaded is unreliable.
-- **Decision:** `src/app/(student)/classes/[classId]/lectures/[lectureId]/use-lecture-player.ts` plays every chunk through one `<audio>`. A lecture position maps to a chunk and offset by binary search (`timeline.ts`). Each chunk is fetched whole and played from an object URL; the next chunk is prefetched, and at most 3 are kept.
-- **Consequences:** Seeking is reliable once a chunk has downloaded; a seek into a new chunk waits for its whole file (about 240 KB at 64 kbps). There can be a short gap at a chunk boundary on slow devices.
+- **Decision:** `src/app/(student)/classes/[classId]/lectures/[lectureId]/use-lecture-player.ts` plays every chunk through one `<audio>`. A lecture position maps to a chunk and offset by binary search (`timeline.ts`). Each chunk is fetched whole and played from an object URL. Nothing downloads until the student presses Play; the next chunk is prefetched only while playing, and at most 3 are kept.
+- **Consequences:** Seeking is reliable once a chunk has downloaded; a seek into a new chunk waits for its whole file (about 240 KB at 64 kbps). Opening a lecture costs no audio data, so the first Play waits for one chunk. There can be a short gap at a chunk boundary on slow devices.
 
 ### Tap-to-talk through Deepgram, not Web Speech
 
 - **Context:** The design has a mic in the ask bar. Browser speech recognition is missing on many Android browsers and can't use the class glossary.
 - **Decision:** Keep the transcribe route with Deepgram and glossary key terms and corrections. The mic is tap to start, tap to stop, on the existing `src/app/_shared/use-hold-to-talk.ts` `press`/`release`. The mic closes after each recording, and a 30 ms vibration marks the start.
 - **Consequences:** Works wherever `MediaRecorder` does and corrects subject terms. Costs an upload and about half a second of speech-to-text per question. The transcribed text lands in the field for the student to check.
-
-### One write path for the doubt lifecycle
-
-- **Context:** An answer is marked understood or still unclear; a still-unclear question becomes an anonymous class doubt, which the teacher can take up in class.
-- **Decision:** `questions.status` (`answered`/`resolved`/`unclear`) plus `lecture_id`, `context_line_id` and `cited_line_id`; `doubts` gained `lecture_id`, `cited_line_id` and `cleared_at`. One route, `PATCH /api/questions/[questionId]` with `{outcome}`, moves only an `answered` question, and `still_unclear` creates the doubt in the same transaction (`questions/question-outcome.ts`). "Taken up in class" is `doubts.cleared_at`.
-- **Consequences:** An outcome can't be changed once recorded (409). Doubts can't be posted any other way, so the anonymity rules live in one place.
 
 ### Classmate doubt cards show the answer, never the author
 
@@ -63,8 +57,8 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 ### Progress in one table
 
 - **Context:** The lecture list shows Continue, New, Done and progress; the teacher sees how many students listened.
-- **Decision:** `lecture_progress(user_id, lecture_id, position_ms, updated_at)`. A row means opened. The player saves every 10 s while playing, and by `navigator.sendBeacon` on pause or when the page is hidden. Done is 90% played (`DONE_FRACTION`).
-- **Consequences:** One table answers all four questions. A position can lag by up to 10 s if the beacon is lost. "Listened" counts members whose position is past 0.
+- **Decision:** `lecture_progress(user_id, lecture_id, position_ms, updated_at)`. A row means opened. The player saves every 10 s while playing, and by `navigator.sendBeacon` on pause or when the page is hidden. It saves a position only if audio actually played since the last save, so seeking alone never moves it (`use-progress-saver.ts`). Done is 90% played (`DONE_FRACTION`).
+- **Consequences:** One table answers all four questions. A position can lag by up to 10 s if the beacon is lost. "Listened" counts members whose position is past 0, and a student who only drags the seek bar doesn't count.
 
 ### Preferences on the account
 
@@ -76,7 +70,7 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 
 - **Context:** Indian sections have one teacher per subject.
 - **Decision:** `classes.subject` (nullable), set when the class is created.
-- **Consequences:** A teacher who teaches two subjects to one section creates two classes. The student class switcher labels a class by its subject when it has one, else by its name.
+- **Consequences:** A teacher who teaches two subjects to one section creates two classes. Both roles name a class the same way (see [One class label](#one-class-label)).
 
 ### Messages split by feature
 
@@ -94,26 +88,20 @@ The UI rebuild changed the product: a student replays a lecture as a transcript 
 ### Mukta's Devanagari subset preloads for everyone
 
 - **Context:** Mukta is the body font and covers both scripts. Hindi text rendered in a fallback font first would shift the layout when Mukta arrives.
-- **Decision:** Load Mukta with `latin` and `devanagari` subsets, preloaded. IBM Plex Mono is not preloaded.
+- **Decision:** Load Mukta with `latin` and `devanagari` together, preloaded: self-hosted through `next/font/local`, one file per weight cut to Google's two ranges. IBM Plex Mono is not preloaded.
 - **Consequences:** English-only students download the Devanagari font files too. Hindi pages paint in the right font from the start.
 
 ### Removed features
 
 - **Context:** The design leaves out several features Echo had, and the owner chose to delete their UI and any route nobody calls.
 - **Decision:** Removed: textbook answers, spoken answers and voice yes/no, "Did you mean" chips, teacher Edit answer, FAQs, the class-wide Doubt Wall, the home-language picker, the glossary panel and Build glossary, "builds on", 5-minute Insights, deleting a segment from the review screen, and pausing a recording. Migration 0004 dropped their tables and columns. The glossary stays on the server, where it still corrects speech-to-text.
-- **Consequences:** Less to explain and test. A question the lecture doesn't cover gets no answer from outside the class, only the advice to ask the teacher.
+- **Consequences:** Less to explain and test. A question the lecture doesn't cover gets no answer from outside the class, only the offer to ask the class without a name.
 
 ### The offline safety net for recordings stays
 
 - **Context:** The design shows no offline states. Losing a class recording is worse than a screen the design didn't draw.
 - **Decision:** Keep the IndexedDB chunk store and the upload queue's retries with backoff; the record screen resends left-over chunks on the next visit and reports them in a toast. A student's question is not queued: offline, the ask bar says to ask again when back online.
 - **Consequences:** A closed tab or dropped connection never loses recorded audio. Nothing uploads while the page is closed (no service worker).
-
-### `DELETE /api/segments/[segmentId]` stays for e2e clean-up
-
-- **Context:** The review screen no longer deletes segments, but the e2e scripts must delete the audio they upload, and only the server knows how to reach storage.
-- **Decision:** Keep the route, teacher of the class only.
-- **Consequences:** One route has no UI caller. It doesn't check the lecture's status, so a teacher could delete a segment of a published lecture through the API.
 
 ### The lecture route is over its JavaScript budget, knowingly
 
@@ -145,9 +133,9 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 
 ### The proxy only checks that the session cookie exists
 
-- **Context:** A signed-out student opening an invite link must sign in and come back to it. Every page already verifies the session, so verifying it in the proxy as well would duplicate that code for no extra protection.
-- **Decision:** `src/proxy.ts` matches only `/join` and redirects when the `echo_session` cookie is missing. The page still verifies the session. `next` is limited to `/join` with an optional code (`src/app/safe-next-path.ts`), so it can't redirect off Echo.
-- **Consequences:** A stale or invalid cookie passes the proxy, then the page redirects to sign-in without `next`, and the code is lost.
+- **Context:** A signed-out student opening an invite, class or lecture link must sign in and come back to it. Every page already verifies the session, so verifying it in the proxy as well would duplicate that code for no extra protection.
+- **Decision:** `src/proxy.ts` matches `/join` and `/classes/:path*`. Without the `echo_session` cookie it redirects to `/?next=<path>`; with one it passes the path on in a request header, so `requireSession()` can send an expired or invalid session to sign-in with the same `next`. `next` is limited to `/join` with an optional code, `/classes/<id>` and `/classes/<id>/lectures/<id>` (`src/app/safe-next-path.ts`), so it can't redirect off Echo.
+- **Consequences:** A shared lecture link lands on the lecture after sign-in, even through a stale cookie. Teachers ignore `next`, and teacher paths aren't matched.
 
 ### The status banner is for operators, not students
 
@@ -160,6 +148,112 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 - **Context:** The student lecture list filtered by subject because it mixed every joined class. A class is one subject, and lists are now per class.
 - **Decision:** The filter is gone; the class switcher does that job.
 - **Consequences:** Less UI on the phone list. `classes.subject` stays as the class's label in cards and the switcher.
+
+## Review fixes (2026-11-29)
+
+An external review found that grounded answers, private learning and a recording that reaches students intact broke where components meet. These decisions came with the fixes. Migrations `0005_review_fixes` and `0006_question_request_id` carry the schema changes.
+
+### An answer cites a line or says it isn't in the lecture
+
+- **Context:** An answer with no cited line still showed the model's text, so it read as if the teacher had said it.
+- **Decision:** `citedLine === null` means not covered. `questions/ask-about-lecture.ts` then saves a fixed "not in this lecture" message in the student's answer language, never the model's text. That happens when the model names no line, names a label it wasn't given, or cites a line deleted before the save. A lecture with no lines gets it before any embedding call. If embedding or vector search fails and the student asked from a line, the answer uses only the 3 lines either side of it, with the same citation rules. The card shows the quote, its time and **Hear it from class** only for a cited line; a not-covered card offers **Replay the line I asked about** (when there is one) and **Ask my class without my name**.
+- **Consequences:** A student can tell a teacher-backed answer from no answer. The model can't add outside knowledge even when it would help. The fixed messages are stored as the question's answer, so rewording them doesn't change old answers.
+
+### "Still unclear" stays private; sharing is a separate step
+
+- **Context:** "Still unclear" posted an anonymous class doubt at once, so admitting confusion privately also told the class and the teacher.
+- **Decision:** `still_unclear` only sets status `unclear` (`questions/question-outcome.ts`) and creates no doubt. The card then offers **Try a simpler explanation** (asks again from the same line) and **Ask my class without my name**, which opens a sheet with the wording to edit and who will see it, and calls `POST /api/questions/[questionId]/share` (`questions/share-question.ts`). Sharing works from `answered` or `unclear`, not after **Got it**. `MyQuestion.sharedWithClass` reports it.
+- **Consequences:** A class doubt now takes a deliberate second step, so teachers may see fewer of them. The doubt's text is what the student wrote in the sheet and can differ from the question.
+
+### A class doubt keeps the moment it was asked about
+
+- **Context:** Two identical quick asks ("Explain this simply") on different lines looked the same to the teacher.
+- **Decision:** `doubts.context_line_id`, copied from the question when it is shared. The teacher's checklist and **Doubts to take up in class** show the time and the start of the line, taking the context line, else the cited line (`teacher/teacher-class-doubts.ts`, `teacher/open-class-doubts.ts`).
+- **Consequences:** Deleting a line sets the reference to null, and the doubt shows without a moment.
+
+### One question per request id
+
+- **Context:** The ask form could be sent twice while an answer loaded, and a retry after a lost reply saved a second question.
+- **Decision:** The client sends a `requestId` (UUID) with each question and resends the same one on **Try again**. `questions.request_id` has a unique index on `(student_id, request_id)`. A known id returns the saved question with 200, checked before the rate limit and any provider call. The form is disabled while an answer loads. `MIN_ANSWER_LOADER_MS` is gone: an answer shows the moment it arrives, and the loader appears only after 300 ms.
+- **Consequences:** Retries are safe and spend no quota. Rows from before 0006 have a null `request_id`, which the index allows.
+
+### Rating and sharing need current membership
+
+- **Context:** A student who had left a class could still rate their questions on it.
+- **Decision:** Outcome and share go through `questions/own-question.ts` `ownQuestionInJoinedClass` (the student's own question, on a published lecture, in a class they still belong to); `findMyQuestion` inner-joins the membership.
+- **Consequences:** Leaving a class makes its questions 404; rejoining restores them.
+
+### A recorder start abandoned mid-await cleans up
+
+- **Context:** Starting a recording awaits the microphone, then the lecture's creation. A teacher who left the screen during either await left a live microphone and a lecture stuck in `recording`.
+- **Decision:** Each start attempt takes a token that unmount and stop invalidate (`use-recording-session.ts`). After each await, a stale attempt stops its tracks, closes its `AudioContext` and, if the lecture was created, ends it as a draft.
+- **Consequences:** No microphone stays on after leaving. An abandoned start can leave an empty draft, which can only be discarded.
+
+### Refused audio stays on the device until the teacher decides
+
+- **Context:** A chunk the server refused was deleted from IndexedDB, and a 401 (expired session) counted as a refusal, so every remaining chunk was deleted. Resends had no concurrency limit.
+- **Decision:** A refused chunk stays in IndexedDB; the review card offers **Retry unsent parts** or **Leave them out**. A 401 pauses the whole queue, keeps every chunk and shows a message; the recorder's uploads call `callApi` with `onSessionExpiry: "report"` so the page isn't sent to sign-in. Each queue (the live recording, and each lecture being resent) runs at most 2 uploads at a time (`MAX_CONCURRENT_UPLOADS`). The review card shows parts received, parts captioned and the missing stretches. Share is disabled while uploads are pending, sharing with gaps needs a confirmation, and sharing deletes the refused parts left on the device. **Retry captions** calls `POST /api/lectures/[lectureId]/retranscribe`.
+- **Consequences:** No recorded audio is lost without the teacher choosing it. A signed-out teacher can't finish the upload in a new session (see [Identity stays guest-only](#identity-stays-guest-only)).
+
+### An empty lecture can't be shared
+
+- **Context:** A lecture with no audio could be shared.
+- **Decision:** Publish refuses a lecture with no segments (409 "This lecture has no recorded audio to share."). The review card offers only **Discard** when nothing arrived. `LectureOverview.coverage` (`parts`, `captionedParts`) counts a lecture's parts on the server.
+- **Consequences:** Segments are never removed from a lecture, so the check can't go stale. The teacher's draft banner shows it too, with Retry captions, and an empty draft can't be shared.
+
+### Each upload attempt owns its audio file
+
+- **Context:** Two attempts at one chunk wrote the same storage key, so the `lecture_closed` clean-up of a losing attempt could delete the winner's audio.
+- **Decision:** Each attempt writes `lectures/<lectureId>/<position>-<attemptId>.<ext>` (`lectures/segment-audio.ts`) and stores that key in `segments.audio_path`. An attempt that fails, loses the position or finds the lecture published deletes only its own key.
+- **Consequences:** The winning segment always has its audio. Keys written before this (`lectures/<id>/0007.webm`) still play.
+
+### Audio is served only for a live segment
+
+- **Context:** The audio route checked only that the key's lecture was visible, so orphaned files stayed playable. `DELETE /api/segments/[segmentId]` had no UI caller and didn't check the lecture's status.
+- **Decision:** `GET /api/audio/[...key]` serves a key only if a segment row of a visible lecture has that exact `audio_path` (`lectures/lectures.ts` `canPlaySegmentAudio`). The segment-delete route and `lectures/delete-segment.ts` are deleted.
+- **Consequences:** Only discard deletes a lecture's audio files, besides an upload attempt deleting its own. The e2e harness can no longer delete a single segment; discarding a draft deletes its audio.
+
+### One provider deadline per upload request
+
+- **Context:** Deepgram could take 80 s (two 40 s tries), past the routes' 60 s `maxDuration`.
+- **Decision:** The segment upload and retranscribe routes create one `Deadline` (`src/server/deadline.ts`, 55 s) and pass it to Deepgram and Gemini embeddings, which abort through an `AbortSignal` at the deadline or their own timeout, whichever is first. Deepgram's second try runs only with at least 10 s left; a Gemini retry only with at least 5 s left after its delay.
+- **Consequences:** A slow transcription is saved as `failed` with its audio, ready for **Retry captions**. Retranscribe stops at the deadline and returns the coverage so far; the client calls it again. Answers and the transcribe route still use per-request timeouts only.
+
+### Questions keep no embedding
+
+- **Context:** `questions.embedding` was written on every ask and read nowhere.
+- **Decision:** Stop writing it and drop the column (0005), with `questions.not_covered`. `heard_text` stays: set beside `final_text`, it shows how much students correct speech-to-text.
+- **Consequences:** One fewer write per ask. Question-to-question similarity would need the column back.
+
+### Questions by minute: raw counts beside the smoothed chart
+
+- **Context:** The chart's screen-reader table showed the smoothed values, which aren't counts: a minute nobody asked about could read 0.35.
+- **Decision:** `LectureOverview.asksByMinute` holds whole counts per minute (`teacher/stuck-by-minute.ts` `asksByMinute`); the hidden table shows them. The chart, now headed **Questions by minute**, keeps the `STUCK_SPILL` smoothing from `stuckByMinute`.
+- **Consequences:** The table and the bars differ by design; the chart's note says the bars are smoothed.
+
+### The doubts panel opens at 1280 px
+
+- **Context:** At 1024 px three columns squeezed the transcript to 364 px.
+- **Decision:** The student lecture screen's third column opens at `xl` (1280 px, a new breakpoint token). From 1024 to 1279 px it is list + transcript, with doubts in sheets. Text size (S/M/L) also sizes the answer and its quote. On phones, a first-open hint, "Tap a sentence to replay it or ask", floats over the transcript; its dismissal is kept in `localStorage`.
+- **Consequences:** Small laptops get the sheet flow. A browser that blocks storage shows the hint on every visit until dismissed there.
+
+### One class label
+
+- **Context:** Seven call sites named a class seven slightly different ways.
+- **Decision:** `src/app/_shared/class-label.ts` `classLabel({name, subject})` gives "Science · Class 7-B", or the name alone without a subject. Dropdown triggers truncate it; options show it in full.
+- **Consequences:** Both roles see the same name everywhere it is used.
+
+### Language can change in three places
+
+- **Context:** A signed-out student couldn't read the sign-in page in Hindi, and changing the answer language meant leaving the lecture.
+- **Decision:** The sign-in page has an English/हिंदी toggle (`?lang=`), sent as `appLanguage` with sign-in and stored as a new student's app language. The ask bar has a compact answer-language chip that saves `answerLanguage`. Settings still has both.
+- **Consequences:** FRONTEND's hard rule 5 has two exceptions. A teacher's `appLanguage` isn't stored from sign-in; teachers always see English.
+
+### An invite link names its class and asks once
+
+- **Context:** An invite link opened the generic join form, so a student couldn't see what they were joining.
+- **Decision:** `/join?code=` with a valid code shows "Join {classLabel}" and the teacher's name, with one **Join class** button (`classes/class-preview-by-code.ts`). Copy changes from the same review: the landing page says the teacher checks and shares the transcript, the phone record button says "Record", and **Show code** is **Show to class**.
+- **Consequences:** A code no class has shows the join form with "No class has that code."
 
 ## Providers
 
@@ -207,13 +301,13 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 
 - **Context:** Embedding a whole lecture at publish time could pass the 60 s function limit.
 - **Decision:** `lectures/upload-segment.ts` embeds each segment after transcribing it. `lectures/publish-lecture.ts` embeds only segments with text and no embedding, also when republishing.
-- **Consequences:** Publishing is usually instant. A segment whose transcription failed is transcribed again only if the same chunk is uploaded again.
+- **Consequences:** Publishing is usually instant. A segment whose transcription failed is transcribed again when the same chunk is uploaded again, or when the teacher taps **Retry captions** on the review card (`POST /api/lectures/[lectureId]/retranscribe`, refused for a shared lecture).
 
 ### Migrations over the unpooled connection
 
 - **Context:** Neon's pooled `DATABASE_URL` goes through PgBouncer, which Neon advises against for migrations.
 - **Decision:** `scripts/migrate.ts` and `drizzle.config.ts` use `DATABASE_URL_UNPOOLED` when set and fall back to `DATABASE_URL`.
-- **Consequences:** Vercel migrates before every build, so a failing migration fails the deploy. Docker migrates on every start and starts the app even if migration fails.
+- **Consequences:** Vercel migrates before every build, so a failing migration fails the deploy. Docker migrates on every start and exits if migration fails while a database URL is set, so compose restarts it instead of serving a mismatched schema.
 
 ### Next 16.4 strips `Content-Length` on audio responses
 
@@ -239,12 +333,18 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 
 - **Context:** Sign-in is a name and a role, and every sign-in creates a new user. With no `SESSION_SECRET`, each restart signed everyone out.
 - **Decision:** When `SESSION_SECRET` is unset, `docker-entrypoint.sh` generates one onto the `secrets` volume, so the clean clone still needs no `.env`. Sign out asks for confirmation and says what is lost.
-- **Consequences:** Sessions survive restarts; `docker compose down -v` resets them. A user who signs out loses their classes. Real accounts are out of scope for the hackathon.
+- **Consequences:** Sessions survive restarts; `docker compose down -v` resets them. A user who signs out loses their classes. See [Identity stays guest-only](#identity-stays-guest-only).
+
+### Identity stays guest-only
+
+- **Context:** Sign-in takes a name and a role and creates a new user every time; the account exists only as the signed session cookie in one browser. The review fixes kept this on purpose (owner's decision, 2026-11-29).
+- **Decision:** Guest sign-in stays: no password, no recovery, no linking a second device.
+- **Consequences:** A lost device, a cleared cookie or a sign-out is a lost account. A student must rejoin by code and can't see their earlier questions, doubts or progress; a teacher loses their classes and lectures. The recorder says this when a 401 pauses uploads. The next step is a teacher recovery code, so a teacher can reclaim their classes on a new device.
 
 ### Rate limits that fail open
 
 - **Context:** Speech-to-text and model calls spend shared quota, but a rate limiter must not become a second way for the app to go down.
-- **Decision:** `http/rate-limit.ts` keeps fixed-window counters in `rate_limits`: 30 questions and 30 transcriptions per student per minute, 20 segment uploads per teacher and lecture per minute, 10 publishes per teacher per hour. Any database error lets the request through.
+- **Decision:** `http/rate-limit.ts` keeps fixed-window counters in `rate_limits`: 30 questions and 30 transcriptions per student per minute, 20 segment uploads per teacher and lecture per minute (retranscribe counts against the same limit), 10 publishes per teacher per hour. Any database error lets the request through.
 - **Consequences:** No extra infrastructure. Limits are approximate at window edges.
 
 ## Glossary
@@ -263,11 +363,17 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 
 ## Teach-back
 
+### One practice question per lecture, answered only after a try
+
+- **Context:** Replaying and asking show what a student heard, not whether they can use it. The owner made "Try a new example" required in the review fixes.
+- **Decision:** `practice_questions` (primary key `lecture_id`) holds one teacher-written question and answer per lecture; `practice_attempts` holds one try per student, unique on `(lecture_id, student_id)` and upserted, with a `self_assessment` of `got_it`, `partly` or `not_yet`. The teacher writes it on the lecture's Overview and sees counts only ("12 tried · 8 got it · …"). The student gets a **Try a new example** card at the end of the transcript, or in the doubts panel from 1280 px, answers by text or mic (the question transcribe route), then sees the teacher's answer and rates their own; **Not yet** offers **Ask about this**. `practice/practice-attempts.ts` `toStudentPractice` is the one place the answer is shaped, and it is null until the student has tried.
+- **Consequences:** The teacher's answer never reaches a student who hasn't tried. A new try replaces the earlier one and clears its rating, so the teacher's counts reflect each student's latest try only. Echo doesn't grade the answer; the student does.
+
 ### Deleting a practice question deletes its tries
 
-- **Context:** Tries sit beside the lecture, not the question, so deleting the question could keep them.
+- **Context:** Tries are keyed by lecture, not by question, so deleting the question could keep them.
 - **Decision:** `DELETE /api/lectures/[lectureId]/practice` deletes the tries in the same transaction; editing with `PUT` keeps them.
-- **Consequences:** A new question starts at "0 tried" and never reveals its answer beside a try at a different question. Fixing a typo doesn't wipe students' work.
+- **Consequences:** A new question starts at "0 tried" and never shows its answer beside a try at a different question. Fixing a typo doesn't wipe students' work.
 
 ## Superseded
 
@@ -282,11 +388,15 @@ Decisions for features the rebuild removed, kept as one line each so older commi
 | A 2-second voice-start timeout for the no-voice fallback | Removed features (spoken answers) |
 | One open yes/no prompt at a time, answered by voice or tap | Removed features (voice yes/no) |
 | Doubt Wall anonymity and "Me too" rules | One write path for the doubt lifecycle; Anonymity: teachers see counts only |
-| Insights count root questions in 5-minute buckets | Asks per line and the stuck-by-minute chart ([ARCHITECTURE.md](ARCHITECTURE.md#where-students-got-stuck)) |
+| Insights count root questions in 5-minute buckets | Asks per line and the Questions by minute chart ([ARCHITECTURE.md](ARCHITECTURE.md#lecture-overview-for-the-teacher)) |
 | FAQ drafts weighted by "Me too" | Removed features (FAQs) |
 | Offline question queue in memory | The offline safety net for recordings stays |
 | Home language as a speech-to-text hint | Preferences on the account |
 | Student routes across classes (`/lectures`, `/doubts`) and the subject filter | The class lives in the URL, not a cookie; No subject filter |
+| One write path for the doubt lifecycle: "Still unclear" creates the class doubt in the same transaction | "Still unclear" stays private; sharing is a separate step |
+| `DELETE /api/segments/[segmentId]` stays for e2e clean-up | Audio is served only for a live segment (the route is deleted) |
+| The proxy matches only `/join`, and a stale cookie loses the join code | The proxy only checks that the session cookie exists (now also `/classes`, with the path passed on) |
+| The answer loader stays up at least `MIN_ANSWER_LOADER_MS` (1 s) | One question per request id |
 
 ## Not built
 
@@ -295,5 +405,6 @@ Decisions for features the rebuild removed, kept as one line each so older commi
 | Service worker and background sync | Recorded chunks wait in IndexedDB and resend on the next visit to the record screen. |
 | Transliteration matching | The glossary matcher compares Latin-script words only. |
 | A glossary editing UI | The glossary is built automatically and used only for speech-to-text. |
-| Logging failed asks | Questions that fail on a missing key or provider error are not stored, so they never reach the stuck chart. |
+| Logging failed asks | Questions that fail on a missing key or provider error are not stored, so they never reach the Questions by minute chart. |
+| Account recovery | Guest sign-in only; see [Identity stays guest-only](#identity-stays-guest-only). |
 | Line-level retrieval | Retrieval ranks 30 s segments and hands the model their lines; the model picks the line. |

@@ -37,7 +37,8 @@ These rules apply to every UI change in Echo. They sit on top of `CLAUDE.md` and
 
 **Header and navigation: what goes where.** Each thing has one home, the same on every screen of a role.
 - One header: `AppHeader` (`src/components/app-header.tsx`) for both roles at every width. Never build a second header for a screen. Left to right it holds: "Echo" (home: `/classes` or `/teach`), the class switcher inside a class, the section tabs from `sm`, the class's main action, then the account menu.
-- The switcher names the class (students: the subject; teachers: "Class 7-B · Science") and keeps the current section when switching (`class-switch-href.ts`, `class-section-href.ts`). Its last option is "Join a class" or "+ New class".
+- The switcher names the class with `classLabel` and keeps the current section when switching (`class-switch-href.ts`, `class-section-href.ts`). Its last option is "Join a class" or "+ New class".
+- **One way to name a class:** `classLabel({ name, subject })` from `src/app/_shared/class-label.ts` ("Science · Class 7-B", or the name alone). Never format a class name inline. A dropdown trigger truncates it; its options show it in full.
 - **The header names the class, so the page never repeats it.** List-and-detail screens (a class page, a lecture page) start with their content and give the class name only as an `sr-only` `<h1>`. Single-column pages (home, Settings, My doubts, Record) have a visible title naming the page, not the class.
 - Tabs are places, not actions. Students have two places in a class (Lectures, My doubts): top tabs from `sm`, the same two in the bottom nav on phones. Teachers have one place (Lectures), so no tabs and no bottom nav; their main action, **Record a lecture**, is a button in the header on every class screen except the recorder itself (icon-only on phones).
 - Settings and Sign out live in the account menu at every width, never in a nav.
@@ -130,8 +131,9 @@ Anything else becomes a token.
 
 **Responsive.**
 - Mobile first: classes with no prefix are the phone design (below 640 px).
-- `sm:` (640 px) switches to the two-column layout, and `lg:` (1024 px) to three columns with the doubts panel.
-- The phone sheet and the desktop panel are both rendered and switched with CSS (`lg:hidden` / `hidden lg:flex`). Never use `matchMedia` in render, because it causes hydration mismatches and layout shift.
+- Breakpoint tokens: `sm` (640 px), `lg` (1024 px) and `xl` (1280 px), in `@theme`.
+- Student lecture screen: `sm:` switches to list + transcript, and `xl:` adds the third column, the doubts panel. From 1024 to 1279 px it stays list + transcript, with doubts in sheets; at 1024 px a third column would squeeze the transcript.
+- The ask bar and the desktop panel are both rendered and switched with CSS (`xl:hidden` / `hidden xl:flex`). Never let `matchMedia` change markup: it causes hydration mismatches and layout shift. The one use, in `lecture-screen.tsx`, only keeps the sheets' `<dialog>`s closed while the panel shows, through `useSyncExternalStore` with a closed server snapshot.
 - The app fills `100dvh`; only inner panes scroll.
 
 **Dark mode is not supported.** `color-scheme: light`. Tokens are named by role, so dark mode could later be added by redefining their values.
@@ -141,7 +143,7 @@ Anything else becomes a token.
 2. Dropdowns: the trigger has a fixed width and truncates its label; the menu is exactly the trigger's width; the selected option is shown by highlight, with no tick; a click outside closes it.
 3. Voted means pastel green; yellow is only the highlighter.
 4. The notebook look (rules, margin line, mono timestamps, highlighter) is used **only** on transcripts.
-5. Language changes only in Settings.
+5. Language changes only in Settings, with two exceptions: the sign-in page's English/हिंदी toggle (there is no account yet), and the answer-language chip in the ask bar (`answer-language-chip.tsx`).
 
 ## 4. Performance budget (low-end Android)
 
@@ -157,13 +159,13 @@ Anything else becomes a token.
 - Never import `src/server` into client code. `server-only` enforces this.
 
 **Fonts.**
-- Use `next/font/google` in the root layout with `display: "swap"`, set as CSS variables on `<html>`.
+- Use `next/font/local` with the self-hosted files in `src/app/fonts/` (so a build needs no network), `display: "swap"`, set as CSS variables on `<html>`.
 - Mukta loads Latin and Devanagari. Literata and Plex Mono are Latin only, and Plex Mono isn't preloaded.
 
 **No layout shift.**
-- Text size is a server-side preference, so the transcript renders at its final size.
+- Text size is a server-side preference, so the transcript renders at its final size. It also sizes the answer and its quoted line on the doubt card (the `textSize` prop).
 - Suspense fallbacks take up the same space as their content.
-- Never insert banners above content after it has painted.
+- Never insert banners above content after it has painted. Anything that can only appear after hydration floats over content instead: the phone's first-open hint ("Tap a sentence to replay it or ask", `tap-line-hint.tsx`) is an absolutely positioned overlay on the transcript, so showing or dismissing it moves nothing. Its dismissal is read from `localStorage` inside `try`/`catch`.
 
 **Long transcripts (400+ lines).**
 - Render the lines once.
@@ -227,7 +229,7 @@ Anything else becomes a token.
 - **Pure logic** (timeline mapping, line search, chart bins, line splitting, reducers): Vitest `*.test.ts`, with the inputs spelled out in each test.
 - **Components and hooks:** `*.test.tsx`, starting with `// @vitest-environment jsdom`, using Testing Library and user-event. Test through roles and the keyboard, with `getByRole`. Async Server Components can't be unit-tested; cover them end to end.
 - **API:** route-level `*.db.test.ts` against `TEST_DATABASE_URL`, plus the `scripts/e2e` journeys against a running server.
-- **Visual:** `scripts/visual/shoot.ts` takes screenshots at 375, 800 and 1280 px, which are compared with the design references.
+- **Visual:** `scripts/visual/shoot.ts` takes a screenshot at any width; check 375, 1024 and 1280 px (the phone, the two-column lecture screen and the three-column one) against the design references.
 
 ## 7. Making change easy
 
@@ -246,7 +248,7 @@ Anything else becomes a token.
 - [ ] Every tap target is ≥ 44 px and focus is visible.
 - [ ] Dropdowns, sheets, toasts and segmented controls follow §5. Escape closes and focus returns.
 - [ ] All copy comes from `src/i18n/messages`, with both `en` and `hi` keys present.
-- [ ] Checked at 375, 800 and 1280 px, with no horizontal overflow, and compared with the design reference.
+- [ ] Checked at 375, 1024 and 1280 px, with no horizontal overflow, and compared with the design reference.
 - [ ] Playback doesn't re-render the transcript list, and nothing shifts while streaming.
 - [ ] Animations use only transform and opacity and respect reduced motion.
 - [ ] The code this change replaced has been deleted.

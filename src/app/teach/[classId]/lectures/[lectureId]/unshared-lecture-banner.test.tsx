@@ -49,7 +49,9 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -73,7 +75,9 @@ describe("UnsharedLectureBanner", () => {
     );
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -90,7 +94,9 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -104,7 +110,9 @@ describe("UnsharedLectureBanner", () => {
   it("offers no discard while the lecture is still recording", () => {
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -117,7 +125,9 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -140,7 +150,9 @@ describe("UnsharedLectureBanner", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 
@@ -149,6 +161,46 @@ describe("UnsharedLectureBanner", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("says how many parts lack a transcript and retries captions from the stored audio", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => Response.json({ coverage: { parts: 3, captionedParts: 3 } }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner
+          classId={CLASS_ID}
+          lectureId={LECTURE_ID}
+          status="draft"
+          classLabel="Class 7-B"
+          coverage={{ parts: 3, captionedParts: 1 }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByText("1 of 3 parts have a transcript. Students can still play every part.")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Retry captions" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/retranscribe`, { method: "POST" });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("offers no Share for a draft with no recorded audio", () => {
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner
+          classId={CLASS_ID}
+          lectureId={LECTURE_ID}
+          status="draft"
+          classLabel="Class 7-B"
+          coverage={{ parts: 0, captionedParts: 0 }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Share with Class 7-B" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("This recording has no audio, so there's nothing to share. Discard it.")).toBeDefined();
   });
 
   it("shows the server's message when discarding fails, and keeps the sheet open", async () => {
@@ -161,7 +213,9 @@ describe("UnsharedLectureBanner", () => {
     );
     render(
       <ToastProvider>
-        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B" />
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ parts: 2, captionedParts: 2 }}
+        />
       </ToastProvider>,
     );
 

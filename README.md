@@ -1,8 +1,8 @@
 # Echo
 
-Echo turns every class into something an Indian school student can replay and question. The teacher records the lesson on a phone or laptop; Echo transcribes it in 30-second parts while the class goes on, and the teacher shares it when it's done. Students replay it as a notebook-style transcript that follows the audio, tap any line, and ask about it by typing or speaking. Echo answers in two or three sentences, only from that teacher's lecture, cites the line it used, and plays the teacher saying it.
+Echo turns every class into something an Indian school student can replay and question. The teacher records the lesson on a phone or laptop; Echo transcribes it in 30-second parts while the class goes on, and the teacher shares it when it's done. Students replay it as a notebook-style transcript that follows the audio, tap any line, and ask about it by typing or speaking. Echo answers in two or three sentences, only from that teacher's lecture, cites the line it used, and plays the teacher saying it. When the lecture doesn't cover the question, Echo says so instead of answering.
 
-When an answer still doesn't make sense, the student marks it **Still unclear** and it joins the lecture's class doubts, without a name. Classmates vote on the doubts they share. The teacher sees where in the lecture students got stuck and which doubts most of the class has, as counts and never names, and ticks them off once they're taken up in class. Students can use the whole app in Hindi and get answers in English, Hinglish or Hindi.
+**Still unclear** stays private; the student can try a simpler explanation or **Ask my class without my name**, which adds the doubt to the lecture's class doubts. Classmates vote on the doubts they share. The teacher sees how many questions each minute of the lecture drew and which doubts most of the class has, with the moment each is about, as counts and never names, and ticks them off once they're taken up in class. A teacher can add one practice question per lecture; students try it before they see the teacher's answer. Students can use the whole app in Hindi and get answers in English, Hinglish or Hindi.
 
 Live: https://echo-pi-eight.vercel.app
 
@@ -12,11 +12,11 @@ Live: https://echo-pi-eight.vercel.app
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Sign in | `/` | What Echo does, then name and role, no password. Signed-in visitors go to their home. |
-| Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) fills the code in, through sign-in if needed. |
+| Sign in | `/` | What Echo does, an English/हिंदी toggle, then name and role, no password. Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
+| Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) names the class and its teacher and asks for one tap, through sign-in if needed. |
 | Your classes | `/classes` | Home: one card per joined class with its lecture count, new lectures and a Continue link |
 | Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, progress, Done |
-| Lecture | `/classes/[classId]/lectures/[lectureId]` | Transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic, the answer with **Hear it from class**, **Got it** / **Still unclear**, and class doubts with votes |
+| Lecture | `/classes/[classId]/lectures/[lectureId]` | Transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic and an answer-language chip, the answer with the cited line and **Hear it from class** (or "Not in this lecture"), **Got it** / **Still unclear**, **Ask my class without my name**, class doubts with votes, and **Try a new example** |
 | My doubts | `/classes/[classId]/doubts` | Every question in that class, grouped into In class doubts, Answered and Done (understood or taken up in class), linked back to its line |
 | Settings | `/settings` | Account and sign out, app language, answer language, text size, your classes with **Leave**, and joining another |
 
@@ -28,9 +28,9 @@ Inside a class, the header's class switcher moves to another class and keeps the
 | --- | --- | --- |
 | Your classes | `/teach` | Home: one card per class with its code and counts of students, lectures and open doubts, plus **New class** |
 | New class | `/teach/new` | Name and optional subject |
-| Class | `/teach/[classId]` | Lecture list with doubt counts, Record, **Edit** (rename the class or change its subject), and the class code with **Share invite link**, **Copy code** and **Show code** (large, for a projector) |
-| Record | `/teach/[classId]/record` | Record, live transcript, then **Share**, **Save as draft** or **Discard** |
-| Lecture overview | `/teach/[classId]/lectures/[lectureId]` | How many students listened, where students got stuck (asks per minute), most-asked moments, and class doubts by votes with **Taken up in class**. The ⋯ menu renames the lecture; for a shared lecture it copies the student link or unshares it, and for a draft it discards it. |
+| Class | `/teach/[classId]` | Lecture list with doubt counts, Record, **Edit** (rename the class or change its subject), the class code with **Share invite link**, **Copy code** and **Show to class** (large, for a projector), and doubts to take up in class |
+| Record | `/teach/[classId]/record` | Record, live transcript, then a review of parts received and captioned with **Retry captions**, and **Share**, **Save as draft** or **Discard** |
+| Lecture overview | `/teach/[classId]/lectures/[lectureId]` | How many students listened, **Questions by minute**, most-asked moments, class doubts by votes with their moment and **Taken up in class**, and the practice question with counts of tries. The ⋯ menu renames the lecture; for a shared lecture it copies the student link or unshares it, and for a draft it discards it. |
 | Lecture transcript | `…/lectures/[lectureId]?view=transcript` | Every line with how often it was asked about |
 
 The class switcher keeps Lectures or Record when moving to another class; its last option is **+ New class**.
@@ -121,7 +121,7 @@ Each sign-in creates a new user, so signing out loses access to that user's clas
 
 ## Deployment
 
-- **Neon:** `neon deploy` writes `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into `.env`, and the next `docker compose up` uses Neon (the bundled `db` still starts, unused). If migrations fail, the app starts anyway and `/api/health` reports the database as down.
+- **Neon:** `neon deploy` writes `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into `.env`, and the next `docker compose up` uses Neon (the bundled `db` still starts, unused). If migrations fail, the container exits and compose restarts it, so it never serves a schema behind the code; `/api/health` reports a schema that is behind.
 - **Cloudflare R2 or S3:** set all five `S3_*` variables. For R2, `S3_ENDPOINT` is `https://<account-id>.r2.cloudflarestorage.com` and `S3_REGION` is `auto`. Storage is chosen in this order: complete `S3_*`, then Vercel Blob, then local disk; a partial S3 configuration shows a warning.
 - **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`. Previews have no database variables, so they never migrate production.
 
@@ -134,7 +134,7 @@ Each sign-in creates a new user, so signing out loses access to that user's clas
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, request flows, data model, the player, anonymity, i18n, adapters, storage, rate limits and error mapping |
 | [docs/API.md](docs/API.md) | Every API route: caller, contracts, errors |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why things are the way they are, what was removed, and what isn't built |
-| [docs/DEMO.md](docs/DEMO.md) | A 4-minute demo script with a phone and a laptop |
+| [docs/DEMO.md](docs/DEMO.md) | A two-minute demo script on a prepared lecture |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | What's done, how it was verified, known gaps, testing with a database |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | Rules for UI work |
 | [CLAUDE.md](CLAUDE.md) | Directory map and conventions for contributors and coding agents |

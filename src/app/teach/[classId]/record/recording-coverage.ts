@@ -1,5 +1,4 @@
 import { formatClock } from "@/app/_shared/format";
-import type { LectureCoverage } from "@/contracts/teacher";
 import { isSettled, type ChunkUpload } from "./upload-queue";
 
 export type TimeRange = { startMs: number; endMs: number };
@@ -16,23 +15,23 @@ export type RecordingCoverage = {
   missing: TimeRange[];
 };
 
-/** `retranscribed` is the server's count after "Retry captions", which supersedes what the uploads reported. */
-export function recordingCoverageOf(
-  uploads: readonly ChunkUpload[],
-  retranscribed: LectureCoverage | null,
-): RecordingCoverage {
+/** `recoveredCaptions` counts received parts that "Retry captions" captioned after their upload reported no transcript. */
+export function recordingCoverageOf(uploads: readonly ChunkUpload[], recoveredCaptions: number): RecordingCoverage {
   const received = uploads.filter((upload) => upload.state.kind === "uploaded");
   const refusals = uploads.flatMap((upload) => (upload.state.kind === "rejected" ? [upload.state.message] : []));
   return {
     recorded: uploads.length,
     received: received.length,
-    captioned:
-      retranscribed?.captionedParts ??
-      received.filter((upload) => upload.state.kind === "uploaded" && upload.state.transcription === "transcribed").length,
+    captioned: Math.min(received.length, captionedOnUpload(uploads) + recoveredCaptions),
     sending: uploads.filter((upload) => !isSettled(upload.state)).length,
     refused: refusals[0] === undefined ? null : { count: refusals.length, reason: refusals[0] },
     missing: missingRangesOf(uploads),
   };
+}
+
+export function captionedOnUpload(uploads: readonly ChunkUpload[]): number {
+  return uploads.filter((upload) => upload.state.kind === "uploaded" && upload.state.transcription === "transcribed")
+    .length;
 }
 
 function missingRangesOf(uploads: readonly ChunkUpload[]): TimeRange[] {

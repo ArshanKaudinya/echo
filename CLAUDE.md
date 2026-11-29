@@ -39,11 +39,11 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | Path | Contents |
 | --- | --- |
 | `src/app` | Pages, layouts and route handlers (`src/app/api/**/route.ts`, with `*.db.test.ts` beside them); `page.tsx` is sign-in (`?next=` via `safe-next-path.ts`, `?expired=1`) and redirects by role; `manifest.ts`, `icon.svg`, `apple-icon.png` |
-| `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
-| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, stuck chart, class doubts, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, wake lock) |
-| `src/app/_shared` | Client helpers both roles use: `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
-| `src/app/call-api.ts` | `callApi`, the browser's only fetch helper; a 401 sends the browser to `/?expired=1` |
-| `src/proxy.ts` | Sends a signed-out `/join` visitor to `/?next=/join…`; checks only that the session cookie exists |
+| `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts, practice card), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
+| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, questions-by-minute chart, class doubts, practice question, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, coverage review, wake lock) |
+| `src/app/_shared` | Helpers both roles use: `class-label.ts` (`classLabel`, the one way to name a class), `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
+| `src/app/call-api.ts` | `callApi`, the browser's only fetch helper; a 401 sends the browser to `/?expired=1` unless `onSessionExpiry` is `"report"` (the recorder) |
+| `src/proxy.ts` | Matches `/join` and `/classes/:path*`: sends a visitor without a session cookie to `/?next=<path>`, else passes the path on for `requireSession()`; never verifies the cookie |
 | `src/components/ui` | Design-system building blocks (button, dropdown, menu, sheet, toast, segmented control, nav tabs, …); restyle only here |
 | `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, sign-out sheet, status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
 | `src/i18n` | `messages/<feature>.ts` copy catalogs (`{ en, hi }`), `useMessages()` for client components, `getMessages()` and `viewerLanguage()` for server ones |
@@ -56,11 +56,13 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/server/glossary` | Glossary extraction (after publish) and store, phonetic matcher (`match-glossary.ts`) that corrects question transcripts |
 | `src/server/health` | Builds the `/api/health` response and the status banner data |
 | `src/server/http` | `apiError`, `failureResponse`, `enforceRateLimit`, upload size checks, byte ranges, `Server-Timing` |
-| `src/server/lectures` | Lecture queries, segment upload and transcript lines, publish, unpublish, rename, discard, segment deletion, ask counts per line |
-| `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing), the student's own questions and their outcomes |
+| `src/server/lectures` | Lecture queries, segment upload (per-attempt audio keys) and transcript lines, retranscribing failed parts, publish, unpublish, rename, discard, ask counts per line, coverage |
+| `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing, not-covered answers), the student's own questions, their outcomes and sharing them with the class |
+| `src/server/practice` | Teach-back: the lecture's practice question, students' tries, teacher counts |
 | `src/server/student` | Joined classes and class previews, student lecture lists, lecture view, audio chunks, listening progress |
-| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), open class doubts, lecture list, lecture overview, "where students got stuck", class doubts for teachers |
+| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), open class doubts, lecture list, lecture overview, questions by minute, class doubts for teachers |
 | `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
+| `src/server/deadline.ts` | The 55 s provider deadline the upload and retranscribe routes pass to the adapters |
 | `src/server/users` | Preferences, speech-to-text language hints |
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |
 | `scripts/` | `migrate.ts` (also bundled into the image) and `db-smoke.ts` |
@@ -85,7 +87,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - Teachers never see student names or ids: no teacher-facing contract has a student field.
 - `cacheComponents` is intentionally off. Cache Components forces a Suspense boundary around every session read and fails the build otherwise. Revisit when Next makes it the default.
 - Schema changes go through `npm run db:generate` and a new migration. Never edit an applied migration.
-- `EMBEDDING_DIMENSIONS` in `src/contracts/enums.ts` is tied to the `segments.embedding` and `questions.embedding` vector columns; changing it needs a migration and a matching embeddings model.
+- `EMBEDDING_DIMENSIONS` in `src/contracts/enums.ts` is tied to the `segments.embedding` vector column; changing it needs a migration and a matching embeddings model.
 - Speech-to-text is Deepgram Nova-3 multilingual, replacing the "Wispr Flow API" named in the product spec.
 - Gemini Embedding 2 merges several inputs into one vector, so the adapter embeds each text in its own request. Questions and lecture text use different prefixes; pass the right `EmbeddingPurpose`.
 - Tests are DAMP: each test states its own inputs. Inject dependencies or use `vi.stubEnv`; no real network.

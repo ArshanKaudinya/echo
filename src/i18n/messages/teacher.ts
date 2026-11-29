@@ -16,6 +16,10 @@ const en = {
   draftMeta: (duration: string) => `Draft · ${duration}`,
   recordingMeta: (duration: string) => `Recording… · ${duration}`,
   draftNotice: "Not shared yet. Only you can see this lecture.",
+  captionedParts: (captioned: number, parts: number) =>
+    `${captioned} of ${parts} ${parts === 1 ? "part has" : "parts have"} a transcript. Students can still play every part.`,
+  retryCaptions: "Retry captions",
+  noRecordedAudio: "This recording has no audio, so there's nothing to share. Discard it.",
   shareWith: (className: string) => `Share with ${className}`,
   sharedWith: (className: string) => `Shared with ${className}.`,
   recordingNotice: "This recording was never finished.",
@@ -88,6 +92,10 @@ export const teacherMessages: Catalog<typeof en> = {
     recordingMeta: (duration) => `रिकॉर्ड हो रहा है… · ${duration}`,
     doubtsAskedCount: (count) => `${count} डाउट पूछे गए`,
     draftNotice: "अभी शेयर नहीं किया। यह लेक्चर सिर्फ़ आप देख सकते हैं।",
+    captionedParts: (captioned: number, parts: number) =>
+      `${parts} में से ${captioned} हिस्सों का ट्रांसक्रिप्ट है। छात्र हर हिस्सा सुन सकते हैं।`,
+    retryCaptions: "कैप्शन फिर से बनाएँ",
+    noRecordedAudio: "इस रिकॉर्डिंग में कोई ऑडियो नहीं है, इसलिए शेयर करने को कुछ नहीं है। इसे हटा दें।",
     shareWith: (className) => `${className} के साथ शेयर करें`,
     sharedWith: (className) => `${className} के साथ शेयर किया।`,
     recordingNotice: "यह रिकॉर्डिंग पूरी नहीं हुई थी।",

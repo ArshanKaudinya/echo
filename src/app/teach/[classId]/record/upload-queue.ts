@@ -53,6 +53,8 @@ export type UploadQueue<Chunk extends ChunkTiming> = {
   add(chunk: Chunk): void;
   /** Resolves once every chunk added so far, and any added meanwhile, is settled. */
   settled(): Promise<void>;
+  /** Stops retrying the stalled chunks and keeps them as refused, so the class can finish without them. */
+  setAsideStalled(): void;
   /** Sends the refused chunks again. */
   retryRejected(): void;
   /** Deletes the refused chunks from the store; the lecture goes on without them. */
@@ -81,6 +83,7 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
   const slotWaiters: (() => void)[] = [];
   let activeUploads = 0;
   let signedOut = false;
+  const setAside = new Set<number>();
 
   function update({ position, startMs, endMs }: ChunkTiming, state: ChunkUploadState) {
     uploads.set(position, { position, startMs, endMs, state });
@@ -108,6 +111,7 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
 
   async function run(chunk: Chunk) {
     for (let attempt = 1; ; attempt++) {
+      if (setAside.has(chunk.position)) return;
       await acquireSlot();
       if (signedOut) {
         releaseSlot();
@@ -126,7 +130,9 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
         signedOut = true;
         return update(chunk, { kind: "paused" });
       }
-      if (outcome.failure === "refused") return update(chunk, { kind: "rejected", message: outcome.message });
+      if (outcome.failure === "refused" || setAside.has(chunk.position)) {
+        return update(chunk, { kind: "rejected", message: outcome.message });
+      }
 
       const retryInMs = retryDelayMs(attempt);
       update(chunk, { kind: "retrying", attempt, retryInMs, message: outcome.message });
@@ -157,8 +163,17 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
     async settled() {
       while (inFlight.size > 0) await Promise.all(inFlight);
     },
+    setAsideStalled() {
+      for (const chunk of unsent.values()) {
+        const current = uploads.get(chunk.position)?.state;
+        if (!current || !isStalled(current)) continue;
+        setAside.add(chunk.position);
+        update(chunk, { kind: "rejected", message: current.kind === "retrying" ? current.message : "" });
+      }
+    },
     retryRejected() {
       for (const chunk of rejectedChunks()) {
+        setAside.delete(chunk.position);
         update(chunk, { kind: "queued" });
         track(run(chunk));
       }

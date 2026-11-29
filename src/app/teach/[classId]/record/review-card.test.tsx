@@ -38,9 +38,7 @@ const threeCaptionedParts = recordingCoverageOf(
     { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
     { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "uploaded", transcription: "transcribed" } },
     { position: 2, startMs: 60_000, endMs: 75_000, state: { kind: "uploaded", transcription: "transcribed" } },
-  ],
-  null,
-);
+  ], 0);
 
 describe("ReviewCard", () => {
   it("shares a fully received lecture without asking again", async () => {
@@ -70,9 +68,7 @@ describe("ReviewCard", () => {
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "left_out" } },
         { position: 2, startMs: 60_000, endMs: 75_000, state: { kind: "uploaded", transcription: "transcribed" } },
-      ],
-      null,
-    );
+      ], 0);
     render(
       <ToastProvider>
         <ReviewCard classroomLabel="Class 7-B · Science" classroomName="Class 7-B" coverage={coverage} error={null} actions={actions} />
@@ -99,9 +95,7 @@ describe("ReviewCard", () => {
       [
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 1, startMs: 30_000, endMs: 45_000, state: { kind: "uploaded", transcription: "failed" } },
-      ],
-      null,
-    );
+      ], 0);
     render(
       <ToastProvider>
         <ReviewCard classroomLabel="Class 7-B · Science" classroomName="Class 7-B" coverage={coverage} error={null} actions={actions} />
@@ -122,9 +116,7 @@ describe("ReviewCard", () => {
 
   it("offers only Discard when no part reached Echo", () => {
     const coverage = recordingCoverageOf(
-      [{ position: 0, startMs: 0, endMs: 30_000, state: { kind: "left_out" } }],
-      null,
-    );
+      [{ position: 0, startMs: 0, endMs: 30_000, state: { kind: "left_out" } }], 0);
     render(
       <ToastProvider>
         <ReviewCard classroomLabel="Class 7-B · Science" classroomName="Class 7-B" coverage={coverage} error={null} actions={reviewActions()} />
@@ -142,9 +134,7 @@ describe("ReviewCard", () => {
       [
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "retrying", attempt: 5, retryInMs: 16_000, message: "offline" } },
-      ],
-      null,
-    );
+      ], 0);
     render(
       <ToastProvider>
         <ReviewCard classroomLabel="Class 7-B · Science" classroomName="Class 7-B" coverage={coverage} error={null} actions={reviewActions()} />
@@ -168,9 +158,7 @@ describe("ReviewCard", () => {
       [
         { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
         { position: 1, startMs: 30_000, endMs: 40_000, state: { kind: "rejected", message: "That recording is empty." } },
-      ],
-      null,
-    );
+      ], 0);
     render(
       <ToastProvider>
         <ReviewCard classroomLabel="Class 7-B · Science" classroomName="Class 7-B" coverage={coverage} error={null} actions={actions} />

@@ -19,11 +19,14 @@ export async function savePracticeQuestion(lectureId: string, practice: Practice
   return row;
 }
 
-/** Deletes the question with every try at it, so a later question starts with none. Deleting nothing is fine. */
+/**
+ * Deletes the question with every try at it, so a later question starts with none. Deleting nothing is fine.
+ * The question row goes first: that waits out any try holding it, so the tries deleted next include that one.
+ */
 export async function deletePracticeQuestion(lectureId: string): Promise<void> {
   await getDb().transaction(async (tx) => {
-    await tx.delete(practiceAttempts).where(eq(practiceAttempts.lectureId, lectureId));
     await tx.delete(practiceQuestions).where(eq(practiceQuestions.lectureId, lectureId));
+    await tx.delete(practiceAttempts).where(eq(practiceAttempts.lectureId, lectureId));
   });
 }
 

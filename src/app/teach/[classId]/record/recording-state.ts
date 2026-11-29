@@ -1,6 +1,5 @@
 import type { Lecture } from "@/contracts/lectures";
 import type { TranscriptLine } from "@/contracts/lines";
-import type { LectureCoverage } from "@/contracts/teacher";
 import type { ChunkUpload } from "./upload-queue";
 
 export type RecordingPhase = "idle" | "recording" | "processing" | "review" | "done";
@@ -19,7 +18,7 @@ export type RecordingState =
   | { phase: "idle"; starting: boolean; error: string | null }
   | { phase: "recording"; recording: LectureRecording; problem: string | null }
   | { phase: "processing"; recording: LectureRecording; ending: boolean; error: string | null }
-  | { phase: "review"; recording: LectureRecording; error: string | null; retranscribed: LectureCoverage | null }
+  | { phase: "review"; recording: LectureRecording; error: string | null; recoveredCaptions: number }
   | { phase: "done"; recording: LectureRecording; outcome: DoneOutcome };
 
 export type RecordingEvent =
@@ -32,7 +31,7 @@ export type RecordingEvent =
   | { type: "end_failed"; message: string }
   | { type: "ended" }
   | { type: "review_failed"; message: string }
-  | { type: "captions_retried"; coverage: LectureCoverage }
+  | { type: "captions_retried"; recoveredCaptions: number }
   | { type: "shared" }
   | { type: "saved_as_draft" }
   | { type: "discarded" }
@@ -67,12 +66,12 @@ export function recordingReducer(state: RecordingState, event: RecordingEvent): 
       return state.phase === "processing" ? { ...state, ending: false, error: event.message } : state;
     case "ended":
       return state.phase === "processing"
-        ? { phase: "review", recording: state.recording, error: null, retranscribed: null }
+        ? { phase: "review", recording: state.recording, error: null, recoveredCaptions: 0 }
         : state;
     case "review_failed":
       return state.phase === "review" ? { ...state, error: event.message } : state;
     case "captions_retried":
-      return state.phase === "review" ? { ...state, error: null, retranscribed: event.coverage } : state;
+      return state.phase === "review" ? { ...state, error: null, recoveredCaptions: event.recoveredCaptions } : state;
     case "shared":
       return state.phase === "review" ? { phase: "done", recording: state.recording, outcome: "shared" } : state;
     case "saved_as_draft":
