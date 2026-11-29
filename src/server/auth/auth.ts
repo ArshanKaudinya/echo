@@ -23,6 +23,20 @@ function allowedHosts(): string[] {
   return [...configured, "localhost:*", "127.0.0.1:*"];
 }
 
+/**
+ * Where Echo answers and over which protocol. The protocol also decides whether cookies are `Secure`: Vercel always
+ * serves https, elsewhere the configured URL says, so a local `next start` over http keeps a cookie Safari accepts.
+ */
+export function authBaseURL() {
+  const configuredUrl = process.env.BETTER_AUTH_URL;
+  const servedOverHttps = Boolean(process.env.VERCEL) || Boolean(configuredUrl?.startsWith("https://"));
+  return {
+    allowedHosts: allowedHosts(),
+    fallback: configuredUrl || LOCAL_BASE_URL,
+    protocol: servedOverHttps ? ("https" as const) : ("http" as const),
+  };
+}
+
 function isRole(value: unknown): value is Role {
   return ROLES.includes(value as Role);
 }
@@ -44,7 +58,7 @@ function createAuth() {
   return betterAuth({
     appName: "Echo",
     secret: getSessionSecret(),
-    baseURL: { allowedHosts: allowedHosts(), fallback: process.env.BETTER_AUTH_URL || LOCAL_BASE_URL },
+    baseURL: authBaseURL(),
     database: drizzleAdapter(getDb(), {
       provider: "pg",
       schema: {
