@@ -79,7 +79,7 @@ describe("callApi", () => {
     });
   });
 
-  it("never leaves the page when signing in itself is refused", async () => {
+  it("stays on the page and reports the 401 when the caller asks for that", async () => {
     const assign = stubWindow();
     vi.stubGlobal(
       "fetch",
@@ -88,9 +88,10 @@ describe("callApi", () => {
       ),
     );
 
-    await callApi("/api/session", jsonPost({ name: "Aarav", role: "student" }), Greeting);
+    const call = await callApi("/api/lectures/x/segments", { method: "POST" }, Greeting, "report");
 
     expect(assign).not.toHaveBeenCalled();
+    expect(call).toEqual({ ok: false, failure: { status: 401, code: "unauthenticated", message: "Sign in again." } });
   });
 
   it("stays on the page for a 401 with another code", async () => {

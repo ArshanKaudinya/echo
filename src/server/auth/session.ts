@@ -1,48 +1,42 @@
 import "server-only";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { ROLES, type Role } from "@/contracts/enums";
 import type { SessionUser } from "@/contracts/session";
+import { getAuth } from "./auth";
 import { REQUEST_PATH_HEADER } from "./request-path-header";
-import { getSessionSecret } from "./session-secret";
-import { SESSION_MAX_AGE_SECONDS, signSessionToken, verifySessionToken } from "./session-token";
-import { SESSION_COOKIE } from "./session-cookie";
 
-export const getSession = cache(async (): Promise<SessionUser | null> => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return verifySessionToken(token, getSessionSecret());
+/** Whoever is signed in. `role` is null until someone who signed up with Google says whether they teach or learn. */
+export type Account = { userId: string; name: string; email: string; role: Role | null };
+
+export const WELCOME_PATH = "/welcome";
+
+export const getAccount = cache(async (): Promise<Account | null> => {
+  const session = await getAuth().api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const { id, name, email, role } = session.user;
+  return { userId: id, name, email, role: ROLES.includes(role as Role) ? (role as Role) : null };
 });
 
-/** For pages: sends anyone who is not signed in to the sign-in screen, which brings them back to this page when the proxy passed its path on. */
+/** Someone signed in who has chosen a role; everyone else is treated as signed out by routes and pages. */
+export const getSession = cache(async (): Promise<SessionUser | null> => {
+  const account = await getAccount();
+  return account?.role ? { userId: account.userId, name: account.name, role: account.role } : null;
+});
+
+/**
+ * For pages: sends anyone who is not signed in to the sign-in screen, which brings them back to this page when the
+ * proxy passed its path on, and someone without a role yet to choose one.
+ */
 export async function requireSession(): Promise<SessionUser> {
-  const user = await getSession();
-  if (!user) redirect(await signInPath());
-  return user;
+  const account = await getAccount();
+  if (!account) redirect(await signInPath());
+  if (!account.role) redirect(WELCOME_PATH);
+  return { userId: account.userId, name: account.name, role: account.role };
 }
 
 async function signInPath(): Promise<string> {
   const requestPath = (await headers()).get(REQUEST_PATH_HEADER);
   return requestPath ? `/?${new URLSearchParams({ next: requestPath })}` : "/";
-}
-
-export async function startSession(user: SessionUser, request: Request): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, await signSessionToken(user, getSessionSecret()), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-    secure: isHttpsRequest(request),
-  });
-}
-
-export async function endSession(): Promise<void> {
-  (await cookies()).delete(SESSION_COOKIE);
-}
-
-// Browsers drop Secure cookies on plain http://localhost, which Docker serves.
-function isHttpsRequest(request: Request): boolean {
-  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  if (forwardedProtocol) return forwardedProtocol === "https";
-  return new URL(request.url).protocol === "https:";
 }

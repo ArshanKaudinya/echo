@@ -9,7 +9,6 @@ export type ApiCall<T> = { ok: true; data: T } | { ok: false; failure: ApiFailur
 const UNREACHABLE = "Couldn't reach Echo. Check your connection and try again.";
 const UNEXPECTED = "Echo sent a reply it didn't understand. Please try again.";
 
-const SIGN_IN_URL = "/api/session";
 const SESSION_EXPIRED_PATH = "/?expired=1";
 
 /**
@@ -31,7 +30,7 @@ export async function callApi<T>(
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = ApiError.safeParse(body);
-    if (onSessionExpiry === "sign_in" && error.success && isSessionExpiry(url, response.status, error.data.error.code)) {
+    if (onSessionExpiry === "sign_in" && error.success && isSessionExpiry(response.status, error.data.error.code)) {
       window.location.assign(new URL(SESSION_EXPIRED_PATH, window.location.origin));
     }
     return error.success
@@ -55,8 +54,8 @@ export function jsonRequest(method: "POST" | "PUT" | "PATCH", body: unknown): Re
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-function isSessionExpiry(url: string, status: number, code: ApiErrorCode): boolean {
-  return status === 401 && code === "unauthenticated" && url !== SIGN_IN_URL;
+function isSessionExpiry(status: number, code: ApiErrorCode): boolean {
+  return status === 401 && code === "unauthenticated";
 }
 
 function failed(status: number | null, code: ApiErrorCode | null, message: string): ApiCall<never> {

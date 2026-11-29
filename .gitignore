@@ -25,3 +25,4 @@ data/
 # visual tooling sessions
 scripts/visual/.sessions.json
 .claude/worktrees/
+.env.neon

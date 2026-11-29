@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { APP_LANGUAGES, type AppLanguage, type Role } from "@/contracts/enums";
 import { PersonName } from "@/contracts/session";
-import { getSession } from "@/server/auth/session";
+import { googleSignInConfigured, MIN_PASSWORD_LENGTH } from "@/server/auth/auth";
+import { getAccount, WELCOME_PATH } from "@/server/auth/session";
 import { listClasses } from "@/server/classes/classes";
 import { checkHealth } from "@/server/health";
 import { I18nProvider } from "@/i18n/i18n-provider";
@@ -18,7 +19,9 @@ import { SignInForm } from "./sign-in-form";
 export default async function SignInPage({ searchParams }: PageProps<"/">) {
   const query = await searchParams;
   const next = safeNextPath(query.next);
-  const [user, health] = await Promise.all([getSession(), checkHealth()]);
+  const [account, health] = await Promise.all([getAccount(), checkHealth()]);
+  if (account && !account.role) redirect(WELCOME_PATH);
+  const user = account?.role ? { userId: account.userId, name: account.name, role: account.role } : null;
   if (user) {
     if (user.role === "student" && next) redirect(next);
     const classList = await listClasses(user).catch((error: unknown) => {
@@ -55,12 +58,22 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
               {shell.sessionExpired}
             </p>
           )}
+          {query.google === "failed" && !user && (
+            <p role="alert" className="rounded-menu bg-track px-4 py-3.5 text-14 leading-normal text-ink">
+              {shell.googleFailed}
+            </p>
+          )}
           {user ? (
             <DatabaseUnavailableNotice />
           ) : (
             <Card padding={18}>
               <I18nProvider language={language}>
-                <SignInForm nameMaxLength={PersonName.maxLength ?? undefined} next={next} />
+                <SignInForm
+                  nameMaxLength={PersonName.maxLength ?? undefined}
+                  minPasswordLength={MIN_PASSWORD_LENGTH}
+                  googleEnabled={googleSignInConfigured()}
+                  next={next}
+                />
               </I18nProvider>
             </Card>
           )}

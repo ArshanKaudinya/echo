@@ -1,54 +1,61 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionUser } from "@/contracts/session";
-import { requireSession } from "./session";
-import { SESSION_MAX_AGE_SECONDS, signSessionToken } from "./session-token";
+import { getSession, requireSession } from "./session";
 
-const request = vi.hoisted(() => ({ cookie: undefined as string | undefined, headers: new Headers() }));
+type SessionReply = { user: { id: string; name: string; email: string; role: string | null } } | null;
 
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => (request.cookie === undefined ? undefined : { value: request.cookie }) }),
-  headers: async () => request.headers,
-}));
+const request = vi.hoisted(() => ({ headers: new Headers(), session: null as SessionReply }));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`redirect ${path}`);
   },
 }));
+vi.mock("./auth", () => ({ getAuth: () => ({ api: { getSession: async () => request.session } }) }));
 
 afterEach(() => {
-  request.cookie = undefined;
   request.headers = new Headers();
+  request.session = null;
 });
 
+const RIYA_ID = "8b0f7a4e-2f0e-4b8e-9a51-0c6a3c5f7d21";
 const LECTURE_PATH = "/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d/lectures/5a6b7c8d-1e2f-4a3b-8c4d-9e0f1a2b3c4d";
 
 describe("requireSession", () => {
   it("returns the signed-in user", async () => {
-    vi.stubEnv("SESSION_SECRET", "test-secret-with-enough-entropy");
-    const riya: SessionUser = { userId: "8b0f7a4e-2f0e-4b8e-9a51-0c6a3c5f7d21", name: "Riya", role: "student" };
-    request.cookie = await signSessionToken(riya, "test-secret-with-enough-entropy");
+    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: "student" } };
 
-    expect(await requireSession()).toEqual(riya);
+    expect(await requireSession()).toEqual({ userId: RIYA_ID, name: "Riya", role: "student" });
   });
 
-  it("sends a visitor with an expired cookie to sign-in with the lecture as next", async () => {
-    vi.stubEnv("SESSION_SECRET", "test-secret-with-enough-entropy");
-    request.cookie = await signSessionToken(
-      { userId: "8b0f7a4e-2f0e-4b8e-9a51-0c6a3c5f7d21", name: "Riya", role: "student" },
-      "test-secret-with-enough-entropy",
-      Date.now() - (SESSION_MAX_AGE_SECONDS + 60) * 1000,
-    );
+  it("sends a signed-out visitor to sign-in, keeping the path the proxy passed on", async () => {
     request.headers = new Headers({ "x-echo-request-path": LECTURE_PATH });
 
-    expect(await requireSession().catch((error: Error) => error.message)).toBe(
-      `redirect /?next=${encodeURIComponent(LECTURE_PATH)}`,
-    );
+    await expect(requireSession()).rejects.toThrow(`redirect /?${new URLSearchParams({ next: LECTURE_PATH })}`);
   });
 
-  it("sends a visitor to plain sign-in on a page the proxy did not pass a path for", async () => {
-    vi.stubEnv("SESSION_SECRET", "test-secret-with-enough-entropy");
-    request.cookie = "not-a-token";
+  it("sends a signed-out visitor to plain sign-in when no path was passed on", async () => {
+    await expect(requireSession()).rejects.toThrow("redirect /");
+  });
 
-    expect(await requireSession().catch((error: Error) => error.message)).toBe("redirect /");
+  it("sends someone who signed up with Google but hasn't chosen a role to choose one", async () => {
+    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: null } };
+
+    await expect(requireSession()).rejects.toThrow("redirect /welcome");
+  });
+});
+
+describe("getSession", () => {
+  it("treats an account without a role as signed out", async () => {
+    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: null } };
+
+    expect(await getSession()).toBeNull();
+  });
+
+  it("treats an unknown role as no role", async () => {
+    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: "parent" } };
+
+    expect(await getSession()).toBeNull();
   });
 });

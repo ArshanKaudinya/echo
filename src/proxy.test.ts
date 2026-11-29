@@ -34,11 +34,11 @@ describe("withRequestPath", () => {
   it("adds the requested path and keeps the other request headers", () => {
     const forwarded = withRequestPath(
       new URL(`https://echo.example${LECTURE_PATH}`),
-      new Headers({ cookie: "echo_session=abc", "x-echo-request-path": "/teach" }),
+      new Headers({ cookie: "echo.session_token=abc", "x-echo-request-path": "/teach" }),
     );
 
     expect(forwarded.get("x-echo-request-path")).toBe(LECTURE_PATH);
-    expect(forwarded.get("cookie")).toBe("echo_session=abc");
+    expect(forwarded.get("cookie")).toBe("echo.session_token=abc");
   });
 });
 
@@ -52,7 +52,7 @@ describe("proxy", () => {
 
   it("lets a lecture link with a session cookie through to the page", () => {
     const response = proxy(
-      new NextRequest(`https://echo.example${LECTURE_PATH}`, { headers: { cookie: "echo_session=abc" } }),
+      new NextRequest(`https://echo.example${LECTURE_PATH}`, { headers: { cookie: "echo.session_token=abc" } }),
     );
 
     expect(response.headers.get("location")).toBeNull();

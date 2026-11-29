@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { JoinClassRequest } from "./classes";
-import { SignInRequest } from "./session";
+import { ChooseRoleRequest } from "./session";
 import { AskAboutLectureRequest, ClassDoubt, PracticeAttemptRequest } from "./student";
 import { TeacherPracticeSummary } from "./teacher";
 
@@ -15,10 +15,10 @@ describe("JoinClassRequest", () => {
   });
 });
 
-describe("SignInRequest", () => {
-  it("rejects an empty name and unknown roles", () => {
-    expect(SignInRequest.safeParse({ name: "   ", role: "student" }).success).toBe(false);
-    expect(SignInRequest.safeParse({ name: "Riya", role: "parent" }).success).toBe(false);
+describe("ChooseRoleRequest", () => {
+  it("accepts only a real role", () => {
+    expect(ChooseRoleRequest.safeParse({ role: "teacher" }).success).toBe(true);
+    expect(ChooseRoleRequest.safeParse({ role: "parent" }).success).toBe(false);
   });
 });
 

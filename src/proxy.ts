@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REQUEST_PATH_HEADER } from "@/server/auth/request-path-header";
-import { SESSION_COOKIE } from "@/server/auth/session-cookie";
+import { getSessionCookie } from "better-auth/cookies";
+import { AUTH_COOKIE_PREFIX } from "@/server/auth/auth-cookie";
 
 /** A signed-out visitor to a join, class or lecture link signs in first and comes back to the same link. */
 export function signInRedirect(requestUrl: URL, hasSessionCookie: boolean): URL | null {
@@ -19,7 +20,7 @@ export function withRequestPath(requestUrl: URL, requestHeaders: Headers): Heade
 
 export function proxy(request: NextRequest) {
   const requestUrl = new URL(request.url);
-  const target = signInRedirect(requestUrl, request.cookies.has(SESSION_COOKIE));
+  const target = signInRedirect(requestUrl, getSessionCookie(request, { cookiePrefix: AUTH_COOKIE_PREFIX }) !== null);
   if (target) return NextResponse.redirect(target);
   return NextResponse.next({ request: { headers: withRequestPath(requestUrl, request.headers) } });
 }

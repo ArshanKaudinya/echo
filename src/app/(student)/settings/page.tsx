@@ -37,7 +37,7 @@ export default async function SettingsPage() {
               <span className="truncate text-17 font-semibold">{user.name}</span>
               <span className="text-14 text-ink-soft">{settings.roleStudent}</span>
             </div>
-            <SignOutButton role="student" look={{ variant: "quiet", size: 44 }} />
+            <SignOutButton look={{ variant: "quiet", size: 44 }} />
           </Card>
         </section>
         <PreferenceControls preferences={preferences} />

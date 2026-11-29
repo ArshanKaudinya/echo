@@ -1,22 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import type { Role } from "@/contracts/enums";
 import { useMessages } from "@/i18n/i18n-provider";
-import { SignOutSheet } from "./sign-out-button";
+import { useSignOut } from "./sign-out-button";
 import { MenuButton, type MenuItem } from "./ui/menu";
 
 type AccountMenuProps = { name: string; role: Role; settingsHref?: string };
 
 export function AccountMenu({ name, role, settingsHref }: AccountMenuProps) {
   const { account, shell } = useMessages();
-  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const { signOut } = useSignOut();
   const roleLabel: Record<Role, string> = { teacher: shell.roleTeacher, student: shell.roleStudent };
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase();
 
   const items: MenuItem[] = [
     ...(settingsHref ? [{ kind: "link", label: shell.settings, href: settingsHref } as const] : []),
-    { kind: "action", label: account.signOut, onSelect: () => setConfirmingSignOut(true) },
+    { kind: "action", label: account.signOut, onSelect: signOut },
   ];
 
   return (
@@ -43,7 +42,6 @@ export function AccountMenu({ name, role, settingsHref }: AccountMenuProps) {
           </>
         }
       />
-      <SignOutSheet open={confirmingSignOut} onOpenChange={setConfirmingSignOut} role={role} />
     </>
   );
 }

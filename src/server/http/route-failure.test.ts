@@ -1,8 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DatabaseNotConfiguredError } from "@/db/client";
 import { classifyFailure } from "./route-failure";
-
-vi.mock("@/server/auth/session", () => ({ endSession: vi.fn() }));
 
 function pgError(fields: Record<string, string>): Error {
   return Object.assign(new Error("query failed"), fields);
@@ -29,13 +27,7 @@ describe("classifyFailure", () => {
     expect(classifyFailure(new DatabaseNotConfiguredError())).toBe("database_unreachable");
   });
 
-  it("treats a foreign key into users as a session whose user is gone", () => {
-    const error = pgError({ code: "23503", constraint: "classes_teacher_id_users_id_fk" });
-
-    expect(classifyFailure(wrappedByDrizzle(error))).toBe("stale_session");
-  });
-
-  it("treats any other foreign key violation as unexpected", () => {
+  it("treats a foreign key violation as unexpected", () => {
     const error = pgError({ code: "23503", constraint: "segments_lecture_id_lectures_id_fk" });
 
     expect(classifyFailure(wrappedByDrizzle(error))).toBe("unexpected");

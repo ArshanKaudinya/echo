@@ -11,19 +11,10 @@ export const SessionUser = z.object({
 });
 export type SessionUser = z.infer<typeof SessionUser>;
 
-/** POST /api/session */
-export const SignInRequest = z.object({
-  name: PersonName,
-  role: z.enum(ROLES),
-  /** The language chosen on the sign-in screen; a student's app language starts as this. */
-  appLanguage: z.enum(APP_LANGUAGES).optional(),
-});
-export type SignInRequest = z.infer<typeof SignInRequest>;
+/** POST /api/me/role (signed in without a role yet, i.e. after signing up with Google) → 204 */
+export const ChooseRoleRequest = z.object({ role: z.enum(ROLES) });
+export type ChooseRoleRequest = z.infer<typeof ChooseRoleRequest>;
 
-export const SignInResponse = z.object({ user: SessionUser });
-export type SignInResponse = z.infer<typeof SignInResponse>;
-
-/** DELETE /api/session → 204 */
 
 export const Preferences = z.object({
   appLanguage: z.enum(APP_LANGUAGES),
