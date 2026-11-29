@@ -19,6 +19,7 @@ const sunlightQuestion: MyQuestion = {
   citedLine: null,
   answer: "Sunlight joins water and carbon dioxide into food.",
   status: "answered",
+  sharedWithClass: false,
   createdAt: "2026-11-10T10:00:00.000Z",
 };
 
@@ -30,6 +31,7 @@ const stomataQuestion: MyQuestion = {
   citedLine: null,
   answer: "So the leaf doesn't lose too much water.",
   status: "cleared",
+  sharedWithClass: false,
   createdAt: "2026-11-10T09:00:00.000Z",
 };
 

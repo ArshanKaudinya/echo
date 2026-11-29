@@ -24,7 +24,12 @@ export function useAskFlow({ lectureId }: { lectureId: string }) {
     const thisAsk = ++latestAsk.current;
     setActive({ status: "loading", text: question, contextLine });
 
-    const request: AskAboutLectureRequest = { heardText, text: question, contextLineId: contextLine?.id ?? null };
+    const request: AskAboutLectureRequest = {
+      requestId: crypto.randomUUID(),
+      heardText,
+      text: question,
+      contextLineId: contextLine?.id ?? null,
+    };
     const [result] = await Promise.all([
       callApi(`/api/lectures/${lectureId}/questions`, jsonPost(request), MyQuestionResponse),
       new Promise((resolve) => setTimeout(resolve, MIN_ANSWER_LOADER_MS)),

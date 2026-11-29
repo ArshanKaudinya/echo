@@ -19,6 +19,7 @@ function question(overrides: Partial<MyQuestion> & Pick<MyQuestion, "id">): MyQu
     citedLine: null,
     answer: "Sunlight is the energy that joins water and carbon dioxide.",
     status: "answered",
+    sharedWithClass: false,
     createdAt: "2026-11-10T09:00:00.000Z",
     ...overrides,
   };

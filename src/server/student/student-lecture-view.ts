@@ -21,5 +21,5 @@ export async function getStudentLectureView(lectureId: string, studentId: string
     listClassDoubts(lectureId, studentId),
     markOpened(studentId, lectureId),
   ]);
-  return { lecture, lines, askCounts, audio, myQuestions, classDoubts };
+  return { lecture, lines, askCounts, audio, myQuestions, classDoubts, practice: null };
 }

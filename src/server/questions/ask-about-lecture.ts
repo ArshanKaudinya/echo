@@ -25,6 +25,7 @@ export interface AskAboutLectureDependencies {
 export interface AskAboutLectureInput {
   lecture: { id: string; classId: string; topic: string };
   studentId: string;
+  requestId: string;
   heardText: string;
   finalText: string;
   contextLineId: string | null;
@@ -63,11 +64,10 @@ export async function askAboutLecture(
       classId: input.lecture.classId,
       lectureId: input.lecture.id,
       studentId: input.studentId,
+      requestId: input.requestId,
       heardText: input.heardText,
       finalText: input.finalText,
-      embedding: queryEmbedding,
       answer,
-      notCovered: citedLine === null,
       contextLineId: contextLine?.id ?? null,
       citedLineId: citedLine?.id ?? null,
     });
@@ -81,6 +81,7 @@ export async function askAboutLecture(
         citedLine: citedLine && lineRef(citedLine),
         answer,
         status: "answered",
+        sharedWithClass: false,
         createdAt: saved.createdAt,
       },
     };

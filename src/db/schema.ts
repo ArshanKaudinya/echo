@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   index,
   integer,
@@ -20,6 +19,7 @@ import {
   CLASS_CODE_LENGTH,
   EMBEDDING_DIMENSIONS,
   LECTURE_STATUSES,
+  PRACTICE_SELF_ASSESSMENTS,
   QUESTION_STATUSES,
   ROLES,
   TEXT_SIZES,
@@ -33,6 +33,7 @@ export const questionStatusEnum = pgEnum("question_status", QUESTION_STATUSES);
 export const appLanguageEnum = pgEnum("app_language", APP_LANGUAGES);
 export const answerLanguageEnum = pgEnum("answer_language", ANSWER_LANGUAGES);
 export const textSizeEnum = pgEnum("text_size", TEXT_SIZES);
+export const practiceSelfAssessmentEnum = pgEnum("practice_self_assessment", PRACTICE_SELF_ASSESSMENTS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -178,14 +179,15 @@ export const questions = pgTable(
     contextLineId: uuid("context_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     status: questionStatusEnum("status").notNull().default("answered"),
+    /** Chosen by the client per submission, so a retried request returns the question it already created. */
+    requestId: uuid("request_id"),
     heardText: text("heard_text").notNull(),
     finalText: text("final_text").notNull(),
-    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     answer: text("answer"),
-    notCovered: boolean("not_covered").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
+    uniqueIndex("questions_student_request_unique").on(t.studentId, t.requestId),
     index("questions_class_created_idx").on(t.classId, t.createdAt),
     index("questions_lecture_idx").on(t.lectureId),
     index("questions_student_created_idx").on(t.studentId, t.createdAt),
@@ -203,6 +205,7 @@ export const doubts = pgTable(
       .notNull()
       .references(() => lectures.id, { onDelete: "cascade" }),
     questionId: uuid("question_id").references(() => questions.id, { onDelete: "set null" }),
+    contextLineId: uuid("context_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     /** Set when the teacher ticks the doubt off as taken up in class. */
     clearedAt: timestamp("cleared_at", { withTimezone: true }),
@@ -231,6 +234,34 @@ export const doubtVotes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.doubtId, t.userId] })],
+);
+
+/** The teacher's one "try a new example" question for a lecture, with the answer students see after they try. */
+export const practiceQuestions = pgTable("practice_questions", {
+  lectureId: uuid("lecture_id")
+    .primaryKey()
+    .references(() => lectures.id, { onDelete: "cascade" }),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A student's latest try at a lecture's practice question. */
+export const practiceAttempts = pgTable(
+  "practice_attempts",
+  {
+    id: id(),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    response: text("response").notNull(),
+    selfAssessment: practiceSelfAssessmentEnum("self_assessment"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("practice_attempts_lecture_student_unique").on(t.lectureId, t.studentId)],
 );
 
 export const glossaryTerms = pgTable(

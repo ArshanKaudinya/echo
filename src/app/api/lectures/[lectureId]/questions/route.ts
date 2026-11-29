@@ -46,6 +46,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     outcome = await askAboutLecture(deps, {
       lecture: { id: lecture.id, classId: lecture.classId, topic: lecture.topic },
       studentId: user.userId,
+      requestId: body.data.requestId,
       heardText: body.data.heardText,
       finalText: body.data.text,
       contextLineId: body.data.contextLineId,

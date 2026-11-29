@@ -15,6 +15,8 @@ export type SessionUser = z.infer<typeof SessionUser>;
 export const SignInRequest = z.object({
   name: PersonName,
   role: z.enum(ROLES),
+  /** The language chosen on the sign-in screen; a student's app language starts as this. */
+  appLanguage: z.enum(APP_LANGUAGES).optional(),
 });
 export type SignInRequest = z.infer<typeof SignInRequest>;
 

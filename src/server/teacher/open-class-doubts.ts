@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { OpenClassDoubt } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
-import { doubtVotes, doubts, lectures } from "@/db/schema";
+import { doubtVotes, doubts, lectures, transcriptLines } from "@/db/schema";
 
 const voteCount = sql<number>`count(${doubtVotes.userId})::int`;
 
@@ -11,12 +11,26 @@ const voteCount = sql<number>`count(${doubtVotes.userId})::int`;
  * Most votes first, then newest. Doubts are anonymous: the author is never selected.
  */
 export async function listOpenClassDoubts(classId: string): Promise<OpenClassDoubt[]> {
-  return getDb()
-    .select({ id: doubts.id, text: doubts.text, voteCount, lectureId: lectures.id, lectureTitle: lectures.topic })
+  const rows = await getDb()
+    .select({
+      id: doubts.id,
+      text: doubts.text,
+      voteCount,
+      lectureId: lectures.id,
+      lectureTitle: lectures.topic,
+      lineId: transcriptLines.id,
+      lineStartMs: transcriptLines.startMs,
+      lineText: transcriptLines.text,
+    })
     .from(doubts)
     .innerJoin(lectures, eq(lectures.id, doubts.lectureId))
+    .leftJoin(transcriptLines, eq(transcriptLines.id, sql`coalesce(${doubts.contextLineId}, ${doubts.citedLineId})`))
     .leftJoin(doubtVotes, eq(doubtVotes.doubtId, doubts.id))
     .where(and(eq(lectures.classId, classId), eq(lectures.status, "published"), isNull(doubts.clearedAt)))
-    .groupBy(doubts.id, lectures.id)
+    .groupBy(doubts.id, lectures.id, transcriptLines.id)
     .orderBy(desc(voteCount), desc(doubts.createdAt), desc(doubts.id));
+  return rows.map(({ lineId, lineStartMs, lineText, ...row }) => ({
+    ...row,
+    line: lineId !== null && lineStartMs !== null && lineText !== null ? { id: lineId, startMs: lineStartMs, text: lineText } : null,
+  }));
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { JoinClassRequest } from "./classes";
 import { SignInRequest } from "./session";
-import { AskAboutLectureRequest, ClassDoubt } from "./student";
+import { AskAboutLectureRequest, ClassDoubt, PracticeAttemptRequest } from "./student";
+import { TeacherPracticeSummary } from "./teacher";
 
 describe("JoinClassRequest", () => {
   it("normalises a typed code to upper case", () => {
@@ -42,7 +43,29 @@ describe("ClassDoubt", () => {
 
 describe("AskAboutLectureRequest", () => {
   it("trims the question and rejects one that is only spaces", () => {
-    expect(AskAboutLectureRequest.parse({ heardText: "", text: "  Why green?  ", contextLineId: null }).text).toBe("Why green?");
-    expect(AskAboutLectureRequest.safeParse({ heardText: "", text: "   ", contextLineId: null }).success).toBe(false);
+    expect(AskAboutLectureRequest.parse({ requestId: "8b0f7a4e-2f0e-4b8e-9a51-0c6a3c5f7d21", heardText: "", text: "  Why green?  ", contextLineId: null }).text).toBe("Why green?");
+    expect(AskAboutLectureRequest.safeParse({ requestId: "8b0f7a4e-2f0e-4b8e-9a51-0c6a3c5f7d21", heardText: "", text: "   ", contextLineId: null }).success).toBe(false);
+  });
+});
+
+describe("TeacherPracticeSummary", () => {
+  it("strips any student field so teachers see counts only", () => {
+    const parsed = TeacherPracticeSummary.parse({
+      practice: { question: "Will pressure change N2O4 ⇌ 2NO2?", answer: "Yes: fewer moles on the left." },
+      triedCount: 2,
+      gotItCount: 1,
+      partlyCount: 1,
+      notYetCount: 0,
+      studentIds: ["c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"],
+    });
+    expect(parsed).not.toHaveProperty("studentIds");
+  });
+});
+
+describe("PracticeAttemptRequest", () => {
+  it("accepts a typed try or a self-assessment, and rejects an empty try", () => {
+    expect(PracticeAttemptRequest.parse({ response: "  It shifts right  " })).toEqual({ response: "It shifts right" });
+    expect(PracticeAttemptRequest.parse({ selfAssessment: "partly" })).toEqual({ selfAssessment: "partly" });
+    expect(PracticeAttemptRequest.safeParse({ response: "   " }).success).toBe(false);
   });
 });

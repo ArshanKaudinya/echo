@@ -86,9 +86,9 @@ describe.skipIf(!testDatabaseUrl)("listOpenClassDoubts against a real database",
     const open = await listOpenClassDoubts(biology);
 
     expect(open.map((doubt) => OpenClassDoubt.parse(doubt))).toEqual([
-      { id: popular, text: "Where does the oxygen go?", voteCount: 2, lectureId: plants, lectureTitle: "Nutrition in Plants" },
-      { id: older, text: "Why is it green?", voteCount: 1, lectureId: plants, lectureTitle: "Nutrition in Plants" },
-      { id: newer, text: "What is a nucleus?", voteCount: 0, lectureId: cells, lectureTitle: "Cells" },
+      { id: popular, text: "Where does the oxygen go?", line: null, voteCount: 2, lectureId: plants, lectureTitle: "Nutrition in Plants" },
+      { id: older, text: "Why is it green?", line: null, voteCount: 1, lectureId: plants, lectureTitle: "Nutrition in Plants" },
+      { id: newer, text: "What is a nucleus?", line: null, voteCount: 0, lectureId: cells, lectureTitle: "Cells" },
     ]);
   });
 

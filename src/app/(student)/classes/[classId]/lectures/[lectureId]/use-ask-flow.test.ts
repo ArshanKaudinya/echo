@@ -33,6 +33,7 @@ function answeredQuestion(overrides: Partial<MyQuestion> = {}): MyQuestion {
     citedLine: chlorophyllLine,
     answer: "Chlorophyll reflects green light.",
     status: "answered",
+    sharedWithClass: false,
     createdAt: "2026-11-28T10:00:00.000Z",
     ...overrides,
   };
@@ -67,6 +68,7 @@ describe("useAskFlow", () => {
     expect(url).toBe(`/api/lectures/${LECTURE_ID}/questions`);
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({
+      requestId: expect.any(String),
       heardText: "why green",
       text: "Why green?",
       contextLineId: chlorophyllLine.id,
@@ -84,7 +86,7 @@ describe("useAskFlow", () => {
     });
 
     const [, init] = callApi.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ heardText: "", text: "What is a stoma?", contextLineId: null });
+    expect(JSON.parse(init.body as string)).toEqual({ requestId: expect.any(String), heardText: "", text: "What is a stoma?", contextLineId: null });
   });
 
   it("ignores a blank question", async () => {
@@ -186,6 +188,7 @@ describe("useAskFlow", () => {
     expect(callApi).toHaveBeenCalledTimes(2);
     const [, retryInit] = callApi.mock.calls[1] as [string, RequestInit];
     expect(JSON.parse(retryInit.body as string)).toEqual({
+      requestId: expect.any(String),
       heardText: "why green",
       text: "Why green?",
       contextLineId: chlorophyllLine.id,

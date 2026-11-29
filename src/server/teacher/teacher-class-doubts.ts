@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { TeacherClassDoubt } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
-import { classes, doubtVotes, doubts } from "@/db/schema";
+import { classes, doubtVotes, doubts, transcriptLines } from "@/db/schema";
 
 const voteCount = sql<number>`count(${doubtVotes.userId})::int`;
 
@@ -15,17 +15,22 @@ function selectTeacherClassDoubts() {
       voteCount,
       clearedAt: doubts.clearedAt,
       createdAt: doubts.createdAt,
+      lineId: transcriptLines.id,
+      lineStartMs: transcriptLines.startMs,
+      lineText: transcriptLines.text,
     })
     .from(doubts)
+    .leftJoin(transcriptLines, eq(transcriptLines.id, sql`coalesce(${doubts.contextLineId}, ${doubts.citedLineId})`))
     .leftJoin(doubtVotes, eq(doubtVotes.doubtId, doubts.id))
-    .groupBy(doubts.id)
+    .groupBy(doubts.id, transcriptLines.id)
     .$dynamic();
 }
 
 type TeacherClassDoubtRow = Awaited<ReturnType<typeof selectTeacherClassDoubts>>[number];
 
-function toTeacherClassDoubt({ clearedAt, createdAt, ...row }: TeacherClassDoubtRow): TeacherClassDoubt {
-  return { ...row, cleared: clearedAt !== null, createdAt: createdAt.toISOString() };
+function toTeacherClassDoubt({ clearedAt, createdAt, lineId, lineStartMs, lineText, ...row }: TeacherClassDoubtRow): TeacherClassDoubt {
+  const line = lineId !== null && lineStartMs !== null && lineText !== null ? { id: lineId, startMs: lineStartMs, text: lineText } : null;
+  return { ...row, line, cleared: clearedAt !== null, createdAt: createdAt.toISOString() };
 }
 
 /** Not yet taken up first, then most votes, then newest. */

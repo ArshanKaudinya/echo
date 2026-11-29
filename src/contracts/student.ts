@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { QUESTION_STATUSES } from "./enums";
+import { PRACTICE_SELF_ASSESSMENTS, QUESTION_STATUSES } from "./enums";
 import { Id, IsoDateTime } from "./common";
 import { LineAskCount, LineRef, TranscriptLine } from "./lines";
 import { QuestionText } from "./questions";
@@ -35,6 +35,10 @@ export const MY_QUESTION_STATUSES = [...QUESTION_STATUSES, "cleared"] as const;
 export const MyQuestionStatus = z.enum(MY_QUESTION_STATUSES);
 export type MyQuestionStatus = z.infer<typeof MyQuestionStatus>;
 
+/**
+ * `citedLine` null means the lecture did not cover the question: `answer` is then a fixed "not in this lecture" message,
+ * never model text, and nothing may be presented as the teacher's support for it.
+ */
 export const MyQuestion = z.object({
   id: Id,
   lectureId: Id,
@@ -43,6 +47,8 @@ export const MyQuestion = z.object({
   citedLine: LineRef.nullable(),
   answer: z.string(),
   status: MyQuestionStatus,
+  /** The student chose to add it to the lecture's class doubts, without their name. */
+  sharedWithClass: z.boolean(),
   createdAt: IsoDateTime,
 });
 export type MyQuestion = z.infer<typeof MyQuestion>;
@@ -61,6 +67,38 @@ export const ClassDoubt = z.object({
 });
 export type ClassDoubt = z.infer<typeof ClassDoubt>;
 
+export const PracticeSelfAssessment = z.enum(PRACTICE_SELF_ASSESSMENTS);
+export type PracticeSelfAssessment = z.infer<typeof PracticeSelfAssessment>;
+
+export const PracticeAttempt = z.object({
+  response: z.string(),
+  selfAssessment: PracticeSelfAssessment.nullable(),
+});
+export type PracticeAttempt = z.infer<typeof PracticeAttempt>;
+
+/** The lecture's "try a new example" question. The teacher's answer is only present once the student has tried. */
+export const StudentPractice = z.object({
+  question: z.string(),
+  myAttempt: PracticeAttempt.nullable(),
+  answer: z.string().nullable(),
+});
+export type StudentPractice = z.infer<typeof StudentPractice>;
+
+export const PracticeResponseText = z.string().trim().min(1).max(2000);
+
+/**
+ * POST /api/lectures/[lectureId]/practice/attempt (student member, published lecture with a practice question).
+ * Sending `response` records or replaces the try; sending only `selfAssessment` rates the existing try (no try → 409).
+ */
+export const PracticeAttemptRequest = z.union([
+  z.object({ response: PracticeResponseText }),
+  z.object({ selfAssessment: PracticeSelfAssessment }),
+]);
+export type PracticeAttemptRequest = z.infer<typeof PracticeAttemptRequest>;
+
+export const PracticeAttemptResponse = z.object({ practice: StudentPractice });
+export type PracticeAttemptResponse = z.infer<typeof PracticeAttemptResponse>;
+
 /** Server-rendered lecture screen for a student */
 export const StudentLectureView = z.object({
   lecture: StudentLectureSummary,
@@ -72,6 +110,7 @@ export const StudentLectureView = z.object({
   myQuestions: z.array(MyQuestion),
   /** Most votes first */
   classDoubts: z.array(ClassDoubt),
+  practice: StudentPractice.nullable(),
 });
 export type StudentLectureView = z.infer<typeof StudentLectureView>;
 
@@ -81,6 +120,8 @@ export type SaveProgressRequest = z.infer<typeof SaveProgressRequest>;
 
 /** POST /api/lectures/[lectureId]/questions (student) — answered from that lecture in the student's answer language */
 export const AskAboutLectureRequest = z.object({
+  /** New per submission and reused on retry: a repeated id returns the question it already created. */
+  requestId: Id,
   heardText: z.string().max(2000),
   text: QuestionText,
   contextLineId: Id.nullable(),
@@ -91,11 +132,19 @@ export const MyQuestionResponse = z.object({ question: MyQuestion });
 export type MyQuestionResponse = z.infer<typeof MyQuestionResponse>;
 
 /**
- * PATCH /api/questions/[questionId] (student, own question) → MyQuestionResponse.
- * "still_unclear" also adds the question to the lecture's class doubts. Only an "answered" question can change; else 409.
+ * PATCH /api/questions/[questionId] (student member, own question) → MyQuestionResponse.
+ * Private feedback only: neither outcome shares anything. Only an "answered" question can change; else 409.
  */
 export const QuestionOutcomeRequest = z.object({ outcome: z.enum(["understood", "still_unclear"]) });
 export type QuestionOutcomeRequest = z.infer<typeof QuestionOutcomeRequest>;
+
+/**
+ * POST /api/questions/[questionId]/share (student member, own question) → MyQuestionResponse.
+ * Adds the question to the lecture's class doubts without the student's name, worded as the student edited it.
+ * Already shared → 409.
+ */
+export const ShareQuestionRequest = z.object({ text: QuestionText });
+export type ShareQuestionRequest = z.infer<typeof ShareQuestionRequest>;
 
 /** PUT and DELETE /api/doubts/[doubtId]/vote (student; not on their own doubt → 409) */
 export const ClassDoubtResponse = z.object({ doubt: ClassDoubt });

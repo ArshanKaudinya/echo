@@ -2,6 +2,17 @@ import { STUCK_SPILL } from "@/contracts/enums";
 
 const MINUTE_MS = 60_000;
 
+/** Questions asked about each started minute, unsmoothed. */
+export function asksByMinute(lines: { startMs: number; askCount: number }[], durationMs: number): number[] {
+  const minutes = Math.ceil(durationMs / MINUTE_MS);
+  const bins = Array.from({ length: minutes }, () => 0);
+  for (const { startMs, askCount } of lines) {
+    if (minutes === 0) break;
+    bins[Math.min(Math.floor(startMs / MINUTE_MS), minutes - 1)]! += askCount;
+  }
+  return bins;
+}
+
 export function stuckByMinute(lines: { startMs: number; askCount: number }[], durationMs: number): number[] {
   const minutes = Math.ceil(durationMs / MINUTE_MS);
   const bins = Array.from({ length: minutes }, () => 0);

@@ -39,6 +39,4 @@ export const UploadSegmentResponse = z.object({
 });
 export type UploadSegmentResponse = z.infer<typeof UploadSegmentResponse>;
 
-/** DELETE /api/segments/[segmentId] (teacher) → 204; deletes the row and its audio. */
-
 /** GET /api/audio/[...key] streams stored audio, honouring HTTP Range requests. */

@@ -26,6 +26,7 @@ function question(overrides: Partial<MyQuestion>): MyQuestion {
     citedLine: chlorophyllLine,
     answer: "Sunlight joins water and carbon dioxide into food.",
     status: "answered",
+    sharedWithClass: false,
     createdAt: "2026-11-10T10:00:00.000Z",
     ...overrides,
   };

@@ -88,7 +88,6 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       lectureId: plants.id,
       finalText: "What is a black hole?",
       answer: null,
-      notCovered: true,
       createdAt: new Date("2026-11-28T10:00:00.000Z"),
     });
 
@@ -102,6 +101,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         citedLine: null,
         answer: "",
         status: "answered",
+        sharedWithClass: false,
         createdAt: "2026-11-28T10:00:00.000Z",
       },
       {
@@ -113,6 +113,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         citedLine: { id: gases.id, startMs: 45_000, text: "Air goes in and out through them." },
         answer: "Tiny pores on leaves.",
         status: "answered",
+        sharedWithClass: false,
         createdAt: "2026-11-27T10:00:00.000Z",
       },
     ]);
@@ -218,6 +219,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         citedLine: null,
         answer: "Tiny pores on leaves.",
         status: "resolved",
+        sharedWithClass: false,
         createdAt: question.createdAt.toISOString(),
       });
     });

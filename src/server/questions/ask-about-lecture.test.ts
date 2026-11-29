@@ -48,6 +48,7 @@ function question(fields: Partial<AskAboutLectureInput> = {}): AskAboutLectureIn
   return {
     lecture: LECTURE,
     studentId: STUDENT_ID,
+    requestId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     heardText: "what are stomata",
     finalText: "What are stomata?",
     contextLineId: null,
@@ -76,6 +77,7 @@ describe("askAboutLecture", () => {
         citedLine: { id: pores.id, startMs: 40_000, text: "Leaves have tiny pores called stomata." },
         answer: "Stomata are tiny pores on a leaf.",
         status: "answered",
+        sharedWithClass: false,
         createdAt: SAVED_QUESTION.createdAt,
       },
     });
@@ -86,11 +88,10 @@ describe("askAboutLecture", () => {
       classId: LECTURE.classId,
       lectureId: LECTURE.id,
       studentId: STUDENT_ID,
+      requestId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
       heardText: "what are stomata",
       finalText: "What are stomata?",
-      embedding: QUERY_EMBEDDING,
       answer: "Stomata are tiny pores on a leaf.",
-      notCovered: false,
       contextLineId: null,
       citedLineId: pores.id,
     });
@@ -154,7 +155,7 @@ describe("askAboutLecture", () => {
       question: { citedLine: null, answer: "Your teacher didn't cover this. Ask in class!" },
     });
     expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
-      expect.objectContaining({ notCovered: true, citedLineId: null }),
+      expect.objectContaining({ citedLineId: null }),
     );
   });
 
@@ -169,7 +170,7 @@ describe("askAboutLecture", () => {
     expect(fake.complete).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({ ok: true, question: { answer: expectedAnswer, citedLine: null } });
     expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
-      expect.objectContaining({ answer: expectedAnswer, notCovered: true, embedding: QUERY_EMBEDDING }),
+      expect.objectContaining({ answer: expectedAnswer, citedLineId: null }),
     );
   });
 

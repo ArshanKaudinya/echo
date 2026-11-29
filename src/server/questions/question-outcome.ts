@@ -42,6 +42,7 @@ export async function recordQuestionOutcome(
       .returning({
         classId: questions.classId,
         lectureId: questions.lectureId,
+        contextLineId: questions.contextLineId,
         citedLineId: questions.citedLineId,
         finalText: questions.finalText,
       });
@@ -52,6 +53,7 @@ export async function recordQuestionOutcome(
         classId: question.classId,
         lectureId: question.lectureId!,
         questionId,
+        contextLineId: question.contextLineId,
         citedLineId: question.citedLineId,
         authorId: studentId,
         text: question.finalText,

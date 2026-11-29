@@ -3,10 +3,10 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { STUCK_TOP_MOMENTS } from "@/contracts/enums";
 import type { LectureOverview, TeacherLine } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
-import { lectureProgress, lectures, memberships, transcriptLines } from "@/db/schema";
+import { lectureProgress, lectures, memberships, segments, transcriptLines } from "@/db/schema";
 import { countClassMembers } from "@/server/classes/classes";
 import { countAsksByLine } from "@/server/lectures/line-ask-counts";
-import { stuckByMinute } from "./stuck-by-minute";
+import { asksByMinute, stuckByMinute } from "./stuck-by-minute";
 import { listTeacherClassDoubts } from "./teacher-class-doubts";
 import { selectTeacherLectureSummaries, toTeacherLectureSummary } from "./teacher-lectures";
 
@@ -17,7 +17,7 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
   const lectureRowQuery = selectTeacherLectureSummaries()
     .where(eq(lectures.id, lectureId))
     .then(([row]) => row);
-  const [lectureRow, memberCount, listenedCount, lineRows, asksByLine, classDoubts] = await Promise.all([
+  const [lectureRow, memberCount, listenedCount, lineRows, asksByLine, classDoubts, coverage] = await Promise.all([
     lectureRowQuery,
     lectureRowQuery.then((row) => (row ? countClassMembers(row.classId) : 0)),
     countListeners(lectureId),
@@ -33,6 +33,7 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
       .orderBy(asc(transcriptLines.startMs), asc(transcriptLines.id)),
     countAsksByLine(lectureId),
     listTeacherClassDoubts(lectureId),
+    lectureCoverage(lectureId),
   ]);
   if (!lectureRow) return null;
 
@@ -43,10 +44,23 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
     memberCount,
     listenedCount,
     stuckByMinute: stuckByMinute(lines, lecture.durationMs),
+    asksByMinute: asksByMinute(lines, lecture.durationMs),
+    coverage,
     lines,
     topMoments: mostAskedLines(lines),
     classDoubts,
   };
+}
+
+async function lectureCoverage(lectureId: string): Promise<LectureOverview["coverage"]> {
+  const [row] = await getDb()
+    .select({
+      parts: rowCount,
+      captionedParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed')::int`,
+    })
+    .from(segments)
+    .where(eq(segments.lectureId, lectureId));
+  return { parts: row?.parts ?? 0, captionedParts: row?.captionedParts ?? 0 };
 }
 
 function mostAskedLines(lines: TeacherLine[]): TeacherLine[] {

@@ -12,6 +12,7 @@ function question(id: string, status: MyQuestionListItem["status"]): MyQuestionL
     citedLine: null,
     answer: "",
     status,
+    sharedWithClass: false,
     createdAt: "2026-11-20T10:00:00.000Z",
   };
 }

@@ -48,6 +48,9 @@ export type AppLanguage = (typeof APP_LANGUAGES)[number];
 export const ANSWER_LANGUAGES = ["en", "hinglish", "hi"] as const;
 export type AnswerLanguage = (typeof ANSWER_LANGUAGES)[number];
 
+export const PRACTICE_SELF_ASSESSMENTS = ["got_it", "partly", "not_yet"] as const;
+export type PracticeSelfAssessment = (typeof PRACTICE_SELF_ASSESSMENTS)[number];
+
 export const TEXT_SIZES = ["S", "M", "L"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 

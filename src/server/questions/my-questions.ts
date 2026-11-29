@@ -10,11 +10,10 @@ export interface LectureQuestionEntry {
   classId: string;
   lectureId: string;
   studentId: string;
+  requestId: string;
   heardText: string;
   finalText: string;
-  embedding: readonly number[];
   answer: string;
-  notCovered: boolean;
   contextLineId: string | null;
   citedLineId: string | null;
 }
@@ -22,7 +21,7 @@ export interface LectureQuestionEntry {
 export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<{ id: string; createdAt: string }> {
   const [row] = await getDb()
     .insert(questions)
-    .values({ ...entry, embedding: [...entry.embedding], status: "answered" })
+    .values({ ...entry, status: "answered" })
     .returning({ id: questions.id, createdAt: questions.createdAt });
   if (!row) throw new Error("Inserting a question returned no row.");
   return { id: row.id, createdAt: row.createdAt.toISOString() };
@@ -61,6 +60,7 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
       text: questions.finalText,
       answer: questions.answer,
       status: questions.status,
+      doubtId: doubts.id,
       clearedAt: doubts.clearedAt,
       createdAt: questions.createdAt,
       contextLineId: contextLines.id,
@@ -90,6 +90,7 @@ function toMyQuestion(row: MyQuestionRow): MyQuestion {
     citedLine: lineRef(row.citedLineId, row.citedLineStartMs, row.citedLineText),
     answer: row.answer ?? "",
     status: row.clearedAt ? "cleared" : row.status,
+    sharedWithClass: row.doubtId !== null,
     createdAt: row.createdAt.toISOString(),
   };
 }

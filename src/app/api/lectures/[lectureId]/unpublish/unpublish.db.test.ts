@@ -243,7 +243,12 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/unpublish agai
     const asked = await askAboutLecture(
       new Request("http://echo.test", {
         method: "POST",
-        body: JSON.stringify({ heardText: "", text: "Why are leaves green?", contextLineId: null }),
+        body: JSON.stringify({
+          requestId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          heardText: "",
+          text: "Why are leaves green?",
+          contextLineId: null,
+        }),
       }),
       lectureParams(lectureId),
     );

@@ -99,7 +99,12 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     });
   }
 
-  const stomataQuestion = { heardText: "what are stomata", text: "What are stomata?", contextLineId: null };
+  const stomataQuestion = {
+    requestId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    heardText: "what are stomata",
+    text: "What are stomata?",
+    contextLineId: null,
+  };
 
   it("refuses a signed-out visitor with 401", async () => {
     const teacher = await createUser("Ms Verma", "teacher");
@@ -204,9 +209,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
       studentId: student.userId,
       heardText: "what are stomata",
       finalText: "What are stomata?",
-      embedding: vectorOf(0.5),
       answer: "Stomata leaf ke chhote pores hain.",
-      notCovered: false,
       contextLineId: pores.id,
       citedLineId: pores.id,
       status: "answered",

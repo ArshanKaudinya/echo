@@ -38,6 +38,7 @@ function savedQuestion(status: MyQuestion["status"]): MyQuestion {
     citedLine: null,
     answer: "Sunlight joins water and carbon dioxide into food.",
     status,
+    sharedWithClass: false,
     createdAt: "2026-11-10T10:00:00.000Z",
   };
 }
