@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { SectionLabel } from "@/components/ui/section-label";
 import type { Messages } from "@/i18n/messages";
+import { classLabel } from "@/app/_shared/class-label";
 import { CopyCodeButton } from "./copy-code-button";
 import { RenameClassButton } from "./rename-class-button";
 import { ShareInviteButton } from "./share-invite-button";
@@ -31,7 +32,7 @@ export function ClassCard({ taughtClass, studentCount, copy, className }: ClassC
       <div className="grid grid-cols-2 gap-2">
         <ShareInviteButton code={taughtClass.code} className="col-span-2" />
         <CopyCodeButton code={taughtClass.code} size={44} />
-        <ShowCodeButton code={taughtClass.code} classLabel={taughtClass.name} />
+        <ShowCodeButton code={taughtClass.code} classLabel={classLabel(taughtClass)} />
       </div>
       <RenameClassButton classId={taughtClass.id} name={taughtClass.name} subject={taughtClass.subject} />
     </Card>

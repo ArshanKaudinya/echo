@@ -35,7 +35,7 @@ describe("ClassHeader", () => {
   it("labels the current class with its subject and offers recording, with no section tabs", () => {
     renderHeader();
 
-    expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Class 7-B · Science");
+    expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Science · Class 7-B");
     expect(screen.getByRole("link", { name: "Record a lecture" }).getAttribute("href")).toBe("/teach/c1/record");
     expect(screen.queryByRole("navigation")).toBeNull();
   });

@@ -5,6 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { ClassSummary } from "@/contracts/classes";
 import { Dropdown } from "@/components/ui/dropdown";
 import { useMessages } from "@/i18n/i18n-provider";
+import { classLabel } from "@/app/_shared/class-label";
 import { classSectionHref } from "./class-section-href";
 
 export type TeacherClass = Pick<ClassSummary, "id" | "name" | "subject">;
@@ -29,10 +30,7 @@ export function ClassPicker({ width, className }: { width?: "full" | "fixed"; cl
   const segments = useSelectedLayoutSegments();
 
   const options = [
-    ...classes.map((option) => ({
-      value: option.id,
-      label: option.subject ? `${option.name} · ${option.subject}` : option.name,
-    })),
+    ...classes.map((option) => ({ value: option.id, label: classLabel(option) })),
     { value: NEW_CLASS, label: shell.newClass },
   ];
 

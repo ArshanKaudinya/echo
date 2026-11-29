@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
 import type { MyQuestionListItem, MyQuestionStatus } from "@/contracts/student";
+import { classLabel } from "@/app/_shared/class-label";
 import { formatClock } from "@/app/_shared/format";
 import { Card } from "@/components/ui/card";
 import { EmptyHint } from "@/components/ui/empty-hint";
@@ -52,7 +53,7 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
       <div className="mx-auto flex max-w-180 flex-col gap-5.5 px-4 pt-6 pb-10">
         <h1 className="font-serif text-24 font-semibold sm:text-28">{myDoubts.title}</h1>
         {groups.length === 0 ? (
-          <EmptyHint size={16}>{myDoubts.empty(joined.subject ?? joined.name)}</EmptyHint>
+          <EmptyHint size={16}>{myDoubts.empty(classLabel(joined))}</EmptyHint>
         ) : (
           groups.map(({ group, questions: grouped }) => (
             <section key={group} className="flex flex-col gap-2">

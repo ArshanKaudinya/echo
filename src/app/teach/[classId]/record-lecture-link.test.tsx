@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/i18n-provider";
 import { RecordLectureLink } from "./record-lecture-link";
@@ -23,6 +23,14 @@ describe("RecordLectureLink", () => {
     renderLink();
 
     expect(screen.getByRole("link", { name: "Record a lecture" }).getAttribute("href")).toBe("/teach/c1/record");
+  });
+
+  it("shows a short visible Record label for phones while keeping the full name for screen readers", () => {
+    segments.current = [];
+    renderLink();
+
+    const link = screen.getByRole("link", { name: "Record a lecture" });
+    expect(within(link).getByText("Record", { exact: true })).toBeDefined();
   });
 
   it("stays on a lecture page, so the next lecture is one tap away", () => {

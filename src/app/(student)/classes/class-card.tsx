@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Pill } from "@/components/ui/pill";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import type { Messages } from "@/i18n/messages";
+import { classLabel } from "@/app/_shared/class-label";
 import type { ClassCardData } from "./class-cards";
 import { continueAction } from "./[classId]/lecture-progress";
 
@@ -14,7 +15,6 @@ type ClassCardProps = {
 export function ClassCard({ card, messages }: ClassCardProps) {
   const { classInfo, lectureCount, newCount, candidate } = card;
   const { home, lectures } = messages;
-  const details = classInfo.subject ? `${classInfo.name} · ${classInfo.teacherName}` : classInfo.teacherName;
 
   return (
     <Card padding={0} className="w-full">
@@ -23,10 +23,8 @@ export function ClassCard({ card, messages }: ClassCardProps) {
         className="flex h-full min-h-40 flex-col gap-4 p-4.5 text-ink no-underline -outline-offset-3 hover:bg-hover-fill hover:text-ink"
       >
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="truncate font-serif text-21 leading-tight font-semibold">
-            {classInfo.subject ?? classInfo.name}
-          </span>
-          <span className="truncate text-14 text-ink-soft">{details}</span>
+          <span className="truncate font-serif text-21 leading-tight font-semibold">{classLabel(classInfo)}</span>
+          <span className="truncate text-14 text-ink-soft">{classInfo.teacherName}</span>
         </span>
         <span className="flex items-center gap-2 text-14 text-ink-soft">
           {home.lectureCount(lectureCount)}

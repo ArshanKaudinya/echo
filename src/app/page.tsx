@@ -1,14 +1,17 @@
 import { redirect } from "next/navigation";
-import type { Role } from "@/contracts/enums";
+import { z } from "zod";
+import { APP_LANGUAGES, type AppLanguage, type Role } from "@/contracts/enums";
 import { PersonName } from "@/contracts/session";
 import { getSession } from "@/server/auth/session";
 import { listClasses } from "@/server/classes/classes";
 import { checkHealth } from "@/server/health";
+import { I18nProvider } from "@/i18n/i18n-provider";
 import { getMessages } from "@/i18n/messages";
 import { DatabaseUnavailableNotice } from "@/components/database-unavailable-notice";
 import { StatusBanner } from "@/components/status-banner/status-banner";
 import { Card } from "@/components/ui/card";
 import { SectionLabel } from "@/components/ui/section-label";
+import { LanguageToggle } from "./language-toggle";
 import { safeNextPath } from "./safe-next-path";
 import { SignInForm } from "./sign-in-form";
 
@@ -25,15 +28,24 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
     if (classList) redirect(homePath(user.role, classList.length > 0));
   }
 
-  const { shell } = getMessages("en");
+  const language = signInLanguage(query.lang);
+  const { shell, settings } = getMessages(language);
   const steps = [shell.howItWorksRecord, shell.howItWorksShare, shell.howItWorksReplay];
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div lang={language} className="flex min-h-dvh flex-col">
       <StatusBanner health={health} />
       <main className="mx-auto grid w-full max-w-100 flex-1 content-center gap-8 px-4 py-10 lg:max-w-240 lg:grid-cols-2 lg:gap-x-20">
         <header className="flex flex-col gap-2 lg:self-end">
-          <h1 className="font-serif text-30 font-semibold">{shell.appName}</h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="font-serif text-30 font-semibold">{shell.appName}</h1>
+            <LanguageToggle
+              label={shell.signInLanguage}
+              current={language}
+              names={{ en: settings.appLanguageEnglish, hi: settings.appLanguageHindi }}
+              next={next}
+            />
+          </div>
           <p className="text-17 leading-normal text-ink-soft lg:text-20">{shell.tagline}</p>
         </header>
 
@@ -47,7 +59,9 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
             <DatabaseUnavailableNotice />
           ) : (
             <Card padding={18}>
-              <SignInForm nameMaxLength={PersonName.maxLength ?? undefined} next={next} />
+              <I18nProvider language={language}>
+                <SignInForm nameMaxLength={PersonName.maxLength ?? undefined} next={next} />
+              </I18nProvider>
             </Card>
           )}
         </div>
@@ -73,6 +87,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
       </main>
     </div>
   );
+}
+
+function signInLanguage(lang: string | string[] | undefined): AppLanguage {
+  const parsed = z.enum(APP_LANGUAGES).safeParse(lang);
+  return parsed.success ? parsed.data : "en";
 }
 
 function homePath(role: Role, hasClasses: boolean): string {

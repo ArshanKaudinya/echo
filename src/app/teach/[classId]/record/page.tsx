@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
+import { classLabel } from "@/app/_shared/class-label";
 import { KeyNotSetNotice } from "@/components/key-not-set-notice";
 import { getMessages } from "@/i18n/messages";
 import { viewerLanguage } from "@/i18n/viewer-language";
@@ -24,7 +25,7 @@ export default async function RecordPage({ params }: PageProps<"/teach/[classId]
   if (user.role !== "teacher" || !classroom) notFound();
 
   const { record: copy, teacher } = getMessages(language);
-  const classroomLabel = classroom.subject ? `${classroom.name} · ${classroom.subject}` : classroom.name;
+  const classroomLabel = classLabel(classroom);
 
   return (
     <div className="h-full overflow-y-auto">

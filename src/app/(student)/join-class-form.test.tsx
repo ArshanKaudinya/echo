@@ -14,11 +14,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderForm(defaultCode?: string) {
+function renderForm() {
   return render(
     <I18nProvider language="en">
       <ToastProvider>
-        <JoinClassForm defaultCode={defaultCode} />
+        <JoinClassForm />
       </ToastProvider>
     </I18nProvider>,
   );
@@ -45,24 +45,6 @@ describe("JoinClassForm", () => {
     expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "3XAM8H");
   });
 
-  it("prefills the code from a join link and focuses Join without joining", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-
-    renderForm("3XAM8H");
-
-    expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "3XAM8H");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join" }));
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("leaves focus alone when there is no code to prefill", () => {
-    renderForm();
-
-    expect(screen.getByRole("textbox", { name: "Class code" })).toHaveProperty("value", "");
-    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Join" }));
-  });
-
   it("joins with the uppercased code, announces the class, then opens it", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { class: class7B, alreadyMember: false }));
     vi.stubGlobal("fetch", fetchMock);
@@ -71,7 +53,7 @@ describe("JoinClassForm", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Class code" }), "3xam8h");
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
 
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Joined Class 7-B.");
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Joined Science · Class 7-B.");
     expect(fetchMock).toHaveBeenCalledWith("/api/classes/join", expect.objectContaining({ body: '{"code":"3XAM8H"}' }));
     expect(router.replace).not.toHaveBeenCalled();
     await vi.waitFor(
@@ -83,11 +65,12 @@ describe("JoinClassForm", () => {
 
   it("says the student is already in the class, then opens it", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(200, { class: class7B, alreadyMember: true })));
-    renderForm("3XAM8H");
+    renderForm();
 
+    await userEvent.type(screen.getByRole("textbox", { name: "Class code" }), "3XAM8H");
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
 
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "You're already in Class 7-B.");
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "You're already in Science · Class 7-B.");
     await vi.waitFor(
       () => expect(router.replace).toHaveBeenCalledWith("/classes/00000000-0000-4000-8000-000000000001"),
       { timeout: 3000 },

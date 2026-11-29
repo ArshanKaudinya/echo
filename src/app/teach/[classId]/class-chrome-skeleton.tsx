@@ -10,8 +10,8 @@ export function ClassChromeSkeleton({ children }: { children: ReactNode }) {
       <AppHeader
         language="en"
         homeHref="/teach"
-        classSwitcher={<Skeleton shape="control" className="h-11 w-45 sm:w-57.5" />}
-        action={<Skeleton shape="control" className="h-11 w-11 sm:w-44" />}
+        classSwitcher={<Skeleton shape="control" className="h-11 w-32 sm:w-57.5" />}
+        action={<Skeleton shape="control" className="h-11 w-23 sm:w-44" />}
         account={<AccountMenuSkeleton />}
       />
       <main className="min-h-0 flex-1">{children}</main>

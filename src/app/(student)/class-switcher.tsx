@@ -4,6 +4,7 @@ import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import type { ClassSummary } from "@/contracts/classes";
 import { Dropdown } from "@/components/ui/dropdown";
 import { useMessages } from "@/i18n/i18n-provider";
+import { classLabel } from "@/app/_shared/class-label";
 import { classSwitchHref } from "./class-switch-href";
 
 export type StudentClassOption = Pick<ClassSummary, "id" | "name" | "subject">;
@@ -17,7 +18,7 @@ export function ClassSwitcher({ classId, classes }: { classId: string; classes: 
   const segments = useSelectedLayoutSegments();
 
   const options = [
-    ...classes.map((option) => ({ value: option.id, label: option.subject ?? option.name })),
+    ...classes.map((option) => ({ value: option.id, label: classLabel(option) })),
     { value: JOIN_CLASS, label: shell.joinClass },
   ];
 

@@ -17,7 +17,7 @@ export function ClassHeader({
     <AppHeader
       language={language}
       homeHref="/teach"
-      classSwitcher={<ClassPicker width="fixed" className="w-45 min-w-0 sm:w-57.5" />}
+      classSwitcher={<ClassPicker width="fixed" className="w-32 sm:w-57.5" />}
       action={<RecordLectureLink classId={classId} />}
       account={<AccountMenu name={teacherName} role="teacher" />}
       className="in-data-recording:hidden"

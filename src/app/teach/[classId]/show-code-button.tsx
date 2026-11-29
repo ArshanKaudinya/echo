@@ -15,7 +15,7 @@ export function ShowCodeButton({ code, classLabel }: { code: string; classLabel:
   return (
     <>
       <Button variant="quiet" size={44} onClick={() => setShownLink(joinLink(location.origin, code))}>
-        {t.showCode}
+        {t.showToClass}
       </Button>
       <Sheet
         open={shownLink !== null}

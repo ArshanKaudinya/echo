@@ -40,7 +40,7 @@ describe("StudentChrome", () => {
     );
 
     expect(screen.getByRole("link", { name: "Echo, home" }).getAttribute("href")).toBe("/classes");
-    expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Science");
+    expect(screen.getByRole("combobox", { name: "Class" }).textContent).toBe("Science · Class 7-B");
     expect(screen.getByRole("button", { name: "Account, Aarav Sharma" })).toBeDefined();
     const [topNav, bottomNav] = screen.getAllByRole("navigation", { name: "Main" });
     expect(within(topNav!).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
@@ -136,7 +136,7 @@ describe("StudentChrome", () => {
     const options = screen.getAllByRole("option");
     await user.click(options.at(-1)!);
 
-    expect(options.map((option) => option.textContent)).toEqual(["Science", "Class 7-B Maths", "Join a class"]);
+    expect(options.map((option) => option.textContent)).toEqual(["Science · Class 7-B", "Class 7-B Maths", "Join a class"]);
     expect(navigation.push).toHaveBeenCalledWith("/join");
   });
 

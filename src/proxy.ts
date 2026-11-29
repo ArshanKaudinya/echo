@@ -1,17 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { REQUEST_PATH_HEADER } from "@/server/auth/request-path-header";
 import { SESSION_COOKIE } from "@/server/auth/session-cookie";
 
-/** A signed-out visitor to a join link signs in first and comes back to the same link. */
+/** A signed-out visitor to a join, class or lecture link signs in first and comes back to the same link. */
 export function signInRedirect(requestUrl: URL, hasSessionCookie: boolean): URL | null {
   if (hasSessionCookie) return null;
   const signIn = new URL("/", requestUrl);
-  signIn.searchParams.set("next", requestUrl.pathname + requestUrl.search);
+  signIn.searchParams.set("next", requestPath(requestUrl));
   return signIn;
 }
 
-export function proxy(request: NextRequest) {
-  const target = signInRedirect(new URL(request.url), request.cookies.has(SESSION_COOKIE));
-  return target ? NextResponse.redirect(target) : NextResponse.next();
+/** Passes the requested path on, so `requireSession` can keep it when the cookie turns out to be expired or invalid. */
+export function withRequestPath(requestUrl: URL, requestHeaders: Headers): Headers {
+  const forwarded = new Headers(requestHeaders);
+  forwarded.set(REQUEST_PATH_HEADER, requestPath(requestUrl));
+  return forwarded;
 }
 
-export const config = { matcher: "/join" };
+export function proxy(request: NextRequest) {
+  const requestUrl = new URL(request.url);
+  const target = signInRedirect(requestUrl, request.cookies.has(SESSION_COOKIE));
+  if (target) return NextResponse.redirect(target);
+  return NextResponse.next({ request: { headers: withRequestPath(requestUrl, request.headers) } });
+}
+
+function requestPath(url: URL): string {
+  return url.pathname + url.search;
+}
+
+export const config = { matcher: ["/join", "/classes/:path*"] };

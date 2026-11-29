@@ -7,6 +7,7 @@ import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
 import { listJoinedClasses } from "@/server/student/student-classes";
 import { listClassLectures } from "@/server/student/student-lectures";
+import { classLabel } from "@/app/_shared/class-label";
 import { ContinueCard } from "./continue-card";
 import { LectureList } from "./lecture-list";
 import { continueCandidate } from "./lecture-progress";
@@ -33,7 +34,7 @@ export default async function ClassPage({ params }: PageProps<"/classes/[classId
 
   return (
     <div className="flex h-full min-h-0">
-      <h1 className="sr-only">{joined.subject ?? joined.name}</h1>
+      <h1 className="sr-only">{classLabel(joined)}</h1>
       <LectureList lectures={lectures} selectedId={null} showContinue />
       <section className="hidden min-w-0 flex-1 overflow-y-auto bg-paper sm:block">
         <div className="flex max-w-160 flex-col gap-6 px-8 pt-7 pb-12">

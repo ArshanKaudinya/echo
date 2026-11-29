@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
 import { buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { classLabel } from "@/app/_shared/class-label";
 import { getMessages } from "@/i18n/messages";
 import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
@@ -24,10 +25,8 @@ export default async function ClassLayout({ children, params }: LayoutProps<"/cl
       <div className="mx-auto max-w-120 px-4 pt-10 pb-10">
         <Card padding={18} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="font-serif text-24 leading-tight font-semibold">{preview.subject ?? preview.name}</h1>
-            <p className="text-14 text-ink-soft">
-              {preview.subject ? `${preview.name} · ${preview.teacherName}` : preview.teacherName}
-            </p>
+            <h1 className="font-serif text-24 leading-tight font-semibold">{classLabel(preview)}</h1>
+            <p className="text-14 text-ink-soft">{preview.teacherName}</p>
           </div>
           <p className="text-16 leading-normal">{lectures.notMember}</p>
           <Link href="/join" className={buttonClass({ size: 48 })}>

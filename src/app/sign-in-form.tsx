@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { SignInResponse } from "@/contracts/session";
 import type { Role } from "@/contracts/enums";
 import { callApi, jsonPost } from "@/app/call-api";
-import { useMessages } from "@/i18n/i18n-provider";
+import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TextField } from "@/components/ui/text-field";
@@ -22,12 +22,13 @@ type SignInFormProps = {
 
 export function SignInForm({ nameMaxLength, next }: SignInFormProps) {
   const { shell } = useMessages();
+  const appLanguage = useLanguage();
   const router = useRouter();
   const [role, setRole] = useState<Role>("student");
 
   async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
     const name = String(form.get("name") ?? "");
-    const result = await callApi("/api/session", jsonPost({ name, role: form.get("role") }), SignInResponse);
+    const result = await callApi("/api/session", jsonPost({ name, role: form.get("role"), appLanguage }), SignInResponse);
     if (!result.ok) return { name, error: result.failure.message };
 
     router.replace(result.data.user.role === "student" && next ? next : "/");

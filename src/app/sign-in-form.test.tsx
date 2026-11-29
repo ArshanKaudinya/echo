@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@/i18n/i18n-provider";
 import { SignInForm } from "./sign-in-form";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
@@ -35,7 +36,7 @@ describe("SignInForm", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/session",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Ms. Verma", role: "teacher" }) }),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Ms. Verma", role: "teacher", appLanguage: "en" }) }),
     );
     expect(router.replace).toHaveBeenCalledWith("/");
     expect(router.refresh).toHaveBeenCalled();
@@ -52,6 +53,42 @@ describe("SignInForm", () => {
 
     expect(router.replace).toHaveBeenCalledWith("/join?code=AB12CD");
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("lands a student on the lecture a teacher shared after signing in", async () => {
+    stubSignedIn("student");
+    const user = userEvent.setup();
+    render(
+      <SignInForm
+        nameMaxLength={60}
+        next="/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d/lectures/5a6b7c8d-1e2f-4a3b-8c4d-9e0f1a2b3c4d"
+      />,
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Your name" }), "Aarav");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(router.replace).toHaveBeenCalledWith(
+      "/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d/lectures/5a6b7c8d-1e2f-4a3b-8c4d-9e0f1a2b3c4d",
+    );
+  });
+
+  it("asks in Hindi on the Hindi screen and starts the new account in Hindi", async () => {
+    const fetchMock = stubSignedIn("student");
+    const user = userEvent.setup();
+    render(
+      <I18nProvider language="hi">
+        <SignInForm nameMaxLength={60} next={null} />
+      </I18nProvider>,
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "आपका नाम" }), "आरव");
+    await user.click(screen.getByRole("button", { name: "आगे बढ़ें" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/session",
+      expect.objectContaining({ body: JSON.stringify({ name: "आरव", role: "student", appLanguage: "hi" }) }),
+    );
   });
 
   it("sends a teacher home even when arriving from a join link", async () => {

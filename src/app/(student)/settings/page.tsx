@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { AppLanguage } from "@/contracts/enums";
+import { classLabel } from "@/app/_shared/class-label";
 import { Card } from "@/components/ui/card";
 import { SectionLabel } from "@/components/ui/section-label";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -53,9 +54,7 @@ export default async function SettingsPage() {
                       href={`/classes/${joined.id}`}
                       className="flex min-h-15 min-w-0 flex-1 flex-col justify-center py-3 pl-4 -outline-offset-3 hover:bg-hover-fill"
                     >
-                      <span className="truncate text-15 font-semibold">
-                        {joined.subject ? `${joined.name} · ${joined.subject}` : joined.name}
-                      </span>
+                      <span className="truncate text-15 font-semibold">{classLabel(joined)}</span>
                       <span className="truncate text-14 text-ink-soft">{joined.teacherName}</span>
                     </Link>
                     <LeaveClassButton joinedClass={{ id: joined.id, name: joined.name }} />
