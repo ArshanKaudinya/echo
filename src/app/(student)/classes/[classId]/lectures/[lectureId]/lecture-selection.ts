@@ -8,9 +8,15 @@ export type DoubtSelection = { kind: "ask" } | { kind: "mine"; id: string } | { 
 /** Questions the student marked "Got it" or "Still unclear" on this visit, keyed by id, until the refreshed server copy catches up. */
 export type RecordedOutcomes = Readonly<Record<string, MyQuestion>>;
 
-/** An outcome only moves a question on from "answered", so a server copy that has moved on is newer than the outcome. */
+/**
+ * A recorded outcome moves a question on from "answered", or shares it with the class; until the server copy has caught
+ * up with either, the recorded copy is newer.
+ */
 export function withOutcome(question: MyQuestion, outcomes: RecordedOutcomes): MyQuestion {
-  return question.status === "answered" ? (outcomes[question.id] ?? question) : question;
+  const recorded = outcomes[question.id];
+  if (!recorded) return question;
+  const serverIsBehind = question.status === "answered" || (recorded.sharedWithClass && !question.sharedWithClass);
+  return serverIsBehind ? recorded : question;
 }
 
 export function selectedSubject(

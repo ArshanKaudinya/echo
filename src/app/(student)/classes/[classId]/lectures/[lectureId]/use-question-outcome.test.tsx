@@ -44,7 +44,7 @@ function savedQuestion(status: MyQuestion["status"]): MyQuestion {
 }
 
 function RateButtons({ onOutcome, closeSheet }: { onOutcome: (question: MyQuestion) => void; closeSheet: () => void }) {
-  const { pendingOutcome, failed, submit } = useQuestionOutcome({ teacherName: "Ms. Verma", onOutcome, closeSheet });
+  const { pendingOutcome, failed, submit } = useQuestionOutcome({ onOutcome, closeSheet });
   return (
     <>
       <button type="button" aria-busy={pendingOutcome === "understood"} onClick={() => submit(questionId, "understood")}>
@@ -59,7 +59,25 @@ function RateButtons({ onOutcome, closeSheet }: { onOutcome: (question: MyQuesti
 }
 
 describe("useQuestionOutcome", () => {
-  it("closes the sheet before toasting, then refreshes", async () => {
+  it("closes the sheet before toasting \"Got it\", then refreshes", async () => {
+    const user = userEvent.setup();
+    callApi.mockResolvedValue({ ok: true, data: { question: savedQuestion("resolved") } });
+    const onOutcome = vi.fn((question: MyQuestion) => events.push(`outcome: ${question.status}`));
+    const closeSheet = vi.fn(() => events.push("close"));
+    render(<RateButtons onOutcome={onOutcome} closeSheet={closeSheet} />);
+
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(events).toEqual(["outcome: resolved", "close", "toast: Nice. Marked as understood.", "refresh"]);
+    expect(callApi).toHaveBeenCalledWith(`/api/questions/${questionId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ outcome: "understood" }),
+    });
+  });
+
+  it("records \"Still unclear\" privately: no toast, and the sheet stays open for what to do next", async () => {
     const user = userEvent.setup();
     callApi.mockResolvedValue({ ok: true, data: { question: savedQuestion("unclear") } });
     const onOutcome = vi.fn((question: MyQuestion) => events.push(`outcome: ${question.status}`));
@@ -69,12 +87,7 @@ describe("useQuestionOutcome", () => {
     await user.click(screen.getByRole("button", { name: "Still unclear" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(events).toEqual([
-      "outcome: unclear",
-      "close",
-      "toast: Added to class doubts, anonymously. Ms. Verma will see it.",
-      "refresh",
-    ]);
+    expect(events).toEqual(["outcome: unclear", "refresh"]);
     expect(callApi).toHaveBeenCalledWith(`/api/questions/${questionId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

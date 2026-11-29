@@ -8,13 +8,15 @@ import { useToast } from "@/components/ui/toast";
 export type QuestionOutcome = QuestionOutcomeRequest["outcome"];
 
 type QuestionOutcomeOptions = {
-  teacherName: string;
   onOutcome: (question: MyQuestion) => void;
   closeSheet?: () => void;
 };
 
-/** Records "Got it" or "Still unclear". Closes the sheet before toasting, because a toast is hidden behind an open sheet. */
-export function useQuestionOutcome({ teacherName, onOutcome, closeSheet }: QuestionOutcomeOptions) {
+/**
+ * Records "Got it" or "Still unclear". "Got it" closes the sheet before toasting, because a toast is hidden behind an open
+ * sheet; "Still unclear" is private and keeps the card open so it can offer what to do next.
+ */
+export function useQuestionOutcome({ onOutcome, closeSheet }: QuestionOutcomeOptions) {
   const { doubts } = useMessages();
   const router = useRouter();
   const showToast = useToast();
@@ -34,8 +36,10 @@ export function useQuestionOutcome({ teacherName, onOutcome, closeSheet }: Quest
         return;
       }
       onOutcome(result.data.question);
-      closeSheet?.();
-      showToast(outcome === "understood" ? doubts.understoodToast : doubts.unclearToast(teacherName));
+      if (outcome === "understood") {
+        closeSheet?.();
+        showToast(doubts.understoodToast);
+      }
       router.refresh();
     });
   }

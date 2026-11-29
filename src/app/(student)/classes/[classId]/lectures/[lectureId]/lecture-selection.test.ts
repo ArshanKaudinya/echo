@@ -54,6 +54,17 @@ describe("withOutcome", () => {
     expect(withOutcome(takenUp, { [takenUp.id]: unclear })).toBe(takenUp);
   });
 
+  it("uses the recorded copy once the student shared it, while the server copy is still private", () => {
+    const privatelyUnclear = question({
+      id: "00000000-0000-4000-8000-0000000000b1",
+      status: "unclear",
+      sharedWithClass: false,
+    });
+    const shared = question({ id: "00000000-0000-4000-8000-0000000000b1", status: "unclear", sharedWithClass: true });
+
+    expect(withOutcome(privatelyUnclear, { [privatelyUnclear.id]: shared })).toBe(shared);
+  });
+
   it("keeps the server copy when nothing was recorded for it", () => {
     const saved = question({ id: "00000000-0000-4000-8000-0000000000b1" });
 

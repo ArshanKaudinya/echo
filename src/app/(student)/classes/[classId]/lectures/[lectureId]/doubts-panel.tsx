@@ -1,15 +1,19 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import type { TextSize } from "@/contracts/enums";
 import type { LineRef } from "@/contracts/lines";
-import type { ClassDoubt, MyQuestion, MyQuestionStatus } from "@/contracts/student";
+import type { ClassDoubt, MyQuestion } from "@/contracts/student";
 import { EmptyHint } from "@/components/ui/empty-hint";
 import { SectionLabel } from "@/components/ui/section-label";
 import { useMessages } from "@/i18n/i18n-provider";
+import { questionStanding, standingLabel } from "../../doubts/question-standing";
 import { ClassDoubtRow } from "./class-doubt-row";
 import { DoubtCard } from "./doubt-card";
 import type { DoubtSubject } from "./doubt-subject";
+import { ShareDoubtSheet } from "./share-doubt-sheet";
 
 type DoubtsPanelProps = {
   teacherName: string;
+  textSize: TextSize;
   subject: DoubtSubject | null;
   myQuestions: MyQuestion[];
   classDoubts: ClassDoubt[];
@@ -18,23 +22,15 @@ type DoubtsPanelProps = {
   onClose: () => void;
   onHear: (line: LineRef) => void;
   onOutcome: (question: MyQuestion) => void;
+  onAskSimpler: (question: string, contextLine: LineRef | null) => void;
   onRetry: () => void;
   footer: ReactNode;
-};
-
-const statusMessage: Record<
-  MyQuestionStatus,
-  "statusAnswered" | "statusUnderstood" | "statusInClassDoubts" | "statusTakenUp"
-> = {
-  answered: "statusAnswered",
-  resolved: "statusUnderstood",
-  unclear: "statusInClassDoubts",
-  cleared: "statusTakenUp",
 };
 
 /** The desktop doubts column (from 1024px); phones and tablets use the doubt sheets instead. */
 export function DoubtsPanel({
   teacherName,
+  textSize,
   subject,
   myQuestions,
   classDoubts,
@@ -43,11 +39,13 @@ export function DoubtsPanel({
   onClose,
   onHear,
   onOutcome,
+  onAskSimpler,
   onRetry,
   footer,
 }: DoubtsPanelProps) {
   const { doubts } = useMessages();
   const titleId = useId();
+  const [sharing, setSharing] = useState<MyQuestion | null>(null);
   const shownQuestionId = subject?.kind === "mine" ? subject.question.id : null;
   const otherQuestions = myQuestions.filter((question) => question.id !== shownQuestionId);
 
@@ -61,9 +59,12 @@ export function DoubtsPanel({
             variant="panel"
             titleId={titleId}
             teacherName={teacherName}
+            textSize={textSize}
             onHear={onHear}
             onClose={onClose}
             onOutcome={onOutcome}
+            onAskSimpler={onAskSimpler}
+            onAskClass={setSharing}
             onRetry={onRetry}
           />
         ) : (
@@ -84,7 +85,7 @@ export function DoubtsPanel({
                   >
                     <span className="min-w-0">{question.text}</span>
                     <span className="shrink-0 text-12 font-medium text-ink-soft">
-                      {doubts[statusMessage[question.status]]}
+                      {doubts[standingLabel[questionStanding(question)]]}
                     </span>
                   </button>
                 </li>
@@ -107,6 +108,13 @@ export function DoubtsPanel({
         )}
       </div>
       <div className="flex flex-col gap-2 border-t border-line px-5.5 pt-3 pb-4.5">{footer}</div>
+      <ShareDoubtSheet
+        question={sharing}
+        teacherName={teacherName}
+        onClose={() => setSharing(null)}
+        onShared={onOutcome}
+        closeDoubtSheet={undefined}
+      />
     </aside>
   );
 }

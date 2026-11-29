@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Id } from "@/contracts/common";
-import type { MyQuestionListItem, MyQuestionStatus } from "@/contracts/student";
+import type { MyQuestionListItem } from "@/contracts/student";
 import { classLabel } from "@/app/_shared/class-label";
 import { formatClock } from "@/app/_shared/format";
 import { Card } from "@/components/ui/card";
@@ -15,14 +15,14 @@ import { requireSession } from "@/server/auth/session";
 import { listMyQuestions } from "@/server/questions/my-questions";
 import { listJoinedClasses } from "@/server/student/student-classes";
 import { groupMyDoubts, type MyDoubtGroup } from "./my-doubt-groups";
+import { questionStanding, standingLabel, type QuestionStanding } from "./question-standing";
 
-type MyDoubtsMessages = Messages["myDoubts"];
-
-const pillOfStatus: Record<MyQuestionStatus, PillVariant> = {
+const pillOfStanding: Record<QuestionStanding, PillVariant> = {
   answered: "neutral",
-  resolved: "success",
-  unclear: "highlight",
-  cleared: "success",
+  understood: "success",
+  stillUnclear: "neutral",
+  inClassDoubts: "highlight",
+  takenUp: "success",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,10 +40,11 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
   ]);
   const joined = classes.find((candidate) => candidate.id === classId);
   if (!joined) notFound();
-  const { myDoubts } = getMessages(language);
+  const { myDoubts, doubts } = getMessages(language);
   const groups = groupMyDoubts(questions);
   const groupLabel: Record<MyDoubtGroup, string> = {
     inClass: myDoubts.groupInClass,
+    stillUnclear: myDoubts.groupStillUnclear,
     answered: myDoubts.groupAnswered,
     done: myDoubts.groupDone,
   };
@@ -64,7 +65,7 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
                 <ul>
                   {grouped.map((question) => (
                     <li key={question.id} className="border-t border-row-line first:border-t-0">
-                      <MyDoubtRow classId={classId} question={question} messages={myDoubts} />
+                      <MyDoubtRow classId={classId} question={question} messages={doubts} />
                     </li>
                   ))}
                 </ul>
@@ -77,15 +78,10 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
   );
 }
 
-type MyDoubtRowProps = { classId: string; question: MyQuestionListItem; messages: MyDoubtsMessages };
+type MyDoubtRowProps = { classId: string; question: MyQuestionListItem; messages: Messages["doubts"] };
 
 function MyDoubtRow({ classId, question, messages }: MyDoubtRowProps) {
-  const statusLabel: Record<MyQuestionStatus, string> = {
-    answered: messages.statusAnswered,
-    resolved: messages.statusResolved,
-    unclear: messages.statusUnclear,
-    cleared: messages.statusCleared,
-  };
+  const standing = questionStanding(question);
   const lineQuery = question.citedLine ? `&line=${question.citedLine.id}` : "";
   const meta = question.citedLine
     ? `${question.lectureTitle} · ${formatClock(question.citedLine.startMs)}`
@@ -98,7 +94,7 @@ function MyDoubtRow({ classId, question, messages }: MyDoubtRowProps) {
     >
       <span className="text-16 leading-snug font-semibold">{question.text}</span>
       <span className="flex flex-wrap items-center gap-2">
-        <Pill variant={pillOfStatus[question.status]}>{statusLabel[question.status]}</Pill>
+        <Pill variant={pillOfStanding[standing]}>{messages[standingLabel[standing]]}</Pill>
         <span className="text-13 text-ink-soft">{meta}</span>
       </span>
     </Link>

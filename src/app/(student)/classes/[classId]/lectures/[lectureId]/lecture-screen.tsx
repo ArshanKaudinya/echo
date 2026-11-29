@@ -191,8 +191,14 @@ export function LectureScreen({
           onOpenChange={setDoubtSheetOpen}
           subject={subject}
           teacherName={lecture.teacherName}
+          textSize={textSize}
           onHear={hear}
           onOutcome={recordOutcome}
+          onAskSimpler={(question, line) => {
+            void askFlow.ask(question, line);
+            setSelection({ kind: "ask" });
+            setDoubtSheetOpen(true);
+          }}
           onRetry={askFlow.retry}
         />
         <ClassDoubtsSheet
@@ -204,6 +210,7 @@ export function LectureScreen({
       </div>
       <DoubtsPanel
         teacherName={lecture.teacherName}
+        textSize={textSize}
         subject={subject}
         myQuestions={myQuestions.map((question) => withOutcome(question, outcomes))}
         classDoubts={classmateDoubts}
@@ -212,6 +219,11 @@ export function LectureScreen({
         onClose={() => setSelection(null)}
         onHear={hear}
         onOutcome={recordOutcome}
+        onAskSimpler={(question, line) => {
+          void askFlow.ask(question, line);
+          setSelection({ kind: "ask" });
+          setDoubtSheetOpen(true);
+        }}
         onRetry={askFlow.retry}
         footer={
           <>
