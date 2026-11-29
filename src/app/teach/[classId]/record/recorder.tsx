@@ -10,6 +10,7 @@ import { LiveTranscript } from "./live-transcript";
 import { RecordCard } from "./record-card";
 import { RecordHint } from "./record-hint";
 import { ResendNotice } from "./resend-notice";
+import { recordingCoverageOf } from "./recording-coverage";
 import { ReviewCard } from "./review-card";
 import { useRecordingSession } from "./use-recording-session";
 
@@ -49,7 +50,13 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
   return (
     <>
       {session.resends.map((resend) => (
-        <ResendNotice key={resend.lectureId} resend={resend} lectureHref={lectureHref(classroom.id, resend.lectureId)} />
+        <ResendNotice
+          key={resend.lectureId}
+          resend={resend}
+          lectureHref={lectureHref(classroom.id, resend.lectureId)}
+          onRetryRefused={() => session.retryResend(resend.lectureId)}
+          onLeaveOutRefused={() => session.leaveOutResend(resend.lectureId)}
+        />
       ))}
       <form noValidate onSubmit={startRecording} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
@@ -80,6 +87,7 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
             state={state}
             quiet={session.quiet}
             unsentParts={session.unsentParts}
+            uploadsPaused={session.uploadsPaused}
             canFinishWithoutMissing={session.canFinishWithoutMissing}
             onFinishWithoutMissing={session.finishWithoutMissing}
             onRetryEnd={session.retryEnd}
@@ -93,10 +101,9 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
         <ReviewCard
           classroomLabel={classroomLabel}
           classroomName={classroom.name}
+          coverage={recordingCoverageOf(state.recording.uploads, state.retranscribed)}
           error={state.error}
-          onShare={session.share}
-          onSaveDraft={session.saveDraft}
-          onDiscard={session.discard}
+          actions={session}
         />
       )}
       {state.phase === "done" && (

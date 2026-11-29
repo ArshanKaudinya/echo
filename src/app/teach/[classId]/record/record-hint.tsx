@@ -7,6 +7,7 @@ type RecordHintProps = {
   state: RecordingState;
   quiet: boolean;
   unsentParts: number;
+  uploadsPaused: boolean;
   canFinishWithoutMissing: boolean;
   onFinishWithoutMissing: () => void;
   onRetryEnd: () => void;
@@ -45,6 +46,7 @@ export function RecordHint({
   state,
   quiet,
   unsentParts,
+  uploadsPaused,
   canFinishWithoutMissing,
   onFinishWithoutMissing,
   onRetryEnd,
@@ -67,6 +69,11 @@ export function RecordHint({
       {problem && (
         <p role="alert" className="text-15 text-danger">
           {problem}
+        </p>
+      )}
+      {uploadsPaused && (
+        <p role="alert" className="text-15 text-danger">
+          {copy.uploadsPaused}
         </p>
       )}
       {canFinishWithoutMissing && (

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PendingChunk, PendingChunkStore } from "./pending-chunks";
 import { sendChunk, uploadOutcomeOf } from "./send-chunk";
-import { createUploadQueue, type ChunkUpload } from "./upload-queue";
+import { createUploadQueue, type ChunkUpload, type UploadQueue } from "./upload-queue";
 
 /** Chunks an earlier visit recorded for one lecture but never sent. */
 export type Resend = { lectureId: string; topic: string; total: number; uploads: readonly ChunkUpload[] };
@@ -13,8 +13,9 @@ function groupByLecture(chunks: readonly PendingChunk[]): Map<string, PendingChu
 }
 
 /** On load, sends whatever this device kept for the class from an earlier visit, and reports how that goes. */
-export function useResends(classId: string, pendingStore: PendingChunkStore | null): readonly Resend[] {
+export function useResends(classId: string, pendingStore: PendingChunkStore | null) {
   const [resends, setResends] = useState<readonly Resend[]>([]);
+  const queuesRef = useRef(new Map<string, UploadQueue<PendingChunk>>());
 
   useEffect(() => {
     if (!pendingStore) return;
@@ -33,6 +34,7 @@ export function useResends(classId: string, pendingStore: PendingChunkStore | nu
             onChange: showUploads,
             store: pendingStore,
           });
+          queuesRef.current.set(lectureId, queue);
           for (const chunk of chunks) queue.add(chunk);
         }
       },
@@ -43,5 +45,15 @@ export function useResends(classId: string, pendingStore: PendingChunkStore | nu
     };
   }, [classId, pendingStore]);
 
-  return resends;
+  function retryRefused(lectureId: string) {
+    queuesRef.current.get(lectureId)?.retryRejected();
+  }
+
+  async function leaveOutRefused(lectureId: string) {
+    await queuesRef.current.get(lectureId)?.leaveOutRejected();
+    queuesRef.current.delete(lectureId);
+    setResends((previous) => previous.filter((resend) => resend.lectureId !== lectureId));
+  }
+
+  return { resends, retryRefused, leaveOutRefused };
 }

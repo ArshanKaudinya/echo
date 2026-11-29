@@ -13,17 +13,25 @@ const SIGN_IN_URL = "/api/session";
 const SESSION_EXPIRED_PATH = "/?expired=1";
 
 /**
- * The one way the browser calls Echo's API. Never throws: network failures, error replies and malformed bodies all come back as `ok: false`.
- * An expired session also sends the browser back to sign-in with a full page load, which drops every page cached for the old session.
+ * What an expired session does: "sign_in" sends the browser back to sign-in with a full page load, which drops every page
+ * cached for the old session; "report" only returns the 401, for callers that must keep the page (the recorder).
  */
-export async function callApi<T>(url: string, init: RequestInit, schema: z.ZodType<T>): Promise<ApiCall<T>> {
+export type SessionExpiryHandling = "sign_in" | "report";
+
+/** The one way the browser calls Echo's API. Never throws: network failures, error replies and malformed bodies all come back as `ok: false`. */
+export async function callApi<T>(
+  url: string,
+  init: RequestInit,
+  schema: z.ZodType<T>,
+  onSessionExpiry: SessionExpiryHandling = "sign_in",
+): Promise<ApiCall<T>> {
   const response = await fetch(url, init).catch(() => null);
   if (!response) return failed(null, null, UNREACHABLE);
 
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = ApiError.safeParse(body);
-    if (error.success && isSessionExpiry(url, response.status, error.data.error.code)) {
+    if (onSessionExpiry === "sign_in" && error.success && isSessionExpiry(url, response.status, error.data.error.code)) {
       window.location.assign(new URL(SESSION_EXPIRED_PATH, window.location.origin));
     }
     return error.success

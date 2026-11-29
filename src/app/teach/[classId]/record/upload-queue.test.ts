@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createUploadQueue,
-  isRetryableStatus,
   isStalled,
+  MAX_CONCURRENT_UPLOADS,
+  uploadFailureOf,
   type ChunkStore,
   type ChunkTiming,
   type ChunkUpload,
@@ -13,21 +14,25 @@ function chunk(position: number) {
   return { position, startMs: position * 30_000, endMs: (position + 1) * 30_000 };
 }
 
-describe("isRetryableStatus", () => {
-  it("retries network failures, server errors, timeouts and rate limits", () => {
-    expect([null, 500, 502, 503, 408, 429].every(isRetryableStatus)).toBe(true);
+describe("uploadFailureOf", () => {
+  it("treats network failures, server errors, timeouts and rate limits as transient", () => {
+    expect([null, 500, 502, 503, 408, 429].map(uploadFailureOf)).toEqual(Array(6).fill("transient"));
   });
 
-  it("gives up on refusals that will not change", () => {
-    expect([400, 401, 403, 404, 409, 413].some(isRetryableStatus)).toBe(false);
+  it("treats refusals that will not change on their own as refused", () => {
+    expect([400, 403, 404, 409, 413].map(uploadFailureOf)).toEqual(Array(5).fill("refused"));
+  });
+
+  it("treats a 401 as the session having ended", () => {
+    expect(uploadFailureOf(401)).toBe("signed_out");
   });
 });
 
 describe("createUploadQueue", () => {
   it("retries a failing upload with backoff until it succeeds", async () => {
     const outcomes: UploadOutcome[] = [
-      { ok: false, retryable: true, message: "offline" },
-      { ok: false, retryable: true, message: "offline" },
+      { ok: false, failure: "transient", message: "offline" },
+      { ok: false, failure: "transient", message: "offline" },
       { ok: true, transcription: "transcribed" },
     ];
     const waits: number[] = [];
@@ -45,6 +50,7 @@ describe("createUploadQueue", () => {
 
     expect(waits).toEqual([1_000, 2_000]);
     expect(snapshots.map(([upload]) => upload?.state.kind)).toEqual([
+      "queued",
       "uploading",
       "retrying",
       "uploading",
@@ -61,7 +67,7 @@ describe("createUploadQueue", () => {
     const queue = createUploadQueue({
       upload: async () => {
         attempts++;
-        return { ok: false, retryable: false, message: "This lecture is already published." };
+        return { ok: false, failure: "refused", message: "This lecture is already published." };
       },
       onChange: (uploads) => {
         latest = uploads;
@@ -82,7 +88,7 @@ describe("createUploadQueue", () => {
     let firstChunkAttempts = 0;
     const queue = createUploadQueue({
       upload: async ({ position }): Promise<UploadOutcome> => {
-        if (position === 0 && ++firstChunkAttempts === 1) return { ok: false, retryable: true, message: "timeout" };
+        if (position === 0 && ++firstChunkAttempts === 1) return { ok: false, failure: "transient", message: "timeout" };
         return { ok: true, transcription: "transcribed" };
       },
       onChange: (uploads) => {
@@ -105,7 +111,7 @@ describe("createUploadQueue", () => {
     expect(latest.map((upload) => upload.state.kind)).toEqual(["uploaded", "uploaded"]);
   });
 
-  it("treats a thrown upload as retryable", async () => {
+  it("treats a thrown upload as transient", async () => {
     let calls = 0;
     const queue = createUploadQueue({
       upload: async () => {
@@ -177,11 +183,14 @@ describe("createUploadQueue with a store", () => {
     expect(saved.size).toBe(0);
   });
 
-  it("forgets a chunk the server refused", async () => {
+  it("keeps a chunk refused with a 409 on this device", async () => {
     const { store, saved } = memoryStore();
+    let latest: readonly ChunkUpload[] = [];
     const queue = createUploadQueue({
-      upload: async () => ({ ok: false, retryable: false, message: "This lecture is already published." }),
-      onChange: () => {},
+      upload: async () => ({ ok: false, failure: uploadFailureOf(409), message: "This lecture is already published." }),
+      onChange: (uploads) => {
+        latest = uploads;
+      },
       store,
       wait: async () => {},
     });
@@ -189,7 +198,100 @@ describe("createUploadQueue with a store", () => {
     queue.add(chunk(2));
     await queue.settled();
 
+    expect([...saved.keys()]).toEqual([2]);
+    expect(latest).toEqual([{ ...chunk(2), state: { kind: "rejected", message: "This lecture is already published." } }]);
+  });
+
+  it("keeps a chunk refused with a 413 on this device", async () => {
+    const { store, saved } = memoryStore();
+    const queue = createUploadQueue({
+      upload: async () => ({ ok: false, failure: uploadFailureOf(413), message: "That recording is over 4 MB." }),
+      onChange: () => {},
+      store,
+      wait: async () => {},
+    });
+
+    queue.add(chunk(0));
+    await queue.settled();
+
+    expect([...saved.keys()]).toEqual([0]);
+  });
+
+  it("sends refused chunks again when the teacher retries, and forgets them once uploaded", async () => {
+    const { store, saved } = memoryStore();
+    let attempts = 0;
+    let latest: readonly ChunkUpload[] = [];
+    const queue = createUploadQueue({
+      upload: async (): Promise<UploadOutcome> =>
+        ++attempts === 1
+          ? { ok: false, failure: "refused", message: "That lecture doesn't exist." }
+          : { ok: true, transcription: "transcribed" },
+      onChange: (uploads) => {
+        latest = uploads;
+      },
+      store,
+      wait: async () => {},
+    });
+    queue.add(chunk(0));
+    await queue.settled();
+
+    queue.retryRejected();
+    await queue.settled();
+
+    expect(attempts).toBe(2);
+    expect(latest).toEqual([{ ...chunk(0), state: { kind: "uploaded", transcription: "transcribed" } }]);
     expect(saved.size).toBe(0);
+  });
+
+  it("deletes refused chunks only when the teacher leaves them out", async () => {
+    const { store, saved } = memoryStore();
+    let latest: readonly ChunkUpload[] = [];
+    const queue = createUploadQueue({
+      upload: async ({ position }): Promise<UploadOutcome> =>
+        position === 1
+          ? { ok: false, failure: "refused", message: "That recording is empty." }
+          : { ok: true, transcription: "transcribed" },
+      onChange: (uploads) => {
+        latest = uploads;
+      },
+      store,
+      wait: async () => {},
+    });
+    queue.add(chunk(0));
+    queue.add(chunk(1));
+    await queue.settled();
+    expect([...saved.keys()]).toEqual([1]);
+
+    await queue.leaveOutRejected();
+
+    expect(saved.size).toBe(0);
+    expect(latest.map((upload) => upload.state.kind)).toEqual(["uploaded", "left_out"]);
+  });
+
+  it("pauses every upload after a 401 and keeps the chunks on this device", async () => {
+    const { store, saved } = memoryStore();
+    const uploaded: number[] = [];
+    let latest: readonly ChunkUpload[] = [];
+    const queue = createUploadQueue({
+      upload: async ({ position }): Promise<UploadOutcome> => {
+        uploaded.push(position);
+        return { ok: false, failure: uploadFailureOf(401), message: "Sign in to record a class." };
+      },
+      onChange: (uploads) => {
+        latest = uploads;
+      },
+      store,
+      wait: async () => {},
+    });
+
+    queue.add(chunk(0));
+    await queue.settled();
+    queue.add(chunk(1));
+    await queue.settled();
+
+    expect(uploaded).toEqual([0]);
+    expect(latest.map((upload) => upload.state.kind)).toEqual(["paused", "paused"]);
+    expect([...saved.keys()]).toEqual([0, 1]);
   });
 
   it("keeps a chunk saved while its upload is retrying", async () => {
@@ -198,7 +300,7 @@ describe("createUploadQueue with a store", () => {
     let attempts = 0;
     const queue = createUploadQueue({
       upload: async (): Promise<UploadOutcome> =>
-        ++attempts === 1 ? { ok: false, retryable: true, message: "offline" } : { ok: true, transcription: "transcribed" },
+        ++attempts === 1 ? { ok: false, failure: "transient", message: "offline" } : { ok: true, transcription: "transcribed" },
       onChange: () => {},
       store,
       wait: () => new Promise((resolve) => (releaseRetry = resolve)),
@@ -238,6 +340,61 @@ describe("createUploadQueue with a store", () => {
   });
 });
 
+describe("createUploadQueue concurrency", () => {
+  it("never runs more than two uploads at once, across new chunks and retries", async () => {
+    let running = 0;
+    let mostAtOnce = 0;
+    const failedOnce = new Set<number>();
+    const queue = createUploadQueue({
+      upload: async ({ position }): Promise<UploadOutcome> => {
+        running++;
+        mostAtOnce = Math.max(mostAtOnce, running);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        running--;
+        if (position % 2 === 0 && !failedOnce.has(position)) {
+          failedOnce.add(position);
+          return { ok: false, failure: "transient", message: "timeout" };
+        }
+        return { ok: true, transcription: "transcribed" };
+      },
+      onChange: () => {},
+      wait: async () => {},
+    });
+
+    for (let position = 0; position < 8; position++) queue.add(chunk(position));
+    await queue.settled();
+
+    expect(MAX_CONCURRENT_UPLOADS).toBe(2);
+    expect(mostAtOnce).toBe(2);
+  });
+
+  it("shows chunks beyond the limit as queued until a slot frees", async () => {
+    const releases: (() => void)[] = [];
+    let latest: readonly ChunkUpload[] = [];
+    const queue = createUploadQueue({
+      upload: () =>
+        new Promise<UploadOutcome>((resolve) => releases.push(() => resolve({ ok: true, transcription: "transcribed" }))),
+      onChange: (uploads) => {
+        latest = uploads;
+      },
+      wait: async () => {},
+    });
+
+    queue.add(chunk(0));
+    queue.add(chunk(1));
+    queue.add(chunk(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(latest.map((upload) => upload.state.kind)).toEqual(["uploading", "uploading", "queued"]);
+    releases[0]!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(latest.map((upload) => upload.state.kind)).toEqual(["uploaded", "uploading", "uploading"]);
+    releases[1]!();
+    releases[2]!();
+    await queue.settled();
+  });
+});
+
 describe("createUploadQueue retrying by default", () => {
   it("retries as soon as the browser comes back online instead of waiting out the delay", async () => {
     vi.useFakeTimers();
@@ -247,7 +404,7 @@ describe("createUploadQueue retrying by default", () => {
     let latest: readonly ChunkUpload[] = [];
     const queue = createUploadQueue({
       upload: async (): Promise<UploadOutcome> =>
-        ++attempts === 1 ? { ok: false, retryable: true, message: "offline" } : { ok: true, transcription: "transcribed" },
+        ++attempts === 1 ? { ok: false, failure: "transient", message: "offline" } : { ok: true, transcription: "transcribed" },
       onChange: (uploads) => {
         latest = uploads;
       },

@@ -5,6 +5,7 @@ import { callApi, jsonPost } from "@/app/call-api";
 import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
 import { QUIET_RECORDING_WARNING_MS, RECORDING_CHUNK_MS } from "@/contracts/enums";
 import { LectureResponse, type Lecture } from "@/contracts/lectures";
+import { RetranscribeResponse } from "@/contracts/teacher";
 import { useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
 import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
@@ -48,6 +49,10 @@ function releaseMicrophone(stream: MediaStream, audioContext: AudioContext) {
   void audioContext.close().catch(() => undefined);
 }
 
+function endAbandonedLecture(lectureId: string) {
+  void callApi(`/api/lectures/${lectureId}/end`, { method: "POST", keepalive: true }, LectureResponse);
+}
+
 function pendingChunkOf(lecture: Lecture, chunk: RecordedChunk): PendingChunk {
   return { ...chunk, lectureId: lecture.id, classId: lecture.classId, topic: lecture.topic, savedAt: Date.now() };
 }
@@ -61,12 +66,14 @@ export function useRecordingSession(classId: string) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [quiet, setQuiet] = useState(false);
   const captureRef = useRef<Capture | null>(null);
-  const resends = useResends(classId, pendingStore);
+  const startAttemptRef = useRef(0);
+  const { resends, retryRefused: retryResend, leaveOutRefused: leaveOutResend } = useResends(classId, pendingStore);
 
   const isRecording = state.phase === "recording";
   const holdsMicrophone = state.phase === "recording" || state.phase === "processing";
   const uploads = state.phase === "idle" ? [] : state.recording.uploads;
   const unsentParts = uploads.filter((upload) => !isSettled(upload.state)).length;
+  const uploadsPaused = uploads.some((upload) => upload.state.kind === "paused");
   const guardsUnload = holdsMicrophone || unsentParts > 0;
   const canFinishWithoutMissing =
     state.phase === "processing" && !state.ending && !state.error && uploads.some((upload) => isStalled(upload.state));
@@ -108,6 +115,7 @@ export function useRecordingSession(classId: string) {
 
   useEffect(
     () => () => {
+      startAttemptRef.current++;
       const capture = captureRef.current;
       if (!capture) return;
       void capture.recorder.stop();
@@ -119,6 +127,8 @@ export function useRecordingSession(classId: string) {
   async function start(topic: string) {
     if (state.phase !== "idle" && state.phase !== "done") return;
     dispatch({ type: "start_requested" });
+    const attempt = ++startAttemptRef.current;
+    const isAbandoned = () => startAttemptRef.current !== attempt;
     const audioContext = new AudioContext();
     void navigator.storage?.persist?.().catch(() => false);
 
@@ -127,11 +137,20 @@ export function useRecordingSession(classId: string) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
       void audioContext.close().catch(() => undefined);
-      dispatch({ type: "start_failed", message: microphoneErrorMessage(copy, error) });
+      if (!isAbandoned()) dispatch({ type: "start_failed", message: microphoneErrorMessage(copy, error) });
+      return;
+    }
+    if (isAbandoned()) {
+      releaseMicrophone(stream, audioContext);
       return;
     }
 
     const started = await callApi(`/api/classes/${classId}/lectures`, jsonPost({ topic }), LectureResponse);
+    if (isAbandoned()) {
+      releaseMicrophone(stream, audioContext);
+      if (started.ok) endAbandonedLecture(started.data.lecture.id);
+      return;
+    }
     if (!started.ok) {
       releaseMicrophone(stream, audioContext);
       dispatch({ type: "start_failed", message: started.failure.message });
@@ -175,6 +194,7 @@ export function useRecordingSession(classId: string) {
   async function stop() {
     const capture = captureRef.current;
     if (!capture || state.phase !== "recording") return;
+    startAttemptRef.current++;
     dispatch({ type: "stop_requested" });
     await capture.recorder.stop();
     setElapsedMs(capture.recorder.elapsedMs());
@@ -208,9 +228,30 @@ export function useRecordingSession(classId: string) {
       dispatch({ type: "review_failed", message: shared.failure.message });
       return false;
     }
+    await captureRef.current?.queue.leaveOutRejected();
     dispatch({ type: "shared" });
     router.refresh();
     return true;
+  }
+
+  async function retryCaptions(): Promise<boolean> {
+    if (state.phase !== "review") return false;
+    const lectureId = state.recording.lecture.id;
+    const retried = await callApi(`/api/lectures/${lectureId}/retranscribe`, { method: "POST" }, RetranscribeResponse);
+    if (!retried.ok) {
+      dispatch({ type: "review_failed", message: retried.failure.message });
+      return false;
+    }
+    dispatch({ type: "captions_retried", coverage: retried.data.coverage });
+    return true;
+  }
+
+  function retryRefusedParts() {
+    if (state.phase === "review") captureRef.current?.queue.retryRejected();
+  }
+
+  async function leaveOutRefusedParts() {
+    if (state.phase === "review") await captureRef.current?.queue.leaveOutRejected();
   }
 
   function saveDraft() {
@@ -248,13 +289,19 @@ export function useRecordingSession(classId: string) {
     quiet: isRecording && quiet,
     liveLines: liveLinesOf(state),
     unsentParts,
+    uploadsPaused,
     canFinishWithoutMissing,
     resends,
+    retryResend,
+    leaveOutResend,
     start,
     stop,
     finishWithoutMissing,
     retryEnd,
     share,
+    retryCaptions,
+    retryRefusedParts,
+    leaveOutRefusedParts,
     saveDraft,
     discard,
     reset,

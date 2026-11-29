@@ -28,11 +28,37 @@ const en = {
   recorderUnsupported: "This browser couldn't start recording. Try an up-to-date Chrome or Safari.",
   recordingProblem: "Recording hit a problem. Tap stop to save what was recorded.",
   microphoneStopped: "The microphone stopped, perhaps because another app took it. Tap stop to save what was recorded.",
+  uploadsPaused:
+    "Uploads paused because you were signed out. Echo accounts live only in this browser's session, so signing in again starts a new account that can't open this lecture. Every recorded part is still saved on this device.",
   liveTranscript: "Live transcript",
   reviewTitle: "Check the transcript, then share",
   reviewBody: (classLabel: string) =>
     `Nothing has been sent to students yet. Once you share, ${classLabel} can replay it, read the transcript and ask doubts.`,
+  emptyBody: "None of this recording reached Echo, so there's nothing to share. Discard it and record again.",
+  partsReceived: (received: number, recorded: number) =>
+    `${received} of ${recorded} ${recorded === 1 ? "part" : "parts"} received`,
+  partsCaptioned: (captioned: number, recorded: number) => `${captioned} of ${recorded} with captions`,
+  missingRanges: (ranges: string) => `Missing: ${ranges}`,
+  partsRefused: (count: number, reason: string) =>
+    `${count === 1 ? "1 part wasn't" : `${count} parts weren't`} accepted: ${reason} ${count === 1 ? "It's" : "They're"} still saved on this device.`,
+  retryRefused: "Retry unsent parts",
+  leaveOutRefused: "Leave them out",
+  leaveOutTitle: (count: number) => (count === 1 ? "Leave out the unsent part?" : `Leave out ${count} unsent parts?`),
+  leaveOutBody: "They'll be deleted from this device and the lecture goes on without them. This can't be undone.",
+  leaveOutConfirm: "Leave them out",
+  leaveOutCancel: "Keep them",
+  retryCaptions: "Retry captions",
   shareWith: (className: string) => `Share with ${className}`,
+  shareGapsTitle: "Share with gaps?",
+  shareGapsReceived: (received: number, recorded: number) =>
+    `Students will get ${received} of the ${recorded} recorded ${recorded === 1 ? "part" : "parts"}.`,
+  shareGapsUncaptioned: (uncaptioned: number) =>
+    uncaptioned === 1
+      ? "1 part has no captions: students can play it but can't read it or ask doubts about it."
+      : `${uncaptioned} parts have no captions: students can play them but can't read them or ask doubts about them.`,
+  shareGapsDeletesRefused: "The unsent parts will be deleted from this device.",
+  shareGapsConfirm: "Share with gaps",
+  shareGapsCancel: "Keep checking",
   saveDraft: "Save as draft",
   discard: "Discard",
   discardTitle: "Discard this recording?",
@@ -57,7 +83,7 @@ const en = {
       ? `Sent 1 recorded part of “${topic}” that was left over.`
       : `Sent ${sent} recorded parts of “${topic}” that were left over.`,
   resendPartlySent: (sent: number, total: number, topic: string, reason: string) =>
-    `Sent ${sent} of ${total} recorded ${total === 1 ? "part" : "parts"} of “${topic}”. The rest couldn't be saved: ${reason}`,
+    `Sent ${sent} of ${total} recorded ${total === 1 ? "part" : "parts"} of “${topic}”. The rest weren't accepted: ${reason} They're still saved on this device.`,
   resendOpen: (topic: string) => `Review “${topic}”`,
 };
 
@@ -93,11 +119,38 @@ export const recordMessages: Catalog<typeof en> = {
     recordingProblem: "रिकॉर्डिंग में दिक्कत आई। जितना रिकॉर्ड हुआ उसे सेव करने के लिए रोकें पर टैप करें।",
     microphoneStopped:
       "माइक्रोफ़ोन बंद हो गया, शायद किसी दूसरे ऐप ने उसे ले लिया। जितना रिकॉर्ड हुआ उसे सेव करने के लिए रोकें पर टैप करें।",
+    uploadsPaused:
+      "आप साइन आउट हो गए, इसलिए अपलोड रुक गए हैं। Echo अकाउंट सिर्फ़ इसी ब्राउज़र के सेशन में रहता है, इसलिए दोबारा साइन इन करने पर नया अकाउंट बनेगा जो यह लेक्चर नहीं खोल पाएगा। रिकॉर्ड किया हर हिस्सा इस डिवाइस पर अभी भी सेव है।",
     liveTranscript: "लाइव ट्रांसक्रिप्ट",
     reviewTitle: "ट्रांसक्रिप्ट जाँचें, फिर शेयर करें",
     reviewBody: (classLabel: string) =>
       `अभी छात्रों को कुछ नहीं भेजा गया है। शेयर करने के बाद ${classLabel} इसे दोबारा सुन सकेगी, ट्रांसक्रिप्ट पढ़ सकेगी और डाउट पूछ सकेगी।`,
+    emptyBody: "इस रिकॉर्डिंग का कोई भी हिस्सा Echo तक नहीं पहुँचा, इसलिए शेयर करने को कुछ नहीं है। इसे हटाकर फिर से रिकॉर्ड करें।",
+    partsReceived: (received: number, recorded: number) => `${recorded} में से ${received} हिस्से मिले`,
+    partsCaptioned: (captioned: number, recorded: number) => `${recorded} में से ${captioned} के कैप्शन बने`,
+    missingRanges: (ranges: string) => `छूटे हुए हिस्से: ${ranges}`,
+    partsRefused: (count: number, reason: string) =>
+      count === 1
+        ? `1 हिस्सा स्वीकार नहीं हुआ: ${reason} यह अभी भी इस डिवाइस पर सेव है।`
+        : `${count} हिस्से स्वीकार नहीं हुए: ${reason} ये अभी भी इस डिवाइस पर सेव हैं।`,
+    retryRefused: "न भेजे गए हिस्से फिर से भेजें",
+    leaveOutRefused: "इन्हें छोड़ दें",
+    leaveOutTitle: (count: number) => (count === 1 ? "न भेजा गया हिस्सा छोड़ दें?" : `न भेजे गए ${count} हिस्से छोड़ दें?`),
+    leaveOutBody: "ये इस डिवाइस से मिटा दिए जाएँगे और लेक्चर इनके बिना रहेगा। इसे वापस नहीं लाया जा सकता।",
+    leaveOutConfirm: "इन्हें छोड़ दें",
+    leaveOutCancel: "रहने दें",
+    retryCaptions: "कैप्शन फिर से बनाएँ",
     shareWith: (className: string) => `${className} के साथ शेयर करें`,
+    shareGapsTitle: "कुछ हिस्सों के बिना शेयर करें?",
+    shareGapsReceived: (received: number, recorded: number) =>
+      `छात्रों को रिकॉर्ड किए ${recorded} में से ${received} हिस्से मिलेंगे।`,
+    shareGapsUncaptioned: (uncaptioned: number) =>
+      uncaptioned === 1
+        ? "1 हिस्से का कैप्शन नहीं है: छात्र उसे सुन सकते हैं, पर पढ़ नहीं सकते और उस पर डाउट नहीं पूछ सकते।"
+        : `${uncaptioned} हिस्सों के कैप्शन नहीं हैं: छात्र उन्हें सुन सकते हैं, पर पढ़ नहीं सकते और उन पर डाउट नहीं पूछ सकते।`,
+    shareGapsDeletesRefused: "न भेजे गए हिस्से इस डिवाइस से मिटा दिए जाएँगे।",
+    shareGapsConfirm: "इनके बिना शेयर करें",
+    shareGapsCancel: "अभी जाँचते हैं",
     saveDraft: "ड्राफ़्ट के रूप में सेव करें",
     discard: "हटाएँ",
     discardTitle: "यह रिकॉर्डिंग हटाएँ?",
@@ -118,7 +171,7 @@ export const recordMessages: Catalog<typeof en> = {
     resendSent: (sent: number, topic: string) =>
       `“${topic}” के बचे हुए ${sent} रिकॉर्ड किए ${sent === 1 ? "हिस्सा" : "हिस्से"} भेज दिए गए।`,
     resendPartlySent: (sent: number, total: number, topic: string, reason: string) =>
-      `“${topic}” के ${total} में से ${sent} रिकॉर्ड किए हिस्से भेजे गए। बाकी सेव नहीं हो सके: ${reason}`,
+      `“${topic}” के ${total} में से ${sent} रिकॉर्ड किए हिस्से भेजे गए। बाकी स्वीकार नहीं हुए: ${reason} वे अभी भी इस डिवाइस पर सेव हैं।`,
     resendOpen: (topic: string) => `“${topic}” देखें`,
   },
 };

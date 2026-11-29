@@ -3,15 +3,21 @@ import { retryDelayMs, waitForRetry } from "@/app/_shared/retry";
 
 export type ChunkTiming = { position: number; startMs: number; endMs: number };
 
+/** `transient` is worth retrying; `refused` will not change on its own; `signed_out` means no upload can succeed in this session. */
+export type UploadFailure = "transient" | "refused" | "signed_out";
+
 export type UploadOutcome =
   | { ok: true; transcription: TranscriptionOutcome }
-  | { ok: false; retryable: boolean; message: string };
+  | { ok: false; failure: UploadFailure; message: string };
 
 export type ChunkUploadState =
+  | { kind: "queued" }
   | { kind: "uploading"; attempt: number }
   | { kind: "retrying"; attempt: number; retryInMs: number; message: string }
   | { kind: "uploaded"; transcription: TranscriptionOutcome }
-  | { kind: "rejected"; message: string };
+  | { kind: "rejected"; message: string }
+  | { kind: "paused" }
+  | { kind: "left_out" };
 
 export type ChunkUpload = ChunkTiming & { state: ChunkUploadState };
 
@@ -24,13 +30,18 @@ export type ChunkStore<Chunk> = {
 /** After this many failed attempts at one chunk, the teacher may finish the class without waiting for it. */
 export const FAILED_ATTEMPTS_BEFORE_FINISH_OFFER = 4;
 
-/** Network failures, server errors, timeouts and rate limits are worth retrying; other refusals will not change. */
-export function isRetryableStatus(status: number | null): boolean {
-  return status === null || status >= 500 || status === 408 || status === 429;
+/** Uploads one queue runs at once, so a backlog doesn't saturate a classroom connection. */
+export const MAX_CONCURRENT_UPLOADS = 2;
+
+/** Network failures, server errors, timeouts and rate limits are transient; a 401 means the session ended. */
+export function uploadFailureOf(status: number | null): UploadFailure {
+  if (status === 401) return "signed_out";
+  return status === null || status >= 500 || status === 408 || status === 429 ? "transient" : "refused";
 }
 
+/** Nothing more happens to a settled chunk unless the teacher acts. */
 export function isSettled(state: ChunkUploadState): boolean {
-  return state.kind === "uploaded" || state.kind === "rejected";
+  return state.kind === "uploaded" || state.kind === "rejected" || state.kind === "paused" || state.kind === "left_out";
 }
 
 export function isStalled(state: ChunkUploadState): boolean {
@@ -40,13 +51,18 @@ export function isStalled(state: ChunkUploadState): boolean {
 
 export type UploadQueue<Chunk extends ChunkTiming> = {
   add(chunk: Chunk): void;
-  /** Resolves once every chunk added so far, and any added meanwhile, is uploaded or rejected. */
+  /** Resolves once every chunk added so far, and any added meanwhile, is settled. */
   settled(): Promise<void>;
+  /** Sends the refused chunks again. */
+  retryRejected(): void;
+  /** Deletes the refused chunks from the store; the lecture goes on without them. */
+  leaveOutRejected(): Promise<void>;
 };
 
 /**
- * Each chunk is saved to `store` first, then uploads independently and retries with backoff, for as long as the page is
- * open, until it succeeds or is refused; then it leaves the store. A store that fails only costs that safety net.
+ * Each chunk is saved to `store` first, then uploads and retries with backoff for as long as the page is open, at most
+ * MAX_CONCURRENT_UPLOADS at a time. It leaves the store only once uploaded or left out: a refused chunk stays until the
+ * teacher decides, and a 401 pauses every upload. A store that fails only costs that safety net.
  */
 export function createUploadQueue<Chunk extends ChunkTiming>({
   upload,
@@ -60,27 +76,57 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
   wait?: (ms: number) => Promise<void>;
 }): UploadQueue<Chunk> {
   const uploads = new Map<number, ChunkUpload>();
+  const unsent = new Map<number, Chunk>();
   const inFlight = new Set<Promise<void>>();
+  const slotWaiters: (() => void)[] = [];
+  let activeUploads = 0;
+  let signedOut = false;
 
   function update({ position, startMs, endMs }: ChunkTiming, state: ChunkUploadState) {
     uploads.set(position, { position, startMs, endMs, state });
     onChange([...uploads.values()].sort((a, b) => a.position - b.position));
   }
 
-  async function settle(chunk: Chunk, state: ChunkUploadState) {
-    update(chunk, state);
+  function acquireSlot(): Promise<void> {
+    if (activeUploads < MAX_CONCURRENT_UPLOADS) {
+      activeUploads++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => slotWaiters.push(resolve));
+  }
+
+  function releaseSlot() {
+    const next = slotWaiters.shift();
+    if (next) next();
+    else activeUploads--;
+  }
+
+  async function forget(chunk: Chunk) {
+    unsent.delete(chunk.position);
     await store?.remove(chunk).catch((error: unknown) => console.warn("[recorder] couldn't forget a saved chunk", error));
   }
 
   async function run(chunk: Chunk) {
-    await store?.save(chunk).catch((error: unknown) => console.warn("[recorder] couldn't keep a chunk on this device", error));
     for (let attempt = 1; ; attempt++) {
+      await acquireSlot();
+      if (signedOut) {
+        releaseSlot();
+        return update(chunk, { kind: "paused" });
+      }
       update(chunk, { kind: "uploading", attempt });
       const outcome = await upload(chunk).catch(
-        (error: unknown): UploadOutcome => ({ ok: false, retryable: true, message: String(error) }),
+        (error: unknown): UploadOutcome => ({ ok: false, failure: "transient", message: String(error) }),
       );
-      if (outcome.ok) return settle(chunk, { kind: "uploaded", transcription: outcome.transcription });
-      if (!outcome.retryable) return settle(chunk, { kind: "rejected", message: outcome.message });
+      releaseSlot();
+      if (outcome.ok) {
+        update(chunk, { kind: "uploaded", transcription: outcome.transcription });
+        return forget(chunk);
+      }
+      if (outcome.failure === "signed_out") {
+        signedOut = true;
+        return update(chunk, { kind: "paused" });
+      }
+      if (outcome.failure === "refused") return update(chunk, { kind: "rejected", message: outcome.message });
 
       const retryInMs = retryDelayMs(attempt);
       update(chunk, { kind: "retrying", attempt, retryInMs, message: outcome.message });
@@ -88,13 +134,42 @@ export function createUploadQueue<Chunk extends ChunkTiming>({
     }
   }
 
+  async function keepThenRun(chunk: Chunk) {
+    await store?.save(chunk).catch((error: unknown) => console.warn("[recorder] couldn't keep a chunk on this device", error));
+    await run(chunk);
+  }
+
+  function track(work: Promise<void>) {
+    const running: Promise<void> = work.finally(() => inFlight.delete(running));
+    inFlight.add(running);
+  }
+
+  function rejectedChunks(): Chunk[] {
+    return [...unsent.values()].filter((chunk) => uploads.get(chunk.position)?.state.kind === "rejected");
+  }
+
   return {
     add(chunk) {
-      const running: Promise<void> = run(chunk).finally(() => inFlight.delete(running));
-      inFlight.add(running);
+      unsent.set(chunk.position, chunk);
+      update(chunk, { kind: "queued" });
+      track(keepThenRun(chunk));
     },
     async settled() {
       while (inFlight.size > 0) await Promise.all(inFlight);
+    },
+    retryRejected() {
+      for (const chunk of rejectedChunks()) {
+        update(chunk, { kind: "queued" });
+        track(run(chunk));
+      }
+    },
+    async leaveOutRejected() {
+      await Promise.all(
+        rejectedChunks().map((chunk) => {
+          update(chunk, { kind: "left_out" });
+          return forget(chunk);
+        }),
+      );
     },
   };
 }

@@ -71,7 +71,7 @@ describe("recordingReducer", () => {
   });
 
   it("stays in review with the server's message when sharing fails", () => {
-    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null };
+    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null, retranscribed: null };
 
     expect(recordingReducer(review, { type: "review_failed", message: "Speech-to-text key not set." })).toEqual({
       ...review,
@@ -79,8 +79,21 @@ describe("recordingReducer", () => {
     });
   });
 
+  it("keeps the server's coverage once captions are retried, clearing an earlier error", () => {
+    const review: RecordingState = {
+      phase: "review",
+      recording: recordingOfLecture,
+      error: "Couldn't reach Echo.",
+      retranscribed: null,
+    };
+
+    expect(
+      recordingReducer(review, { type: "captions_retried", coverage: { parts: 4, captionedParts: 4 } }),
+    ).toEqual({ ...review, error: null, retranscribed: { parts: 4, captionedParts: 4 } });
+  });
+
   it("saves a draft without leaving the lecture behind", () => {
-    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null };
+    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null, retranscribed: null };
 
     expect(recordingReducer(review, { type: "saved_as_draft" })).toEqual({
       phase: "done",
@@ -90,13 +103,13 @@ describe("recordingReducer", () => {
   });
 
   it("goes back to idle after discarding from review", () => {
-    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null };
+    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null, retranscribed: null };
 
     expect(recordingReducer(review, { type: "discarded" })).toEqual(INITIAL_RECORDING_STATE);
   });
 
   it("ignores stop while nothing is recording", () => {
-    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null };
+    const review: RecordingState = { phase: "review", recording: recordingOfLecture, error: null, retranscribed: null };
 
     expect(recordingReducer(review, { type: "stop_requested" })).toBe(review);
   });
