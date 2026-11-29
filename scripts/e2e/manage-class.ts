@@ -2,11 +2,12 @@ import { JoinClassResponse, ListClassesResponse, UpdateClassResponse } from "../
 import { HealthResponse } from "../../src/contracts/health";
 import { GetLectureResponse, LectureResponse } from "../../src/contracts/lectures";
 import { MyQuestionResponse } from "../../src/contracts/student";
-import { expect, expectStatus, runScenarios, step, type Member, type Run } from "./harness";
+import { askRequest, expect, expectStatus, runScenarios, step, type Member, type Run } from "./harness";
 
-const ASK_BODY = JSON.stringify({ heardText: "", text: "What is this lecture about?", contextLineId: null });
-
-/** A teacher renames a class and a lecture and unshares it; a student joins twice, loses and regains it, then leaves. */
+/**
+ * A teacher renames a class and a lecture and unshares it; a student joins twice, loses and regains it, then leaves
+ * and can no longer rate or share their questions.
+ */
 export async function manageClass(run: Run): Promise<void> {
   const teacher = await run.signIn("manage teacher", "teacher");
   const student = await run.signIn("manage student", "student");
@@ -44,8 +45,14 @@ export async function manageClass(run: Run): Promise<void> {
 
   const health = await run.anonymous.call(HealthResponse, "/api/health");
   const canAsk = health.adapters.embeddings === "configured" && health.adapters.languageModel === "configured";
-  const asked = canAsk ? await student.call(MyQuestionResponse, `/api/lectures/${recorded.id}/questions`, { method: "POST", body: ASK_BODY }) : null;
-  if (asked) step("student asked a question", `answer: "${asked.question.answer}"`);
+  const questionsRoute = `/api/lectures/${recorded.id}/questions`;
+  const asked = canAsk
+    ? await student.call(MyQuestionResponse, questionsRoute, askRequest("What is this lecture about?", null))
+    : null;
+  const unrated = canAsk
+    ? await student.call(MyQuestionResponse, questionsRoute, askRequest("Which fraction is bigger?", null))
+    : null;
+  if (asked && unrated) step("student asked two questions", `answer: "${asked.question.answer}"`);
 
   const unshared = await teacher.call(LectureResponse, `/api/lectures/${recorded.id}/unpublish`, { method: "POST" });
   expect(
@@ -54,7 +61,7 @@ export async function manageClass(run: Run): Promise<void> {
   );
   expectStatus(await teacher.request(`/api/lectures/${recorded.id}/unpublish`, { method: "POST" }), 409);
   expectStatus(await student.request(`/api/lectures/${recorded.id}`), 404);
-  expectStatus(await student.request(`/api/lectures/${recorded.id}/questions`, { method: "POST", body: ASK_BODY }), 404);
+  expectStatus(await student.request(questionsRoute, askRequest("What is this lecture about?", null)), 404);
   step("teacher unshared the lecture", "unsharing again → 409; student lecture GET and ask → 404");
 
   await teacher.call(LectureResponse, `/api/lectures/${recorded.id}/publish`, { method: "POST" });
@@ -77,6 +84,25 @@ export async function manageClass(run: Run): Promise<void> {
   expectStatus(await student.request(`/api/lectures/${recorded.id}`), 404);
   expectStatus(await student.request(`/api/classes/${created.id}/membership`, { method: "DELETE" }), 404);
   step("student left the class", "it no longer lists, its lecture → 404, leaving again → 404");
+
+  if (unrated) {
+    const questionRoute = `/api/questions/${unrated.question.id}`;
+    expectStatus(
+      await student.request(questionRoute, { method: "PATCH", body: JSON.stringify({ outcome: "still_unclear" }) }),
+      404,
+    );
+    expectStatus(
+      await student.request(`${questionRoute}/share`, {
+        method: "POST",
+        body: JSON.stringify({ text: "Which fraction is bigger?" }),
+      }),
+      404,
+    );
+  }
+  step(
+    "a former member can't rate or share their unrated question (404)",
+    unrated ? "" : "skipped: model keys not set",
+  );
 }
 
 async function join(student: Member, code: string): Promise<JoinClassResponse> {

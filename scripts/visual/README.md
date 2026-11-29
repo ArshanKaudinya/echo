@@ -14,7 +14,7 @@ Screenshots of the app next to screenshots of the Lecture Replay prototype. Run 
    DATABASE_URL=$VISUAL_DB AUDIO_STORAGE_DIR=./data/visual-audio npx next dev -p 3100
    ```
 4. **Populate** through the API (localhost only; needs the Deepgram and Gemini keys):
-   `npx tsx scripts/visual/populate.ts` creates Ms. Verma, Class 7-B · Science, Aarav Sharma and Priya, and a published four-segment "Nutrition in Plants". It saves the teacher's and Aarav's cookies to `scripts/visual/.sessions.json` (gitignored). Each run adds a new class; drop and recreate `echo_visual` for a clean slate.
+   `npx tsx scripts/visual/populate.ts` creates Ms. Verma, Class 7-B · Science, Aarav Sharma and Priya, and a published four-segment "Nutrition in Plants". It saves the teacher's and Aarav's cookies to `scripts/visual/.sessions.json` (gitignored). A second run resumes that class through `.sessions.json` and adds only the states that are missing (shared doubts, a private still-unclear question, a not-covered answer, a practice question with one rated try); drop and recreate `echo_visual` for a clean slate.
 5. **Shoot** a screen:
    ```sh
    npx tsx scripts/visual/shoot.ts --url http://localhost:3100/classes --as student --width 375 --out /tmp/classes@375.png [--full-page] [--wait-for "main"]

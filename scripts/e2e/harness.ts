@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
@@ -51,8 +52,6 @@ export type Run = {
   startLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
   uploadFixture: (teacher: Member, lectureId: string, position: number) => Promise<UploadSegmentResponse>;
   publishFixtureLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
-  /** Discarding deletes the lecture's audio, so a 204 also drops its segments from clean-up. */
-  discard: (teacher: Member, lectureId: string) => Promise<Reply>;
   /** Every reply but sign-in's must be free of student ids. Resolves with the replies checked. */
   assertNoStudentIdLeaks: () => readonly Reply[];
   cleanUp: () => Promise<void>;
@@ -62,8 +61,7 @@ export function createRun(): Run {
   const id = `e2e-${Date.now().toString(36)}`;
   const journal: Reply[] = [];
   const members: Member[] = [];
-  const uploads: { teacher: Member; lectureId: string; segmentId: string }[] = [];
-  const lectureIds = new Set<string>();
+  const lectureTeachers = new Map<string, Member>();
   const anonymous = createClient(null, journal);
 
   const run: Run = {
@@ -107,7 +105,7 @@ export function createRun(): Run {
         method: "POST",
         body: JSON.stringify({ topic }),
       });
-      lectureIds.add(lecture.id);
+      lectureTeachers.set(lecture.id, teacher);
       return lecture;
     },
     async uploadFixture(teacher, lectureId, position) {
@@ -116,12 +114,10 @@ export function createRun(): Run {
       form.set("position", String(position));
       form.set("startMs", String(position * FIXTURE_DURATION_MS));
       form.set("endMs", String((position + 1) * FIXTURE_DURATION_MS));
-      const upload = await teacher.call(UploadSegmentResponse, `/api/lectures/${lectureId}/segments`, {
+      return teacher.call(UploadSegmentResponse, `/api/lectures/${lectureId}/segments`, {
         method: "POST",
         body: form,
       });
-      uploads.push({ teacher, lectureId, segmentId: upload.segment.id });
-      return upload;
     },
     async publishFixtureLecture(teacher, classId, topic) {
       const lecture = await run.startLecture(teacher, classId, topic);
@@ -131,17 +127,6 @@ export function createRun(): Run {
       });
       const published = await teacher.call(LectureResponse, `/api/lectures/${lecture.id}/publish`, { method: "POST" });
       return published.lecture;
-    },
-    async discard(teacher, lectureId) {
-      const reply = await teacher.request(`/api/lectures/${lectureId}`, {
-        method: "DELETE",
-      });
-      if (reply.status === 204) {
-        for (let index = uploads.length - 1; index >= 0; index--) {
-          if (uploads[index]?.lectureId === lectureId) uploads.splice(index, 1);
-        }
-      }
-      return reply;
     },
     assertNoStudentIdLeaks() {
       const studentIds = members.filter((member) => member.role === "student").map((member) => member.userId);
@@ -153,17 +138,24 @@ export function createRun(): Run {
       return checked;
     },
     async cleanUp() {
-      let deletedSegments = 0;
-      for (const { teacher, segmentId } of uploads) {
-        const reply = await teacher.request(`/api/segments/${segmentId}`, {
-          method: "DELETE",
-        });
-        if (reply.status === 204) deletedSegments++;
-        else console.error(`  could not delete segment ${segmentId}: ${describe(reply)}`);
+      const lectureIds = [...lectureTeachers.keys()];
+      let discarded = 0;
+      for (const [lectureId, teacher] of lectureTeachers) {
+        const unpublished = await teacher.request(`/api/lectures/${lectureId}/unpublish`, { method: "POST" });
+        if (unpublished.status !== 200 && unpublished.status !== 409 && unpublished.status !== 404) {
+          console.error(`  could not unpublish lecture ${lectureId}: ${describe(unpublished)}`);
+        }
+        const deleted = await teacher.request(`/api/lectures/${lectureId}`, { method: "DELETE" });
+        if (deleted.status === 204) discarded++;
+        else if (deleted.status !== 404) console.error(`  could not discard lecture ${lectureId}: ${describe(deleted)}`);
       }
       if (members.length === 0) return;
       const userIds = members.map((member) => member.userId);
       await withDatabase(async (pool) => {
+        const segmentsLeft = await pool.query<{ count: number }>(
+          "select count(*)::int as count from segments where lecture_id = any($1::uuid[])",
+          [lectureIds],
+        );
         await pool.query(
           "delete from rate_limits where exists (select 1 from unnest($1::text[]) u where key like '%' || u || '%')",
           [userIds],
@@ -177,13 +169,18 @@ export function createRun(): Run {
           `select (select count(*)::int from users where name like $1) as users,
                   (select count(*)::int from classes where name like $1) as classes,
                   (select count(*)::int from lectures where id = any($2::uuid[])) as lectures`,
-          [`${id}%`, [...lectureIds]],
+          [`${id}%`, lectureIds],
         );
         const left = rows[0];
+        const audioLeft = segmentsLeft.rows[0]?.count ?? 0;
         console.log(
-          `✓ cleaned up: ${deletedSegments}/${uploads.length} segment(s) with audio, ${rowCount} user(s)\n` +
-            `    left from this run: ${left?.users} user(s), ${left?.classes} class(es), ${left?.lectures} lecture(s)`,
+          `✓ cleaned up: ${discarded}/${lectureIds.length} lecture(s) discarded with their audio (the rest already were), ${rowCount} user(s)\n` +
+            `    left from this run: ${audioLeft} segment(s) with audio, ${left?.users} user(s), ${left?.classes} class(es), ${left?.lectures} lecture(s)`,
         );
+        if (audioLeft > 0) {
+          console.error(`✗ ${audioLeft} segment(s) kept their audio: discarding through the API failed`);
+          process.exitCode = 1;
+        }
       });
     },
   };
@@ -211,6 +208,19 @@ function createClient(cookie: string | null, journal: Reply[]): Client {
     request,
     call: async (schema, route, init) => schema.parse(okBody(await request(route, init))),
   };
+}
+
+/** A new ask; sending the same init again is a retry of it. */
+export function askRequest(text: string, contextLineId: string | null): RequestInit {
+  return {
+    method: "POST",
+    body: JSON.stringify({ requestId: randomUUID(), heardText: "", text, contextLineId }),
+  };
+}
+
+/** Screens read their data on the server, so a page's HTML holds everything its viewer was sent. */
+export async function readPage(viewer: Member, route: string): Promise<string> {
+  return expectStatus(await viewer.request(route), 200).text;
 }
 
 export async function fixtureAudio(): Promise<Blob> {

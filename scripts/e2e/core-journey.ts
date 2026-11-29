@@ -1,13 +1,21 @@
 import { HealthResponse } from "../../src/contracts/health";
 import { LectureResponse } from "../../src/contracts/lectures";
-import { ClassDoubtResponse, MyQuestionResponse, type MyQuestionStatus } from "../../src/contracts/student";
-import { PreferencesResponse } from "../../src/contracts/session";
-import { TeacherClassDoubtResponse } from "../../src/contracts/teacher";
 import {
+  ClassDoubtResponse,
+  MyQuestionResponse,
+  PracticeAttemptResponse,
+  type MyQuestionStatus,
+} from "../../src/contracts/student";
+import { PreferencesResponse } from "../../src/contracts/session";
+import { PracticePutResponse, RetranscribeResponse, TeacherClassDoubtResponse } from "../../src/contracts/teacher";
+import { practiceMessages } from "../../src/i18n/messages/practice";
+import {
+  askRequest,
   expect,
   expectStatus,
   findDoubtId,
   readLines,
+  readPage,
   runScenarios,
   step,
   withDatabase,
@@ -15,7 +23,10 @@ import {
   type Run,
 } from "./harness";
 
-/** A teacher records and publishes; one student asks and stays unclear, a classmate votes, the teacher takes it up. */
+/**
+ * A teacher records, retranscribes, publishes and sets a practice question; one student asks, stays unclear and
+ * shares the doubt, a classmate votes, the teacher takes it up; a student tries the practice question.
+ */
 export async function coreJourney(run: Run): Promise<void> {
   const teacher = await run.signIn("teacher", "teacher");
   const studentA = await run.signIn("student A", "student");
@@ -42,6 +53,14 @@ export async function coreJourney(run: Run): Promise<void> {
 
   const ended = await teacher.call(LectureResponse, `/api/lectures/${lecture.id}/end`, { method: "POST" });
   expect(ended.lecture.status === "draft", `ending left the lecture ${ended.lecture.status}`);
+  const retranscribeRoute = `/api/lectures/${lecture.id}/retranscribe`;
+  const { coverage } = await teacher.call(RetranscribeResponse, retranscribeRoute, { method: "POST" });
+  expect(coverage.parts === 2, `retranscribing counted ${coverage.parts} part(s), expected 2`);
+  if (health.adapters.speechToText === "configured") {
+    expect(coverage.captionedParts === 2, `only ${coverage.captionedParts} of 2 parts have a transcript`);
+  }
+  step("teacher retranscribed the draft", `coverage: ${coverage.captionedParts}/${coverage.parts} part(s) captioned`);
+
   const publishStartedAt = performance.now();
   const published = await teacher.call(LectureResponse, `/api/lectures/${lecture.id}/publish`, { method: "POST" });
   const publishMs = Math.round(performance.now() - publishStartedAt);
@@ -53,6 +72,9 @@ export async function coreJourney(run: Run): Promise<void> {
     `${publishMs} ms · ${published.lecture.segmentCount} segment(s) · ${lines.length} line(s)`,
   );
 
+  expectStatus(await teacher.request(retranscribeRoute, { method: "POST" }), 409);
+  step("retranscribing a published lecture is refused (409)");
+
   expectStatus(
     await studentA.request(`/api/lectures/${lecture.id}/progress`, {
       method: "POST",
@@ -63,21 +85,32 @@ export async function coreJourney(run: Run): Promise<void> {
   step("student A saved progress", `at ${lines[1]!.startMs} ms`);
 
   const contextLine = lines[1]!;
-  const asked = await ask(studentA, lecture.id, "Why does this happen?", contextLine.id);
+  const askedText = "Why does the equilibrium move when the pressure goes up";
+  const askInit = askRequest(askedText, contextLine.id);
+  const asked = await ask(studentA, lecture.id, askInit, 201);
   expect(asked.question.contextLine?.id === contextLine.id, "the question lost its context line");
   expect(asked.question.status === "answered", `a new question reads ${asked.question.status}`);
+  expect(!asked.question.sharedWithClass, "a new question is already shared with the class");
   step(
     "student A asked about a line",
     `line: "${contextLine.text}"\n    answer: "${asked.question.answer}"\n    Server-Timing: ${asked.serverTiming}`,
   );
 
+  const retried = await ask(studentA, lecture.id, askInit, 200);
+  expect(retried.question.id === asked.question.id, "retrying the ask created a second question");
+  expect(retried.question.answer === asked.question.answer, "retrying the ask changed the answer");
+  step("student A's retried ask returned the same question (200)", `Server-Timing: ${retried.serverTiming}`);
+
+  const studentLecturePath = `/classes/${created.id}/lectures/${lecture.id}`;
   const unclear = await studentA.call(MyQuestionResponse, `/api/questions/${asked.question.id}`, {
     method: "PATCH",
     body: JSON.stringify({ outcome: "still_unclear" }),
   });
   expect(unclear.question.status === "unclear", `still_unclear left the question ${unclear.question.status}`);
-  const doubtId = await findDoubtId(asked.question.id);
-  step("student A marked it still unclear", `class doubt ${doubtId} created`);
+  expect(!unclear.question.sharedWithClass, "still_unclear shared the question with the class");
+  const classmateBeforeSharing = await readPage(studentB, studentLecturePath);
+  expect(!classmateBeforeSharing.includes(askedText), "student B sees student A's private question");
+  step("student A marked it still unclear", "it stays private: student B's lecture screen doesn't show it");
 
   expectStatus(
     await studentA.request(`/api/questions/${asked.question.id}`, {
@@ -88,6 +121,22 @@ export async function coreJourney(run: Run): Promise<void> {
   );
   step("a second outcome is refused with 409");
 
+  const sharedText = "Why does more pressure push the equilibrium towards fewer moles of gas";
+  const shareRoute = `/api/questions/${asked.question.id}/share`;
+  const shared = await studentA.call(MyQuestionResponse, shareRoute, {
+    method: "POST",
+    body: JSON.stringify({ text: sharedText }),
+  });
+  expect(shared.question.sharedWithClass, "sharing left sharedWithClass false");
+  expectStatus(
+    await studentA.request(shareRoute, { method: "POST", body: JSON.stringify({ text: sharedText }) }),
+    409,
+  );
+  const classmateAfterSharing = await readPage(studentB, studentLecturePath);
+  expect(classmateAfterSharing.includes(sharedText), "student B doesn't see the doubt student A shared");
+  const doubtId = await findDoubtId(asked.question.id);
+  step("student A shared it with the class, reworded", `student B now sees it; sharing again → 409`);
+
   const voteRoute = `/api/doubts/${doubtId}/vote`;
   const firstVote = await studentB.call(ClassDoubtResponse, voteRoute, {
     method: "PUT",
@@ -97,6 +146,7 @@ export async function coreJourney(run: Run): Promise<void> {
   });
   expect(firstVote.doubt.voteCount === 1 && secondVote.doubt.voteCount === 1, "voting twice should count once");
   expect(secondVote.doubt.votedByMe && !secondVote.doubt.postedByMe, "student B's vote view is wrong");
+  expect(secondVote.doubt.text === sharedText, `the doubt reads "${secondVote.doubt.text}"`);
   const unvoted = await studentB.call(ClassDoubtResponse, voteRoute, {
     method: "DELETE",
   });
@@ -121,28 +171,88 @@ export async function coreJourney(run: Run): Promise<void> {
   expect(status === "cleared", `student A's question reads ${status}, expected cleared`);
   step("teacher took the doubt up twice (idempotent)", `student A's question now reads: ${status}`);
 
+  await practiceJourney(run, teacher, studentA, studentB, created.id, lecture.id);
+
   const { preferences } = await studentA.call(PreferencesResponse, "/api/me/preferences", {
     method: "PATCH",
     body: JSON.stringify({ answerLanguage: "hinglish" }),
   });
   expect(preferences.answerLanguage === "hinglish", `answer language is ${preferences.answerLanguage}`);
-  const hinglish = await ask(studentA, lecture.id, "What happens to equilibrium when pressure increases?", null);
+  const hinglish = await ask(
+    studentA,
+    lecture.id,
+    askRequest("What happens to equilibrium when pressure increases?", null),
+    201,
+  );
   step("student A switched answers to Hinglish and asked again", `answer: "${hinglish.question.answer}"`);
+}
+
+/** The teacher's answer stays hidden until a student tries; teachers see only counts. */
+async function practiceJourney(
+  run: Run,
+  teacher: Member,
+  studentA: Member,
+  studentB: Member,
+  classId: string,
+  lectureId: string,
+): Promise<void> {
+  const studentLecturePath = `/classes/${classId}/lectures/${lectureId}`;
+  const practiceRoute = `/api/lectures/${lectureId}/practice`;
+  const attemptRoute = `${practiceRoute}/attempt`;
+  const practice = {
+    question: `A sealed flask of nitrogen dioxide is squeezed to half its volume. Which way does it shift ${run.id}`,
+    answer: `Towards dinitrogen tetroxide, the side with fewer moles of gas ${run.id}`,
+  };
+  const saved = await teacher.call(PracticePutResponse, practiceRoute, {
+    method: "PUT",
+    body: JSON.stringify(practice),
+  });
+  expect(saved.practice.question === practice.question, `the practice question reads "${saved.practice.question}"`);
+  step("teacher set a practice question");
+
+  const beforeTrying = await readPage(studentA, studentLecturePath);
+  expect(beforeTrying.includes(practice.question), "student A's lecture screen doesn't show the practice question");
+  expect(!beforeTrying.includes(practice.answer), "student A was sent the teacher's answer before trying");
+  expectStatus(
+    await studentB.request(attemptRoute, { method: "POST", body: JSON.stringify({ selfAssessment: "got_it" }) }),
+    409,
+  );
+  step("before trying, the screen has no answer", "rating without a try → 409");
+
+  const tried = await studentA.call(PracticeAttemptResponse, attemptRoute, {
+    method: "POST",
+    body: JSON.stringify({ response: "It moves to the side with fewer gas molecules" }),
+  });
+  expect(tried.practice.answer === practice.answer, `after trying, the answer reads "${tried.practice.answer}"`);
+  expect(tried.practice.myAttempt?.selfAssessment === null, "a new try already has a rating");
+  const rated = await studentA.call(PracticeAttemptResponse, attemptRoute, {
+    method: "POST",
+    body: JSON.stringify({ selfAssessment: "got_it" }),
+  });
+  expect(rated.practice.myAttempt?.selfAssessment === "got_it", "the rating didn't save");
+  step("student A tried, saw the teacher's answer and rated it got_it");
+
+  const teacherPage = await readPage(teacher, `/teach/${classId}/lectures/${lectureId}`);
+  const summary = practiceMessages.en.summary(1, 1, 0, 0);
+  expect(teacherPage.includes(summary), `the teacher's overview doesn't read "${summary}"`);
+  step("teacher's overview counts the try", summary);
+
+  expectStatus(await teacher.request(practiceRoute, { method: "DELETE" }), 204);
+  expectStatus(await teacher.request(practiceRoute, { method: "DELETE" }), 204);
+  expectStatus(
+    await studentA.request(attemptRoute, { method: "POST", body: JSON.stringify({ response: "Again" }) }),
+    404,
+  );
+  step("teacher deleted the practice question twice (204)", "a try at it now → 404");
 }
 
 async function ask(
   student: Member,
   lectureId: string,
-  text: string,
-  contextLineId: string | null,
+  init: RequestInit,
+  expectedStatus: 200 | 201,
 ): Promise<MyQuestionResponse & { serverTiming: string }> {
-  const reply = expectStatus(
-    await student.request(`/api/lectures/${lectureId}/questions`, {
-      method: "POST",
-      body: JSON.stringify({ heardText: "", text, contextLineId }),
-    }),
-    201,
-  );
+  const reply = expectStatus(await student.request(`/api/lectures/${lectureId}/questions`, init), expectedStatus);
   return {
     ...MyQuestionResponse.parse(reply.body),
     serverTiming: reply.headers.get("server-timing") ?? "(none)",
