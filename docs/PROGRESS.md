@@ -15,6 +15,15 @@ Real accounts replace guest sign-in, so the same classes and doubts follow a per
 - **Old guest accounts** stay in the database untouched; nothing can sign into them.
 - **e2e:** every scenario signs up real accounts; a new **accounts** scenario (`npm run e2e:accounts`) covers sign-up, a wrong password, sign-in, sign-out, a duplicate email and choosing a role. `scripts/visual/populate.ts` signs in fixed local accounts (`ms.verma@echo.local`, `aarav@echo.local`, `priya@echo.local`).
 
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm run build` at e920cb9 | Pass |
+| `npx vitest run` with `TEST_DATABASE_URL` | 1,152 tests in 165 files pass, including Better Auth sign-up against the database, `POST /api/me/role`, the sign-in form, the welcome form and sign-out |
+| Clean clone, no `.env`, `docker compose up --build` | Builds and starts; health shows the bundled `db` and three "key not set"; sign-up, sign-out and sign-in work and the account lands in the compose Postgres; no Google button without keys |
+| `npm run e2e:all` against a local production build | 49 checks pass, twice in a row; nothing left behind |
+
 ### Known gaps
 
 - **No password reset or email verification:** both need an email service. A forgotten password is reset by hand.
