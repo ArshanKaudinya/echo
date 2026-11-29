@@ -22,6 +22,11 @@ const en = {
   voiceUnsupported: "Voice input isn't available in this browser. Try Chrome.",
   heardNothing: "I didn't catch that. Try again, a little closer.",
   speechKeyNotSet: "Speech-to-text key not set, so type your doubt instead.",
+  answerLanguage: "Answer language",
+  answerLanguageEnglish: "English",
+  answerLanguageHinglish: "Hinglish",
+  answerLanguageHindi: "हिंदी",
+  answerLanguageNotSaved: "Couldn't change the answer language. Try again.",
 };
 
 export const askMessages: Catalog<typeof en> = {
@@ -48,5 +53,10 @@ export const askMessages: Catalog<typeof en> = {
     voiceUnsupported: "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं है। Chrome आज़माएँ।",
     heardNothing: "ठीक से सुनाई नहीं दिया। थोड़ा पास आकर फिर से बोलें।",
     speechKeyNotSet: "स्पीच-टू-टेक्स्ट अभी चालू नहीं है, इसलिए अपना डाउट टाइप करें।",
+    answerLanguage: "जवाब की भाषा",
+    answerLanguageEnglish: "English",
+    answerLanguageHinglish: "Hinglish",
+    answerLanguageHindi: "हिंदी",
+    answerLanguageNotSaved: "जवाब की भाषा नहीं बदल पाई। फिर से कोशिश करें।",
   },
 };

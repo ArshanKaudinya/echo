@@ -11,18 +11,21 @@ export function MicButton({
   listening,
   disabled,
   shape,
+  speakLabel,
   onToggle,
 }: {
   listening: boolean;
   disabled: boolean;
   shape: AskFormShape;
+  /** The idle button's name when it isn't for a doubt */
+  speakLabel?: string;
   onToggle: () => void;
 }) {
   const t = useMessages().ask;
   return (
     <button
       type="button"
-      aria-label={listening ? t.stop : t.speak}
+      aria-label={listening ? t.stop : (speakLabel ?? t.speak)}
       aria-pressed={listening}
       disabled={disabled}
       onClick={onToggle}

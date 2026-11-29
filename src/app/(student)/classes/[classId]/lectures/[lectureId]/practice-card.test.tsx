@@ -56,7 +56,7 @@ describe("PracticeCard", () => {
     expect(screen.getByRole("region", { name: "Try a new example" })).toBeTruthy();
     expect(screen.getByText(QUESTION)).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Your answer" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Speak your doubt" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Say your answer" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "Check my answer" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("Teacher's answer")).toBeNull();
   });

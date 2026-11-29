@@ -29,6 +29,7 @@ type AudioProps = Pick<
 /**
  * Plays a lecture's chunks as one timeline through a single `<audio>`; the screen renders `<audio {...audioProps} />`.
  * `chunks` must describe the same audio for the player's lifetime.
+ * Nothing is downloaded until the student plays, and the next chunk is fetched ahead only while playing.
  */
 export function useLecturePlayer({
   chunks,
@@ -58,11 +59,6 @@ export function useLecturePlayer({
   const loadGeneration = useRef(0);
 
   useEffect(() => () => blobs.clear(), [blobs]);
-
-  useEffect(() => {
-    const chunk = chunks[cursorIndex.current];
-    if (chunk) void blobs.load(chunk.audioUrl);
-  }, [blobs, chunks]);
 
   function report(event: AudioEvent) {
     const intends = intendsToPlay.current;
@@ -94,8 +90,16 @@ export function useLecturePlayer({
     const rate = audio.playbackRate;
     audio.src = blobs.get(chunk.audioUrl) ?? chunk.audioUrl;
     audio.playbackRate = rate;
-    if (intendsToPlay.current) playElement(audio);
+    if (intendsToPlay.current) {
+      playElement(audio);
+      prefetchNext(index);
+    } else {
+      blobs.keep([chunk.audioUrl]);
+    }
+  }
 
+  function prefetchNext(index: number) {
+    const chunk = chunks[index]!;
     const next = chunks[index + 1];
     blobs.keep(next ? [chunk.audioUrl, next.audioUrl] : [chunk.audioUrl]);
     if (next) void blobs.load(next.audioUrl);
@@ -125,20 +129,30 @@ export function useLecturePlayer({
     if (!target || !audio) return;
     publish(positionOf(chunks, target.index, target.offsetMs));
 
-    if (loadedIndex.current === null && !intendsToPlay.current) {
-      loadGeneration.current += 1;
-      cursorIndex.current = target.index;
-      const chunk = chunks[target.index]!;
-      blobs.keep([chunk.audioUrl]);
-      void blobs.load(chunk.audioUrl);
+    if (!intendsToPlay.current) {
+      moveWhilePaused(audio, target.index, target.offsetMs);
       return;
     }
     if (loadedIndex.current !== target.index || cursorIndex.current !== target.index) {
       switchToChunk(target.index, target.offsetMs);
       return;
     }
-    if (audio.readyState >= audio.HAVE_METADATA) audio.currentTime = target.offsetMs / 1000;
-    else pendingOffsetMs.current = target.offsetMs;
+    placeInLoadedChunk(audio, target.offsetMs);
+  }
+
+  /** Downloads nothing: the next play fetches the chunk the playhead is in. */
+  function moveWhilePaused(audio: HTMLAudioElement, index: number, offsetMs: number) {
+    loadGeneration.current += 1;
+    cursorIndex.current = index;
+    const loaded = loadedIndex.current === null ? null : chunks[loadedIndex.current]!;
+    const target = chunks[index]!;
+    blobs.keep(loaded && loaded !== target ? [loaded.audioUrl, target.audioUrl] : [target.audioUrl]);
+    if (loadedIndex.current === index) placeInLoadedChunk(audio, offsetMs);
+  }
+
+  function placeInLoadedChunk(audio: HTMLAudioElement, offsetMs: number) {
+    if (audio.readyState >= audio.HAVE_METADATA) audio.currentTime = offsetMs / 1000;
+    else pendingOffsetMs.current = offsetMs;
   }
 
   function play() {
@@ -154,12 +168,13 @@ export function useLecturePlayer({
       reloadCurrentChunk();
       return;
     }
-    if (loadedIndex.current !== cursorIndex.current) {
-      const index = cursorIndex.current;
-      loadChunk(index, position.getPositionMs() - chunks[index]!.startMs);
+    const index = cursorIndex.current;
+    if (loadedIndex.current !== index) {
+      switchToChunk(index, position.getPositionMs() - chunks[index]!.startMs);
       return;
     }
     playElement(audio);
+    prefetchNext(index);
   }
 
   /** After an error the element's file is dead, and a cached copy may be the broken one, so the chunk is fetched afresh. */

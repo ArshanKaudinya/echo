@@ -24,10 +24,12 @@ type DoubtsPanelProps = {
   onOutcome: (question: MyQuestion) => void;
   onAskSimpler: (question: string, contextLine: LineRef | null) => void;
   onRetry: () => void;
+  /** Shown under the open doubt, e.g. the practice question */
+  practice: ReactNode;
   footer: ReactNode;
 };
 
-/** The desktop doubts column (from 1024px); phones and tablets use the doubt sheets instead. */
+/** The desktop doubts column (from 1280px); phones and tablets use the doubt sheets instead. */
 export function DoubtsPanel({
   teacherName,
   textSize,
@@ -41,6 +43,7 @@ export function DoubtsPanel({
   onOutcome,
   onAskSimpler,
   onRetry,
+  practice,
   footer,
 }: DoubtsPanelProps) {
   const { doubts } = useMessages();
@@ -50,7 +53,7 @@ export function DoubtsPanel({
   const otherQuestions = myQuestions.filter((question) => question.id !== shownQuestionId);
 
   return (
-    <aside className="hidden min-h-0 flex-col border-l border-line bg-surface lg:flex">
+    <aside className="hidden min-h-0 flex-col border-l border-line bg-surface xl:flex">
       <h2 className="px-5.5 pt-5 pb-3 font-serif text-18 font-semibold">{doubts.panelTitle}</h2>
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto overscroll-contain px-5.5 pb-4">
         {subject ? (
@@ -70,6 +73,7 @@ export function DoubtsPanel({
         ) : (
           <EmptyHint>{doubts.emptyHint}</EmptyHint>
         )}
+        {practice}
         {otherQuestions.length > 0 && (
           <section>
             <SectionLabel level={3} className="pb-1.5">

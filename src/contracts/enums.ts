@@ -60,8 +60,6 @@ export const DONE_FRACTION = 0.9;
 export const STUCK_SPILL = 0.35;
 export const STUCK_TOP_MOMENTS = 3;
 export const TOAST_MS = 2_800;
-/** The answer loader stays up at least this long so an instant answer doesn't flash. */
-export const MIN_ANSWER_LOADER_MS = 1_000;
 export const PROGRESS_SAVE_MS = 10_000;
 /** "Hear it from class" starts this far before the cited line. */
 export const HEAR_LEAD_IN_MS = 2_000;

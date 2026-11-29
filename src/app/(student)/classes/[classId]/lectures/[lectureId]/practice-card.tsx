@@ -38,7 +38,11 @@ export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk
   const [retrying, setRetrying] = useState(false);
   const [draft, setDraft] = useState("");
   const focusRevealOnMount = useRef(false);
-  const voice = useVoiceQuestion({ classId, onTranscribed: (transcript) => setDraft(transcript.correctedText) });
+  const voice = useVoiceQuestion({
+    classId,
+    onTranscribed: (transcript) => setDraft(transcript.correctedText),
+    listeningToast: t.listeningForAnswer,
+  });
 
   const attempt = practice.myAttempt;
   const trying = attempt === null || retrying;
@@ -86,6 +90,7 @@ export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk
               listening={voice.listening}
               disabled={voice.transcribing}
               shape="panel"
+              speakLabel={t.speakAnswer}
               onToggle={voice.toggle}
             />
           </div>

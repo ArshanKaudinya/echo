@@ -43,6 +43,7 @@ export default async function Page({ params, searchParams }: PageProps<"/classes
       view={view}
       lectures={lectures}
       textSize={preferences.textSize}
+      answerLanguage={preferences.answerLanguage}
       initialPositionMs={focusedLine?.startMs ?? view.lecture.positionMs ?? 0}
       initialFocusedLineId={initialDoubtId ? null : (focusedLine?.id ?? null)}
       initialDoubtId={initialDoubtId}

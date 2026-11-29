@@ -9,6 +9,8 @@ const en = {
   timesAsked: (count: number) => (count === 1 ? "Asked once" : `Asked ${count} times`),
   skipToPlayer: "Skip to player",
   skipToAsk: "Skip to ask a doubt",
+  tapLineHint: "Tap a sentence to replay it or ask",
+  tapLineHintDismiss: "Got it",
 };
 
 export const transcriptMessages: Catalog<typeof en> = {
@@ -22,5 +24,7 @@ export const transcriptMessages: Catalog<typeof en> = {
     timesAsked: (count: number) => (count === 1 ? "एक बार पूछा गया" : `${count} बार पूछा गया`),
     skipToPlayer: "प्लेयर पर जाएँ",
     skipToAsk: "डाउट पूछने पर जाएँ",
+    tapLineHint: "किसी भी वाक्य पर टैप करके उसे दोबारा सुनें या उस पर पूछें",
+    tapLineHintDismiss: "ठीक है",
   },
 };

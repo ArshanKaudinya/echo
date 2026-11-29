@@ -12,9 +12,14 @@ export type VoiceTranscript = { heardText: string; correctedText: string };
 export function useVoiceQuestion({
   classId,
   onTranscribed,
+  onListeningStart,
+  listeningToast,
 }: {
   classId: string;
   onTranscribed: (transcript: VoiceTranscript) => void;
+  onListeningStart?: () => void;
+  /** Shown while listening when the recording isn't a doubt */
+  listeningToast?: string;
 }) {
   const t = useMessages().ask;
   const showToast = useToast();
@@ -66,7 +71,8 @@ export function useVoiceQuestion({
       mic.release();
       return;
     }
-    showToast(t.listening);
+    onListeningStart?.();
+    showToast(listeningToast ?? t.listening);
     void mic.press();
   }
 

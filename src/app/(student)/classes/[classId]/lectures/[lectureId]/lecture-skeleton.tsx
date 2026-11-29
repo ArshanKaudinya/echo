@@ -36,7 +36,7 @@ const NOTEBOOK_LINES = [
 /** A lecture while it loads: header bar, ruled paper, a disabled player and the ask field. On phones it is full-screen, like the lecture. */
 export function LectureSkeleton() {
   return (
-    <LoadingRegion className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 sm:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)_380px]">
+    <LoadingRegion className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 sm:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
       <LectureListSkeleton showContinue={false} className="hidden sm:flex" />
       <div className="flex min-h-0 flex-col">
         <div className="flex shrink-0 items-start gap-1 border-b border-paper-edge bg-surface pt-1.5 pr-3 pb-2.5 pl-1.5 sm:bg-paper sm:pt-4.5 sm:pr-6 sm:pb-3.5 sm:pl-16.5 lg:pt-5 lg:pr-10 lg:pl-23">
@@ -59,11 +59,11 @@ export function LectureSkeleton() {
           </div>
         </div>
         <DisabledPlayerBar />
-        <div className="flex gap-2 bg-surface px-3 pb-3.5 lg:hidden">
+        <div className="flex flex-col gap-2 bg-surface px-3 pb-3.5 xl:hidden">
           <AskFieldPlaceholder />
         </div>
       </div>
-      <div className="hidden min-h-0 flex-col border-l border-line bg-surface lg:flex">
+      <div className="hidden min-h-0 flex-col border-l border-line bg-surface xl:flex">
         <div className="flex items-center justify-between px-5.5 pt-5 pb-3">
           <Skeleton className="my-1 h-5 w-20" />
           <Skeleton className="h-3 w-24" />
@@ -79,7 +79,7 @@ export function LectureSkeleton() {
             ))}
           </div>
         </div>
-        <div className="flex gap-2 border-t border-line px-5.5 pt-3 pb-4.5">
+        <div className="flex flex-col gap-2 border-t border-line px-5.5 pt-3 pb-4.5">
           <AskFieldPlaceholder />
         </div>
       </div>
@@ -103,11 +103,15 @@ function DisabledPlayerBar() {
   );
 }
 
+/** The answer-language chip's row above the field, as in the ask bar and the doubts panel footer. */
 function AskFieldPlaceholder() {
   return (
     <>
-      <span aria-hidden="true" className="h-12 min-w-0 flex-1 rounded-control border border-control-edge bg-canvas" />
-      <span aria-hidden="true" className="size-12 shrink-0 rounded-control bg-disabled" />
+      <span aria-hidden="true" className="h-9 w-28 self-end rounded-pill border border-control-edge bg-surface" />
+      <div className="flex gap-2">
+        <span aria-hidden="true" className="h-12 min-w-0 flex-1 rounded-control border border-control-edge bg-canvas" />
+        <span aria-hidden="true" className="size-12 shrink-0 rounded-control bg-disabled" />
+      </div>
     </>
   );
 }

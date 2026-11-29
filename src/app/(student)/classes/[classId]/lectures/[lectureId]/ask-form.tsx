@@ -13,19 +13,30 @@ const fieldRadius: Record<AskFormShape, TextFieldRadius> = { bar: "menu", panel:
 
 const submitRadiusClass: Record<AskFormShape, string> = { bar: "rounded-menu", panel: "rounded-control" };
 
-/** Typing or speaking a doubt. The input takes focus whenever the context line is chosen or removed, so focus never falls to the page. */
+/** Typing during a recording is kept: the transcript follows whatever the student typed. */
+function withTranscript(typed: string, transcript: string): string {
+  return typed.trim() ? `${typed.trimEnd()} ${transcript}` : transcript;
+}
+
+/**
+ * Typing or speaking a doubt. While the mic records, Stop stays visible whatever the field holds.
+ * The input takes focus whenever the context line is chosen or removed, so focus never falls to the page.
+ */
 export function AskForm({
   classId,
   contextLine,
   shape,
-  disabled = false,
+  answerPending,
   onAsk,
+  onListeningStart,
 }: {
   classId: string;
   contextLine: LineRef | null;
   shape: AskFormShape;
-  disabled?: boolean;
+  /** A question is being answered, so another can be written but not sent. */
+  answerPending: boolean;
   onAsk: (text: string, heardText: string) => void;
+  onListeningStart: () => void;
 }) {
   const t = useMessages().ask;
   const [text, setText] = useState("");
@@ -33,8 +44,9 @@ export function AskForm({
   const inputRef = useRef<HTMLInputElement>(null);
   const voice = useVoiceQuestion({
     classId,
+    onListeningStart,
     onTranscribed: (transcript: VoiceTranscript) => {
-      setText(transcript.correctedText);
+      setText((typed) => withTranscript(typed, transcript.correctedText));
       setHeardText(transcript.heardText);
     },
   });
@@ -48,10 +60,11 @@ export function AskForm({
   }, [contextLineId]);
 
   const question = text.trim();
+  const canSend = question !== "" && !answerPending && !voice.listening && !voice.transcribing;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!question || disabled) return;
+    if (!canSend) return;
     onAsk(question, heardText);
     setText("");
     setHeardText("");
@@ -81,14 +94,13 @@ export function AskForm({
         onChange={(event) => edit(event.target.value)}
         placeholder={placeholder}
         readOnly={voice.transcribing}
-        disabled={disabled}
         autoComplete="off"
         enterKeyHint="send"
       />
-      {question ? (
+      {question && !voice.listening ? (
         <button
           type="submit"
-          disabled={disabled}
+          disabled={!canSend}
           className={cx(
             "inline-flex h-12 shrink-0 items-center justify-center bg-ink px-4.5 text-15 font-semibold whitespace-nowrap text-canvas hover:not-disabled:bg-ink-hover disabled:opacity-50",
             submitRadiusClass[shape],
@@ -97,12 +109,7 @@ export function AskForm({
           {t.ask}
         </button>
       ) : (
-        <MicButton
-          listening={voice.listening}
-          disabled={disabled || voice.transcribing}
-          shape={shape}
-          onToggle={voice.toggle}
-        />
+        <MicButton listening={voice.listening} disabled={voice.transcribing} shape={shape} onToggle={voice.toggle} />
       )}
     </form>
   );

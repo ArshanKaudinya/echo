@@ -2,7 +2,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCall } from "@/app/call-api";
-import { MIN_ANSWER_LOADER_MS } from "@/contracts/enums";
 import type { LineRef } from "@/contracts/lines";
 import type { MyQuestion, MyQuestionResponse } from "@/contracts/student";
 import { useAskFlow } from "./use-ask-flow";
@@ -43,6 +42,18 @@ function replyWith(call: ApiCall<MyQuestionResponse>) {
   callApi.mockResolvedValue(call);
 }
 
+/** A reply the test sends when it chooses, to look at the screen while the answer is on its way. */
+function replyLater(): (call: ApiCall<MyQuestionResponse>) => void {
+  let send: (call: ApiCall<MyQuestionResponse>) => void = () => {};
+  callApi.mockReturnValueOnce(new Promise((resolve) => (send = resolve)));
+  return (call) => send(call);
+}
+
+function sentBody(callIndex: number) {
+  const [, init] = callApi.mock.calls[callIndex] as [string, RequestInit];
+  return JSON.parse(init.body as string);
+}
+
 beforeEach(() => vi.useFakeTimers());
 
 afterEach(() => {
@@ -53,22 +64,18 @@ afterEach(() => {
 });
 
 describe("useAskFlow", () => {
-  it("posts the question with its context line and voice transcript", async () => {
+  it("posts the question with a request id, its context line and voice transcript", async () => {
     replyWith({ ok: true, data: { question: answeredQuestion() } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
-    await act(async () => {
-      const asking = result.current.ask("  Why green?  ", chlorophyllLine, "why green");
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    await act(() => result.current.ask("  Why green?  ", chlorophyllLine, "why green"));
 
     expect(callApi).toHaveBeenCalledOnce();
     const [url, init] = callApi.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`/api/lectures/${LECTURE_ID}/questions`);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({
-      requestId: expect.any(String),
+    expect(sentBody(0)).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       heardText: "why green",
       text: "Why green?",
       contextLineId: chlorophyllLine.id,
@@ -77,20 +84,15 @@ describe("useAskFlow", () => {
 
   it("sends an empty transcript and no context line for a typed question", async () => {
     replyWith({ ok: true, data: { question: answeredQuestion({ contextLine: null }) } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
-    await act(async () => {
-      const asking = result.current.ask("What is a stoma?", null);
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    await act(() => result.current.ask("What is a stoma?", null));
 
-    const [, init] = callApi.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ requestId: expect.any(String), heardText: "", text: "What is a stoma?", contextLineId: null });
+    expect(sentBody(0)).toEqual({ requestId: expect.any(String), heardText: "", text: "What is a stoma?", contextLineId: null });
   });
 
   it("ignores a blank question", async () => {
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
     await act(() => result.current.ask("   ", chlorophyllLine));
 
@@ -98,36 +100,83 @@ describe("useAskFlow", () => {
     expect(result.current.active).toBeNull();
   });
 
-  it("keeps the loader up for the minimum time even when the answer is instant", async () => {
+  it("shows a quick answer the moment it arrives, without the loader", async () => {
     const question = answeredQuestion();
-    replyWith({ ok: true, data: { question } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const send = replyLater();
+    const onShow = vi.fn();
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow }));
 
     let asking: Promise<void> = Promise.resolve();
     act(() => {
       asking = result.current.ask("Why green?", chlorophyllLine);
     });
-    expect(result.current.active).toEqual({ status: "loading", text: "Why green?", contextLine: chlorophyllLine });
-
-    await act(() => vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS - 1));
-    expect(result.current.active?.status).toBe("loading");
-
+    await act(() => vi.advanceTimersByTimeAsync(120));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
+      send({ ok: true, data: { question } });
       await asking;
     });
+
     expect(result.current.active).toEqual({ status: "answered", question });
+    expect(onShow).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(result.current.active).toEqual({ status: "answered", question });
+  });
+
+  it("shows the loader only once the answer has taken 300 ms", async () => {
+    replyLater();
+    const onShow = vi.fn();
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow }));
+
+    act(() => void result.current.ask("Why green?", chlorophyllLine));
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(result.current.active).toBeNull();
+    expect(onShow).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(result.current.active).toEqual({ status: "loading", text: "Why green?", contextLine: chlorophyllLine });
+    expect(onShow).toHaveBeenCalledOnce();
+  });
+
+  it("reports the answer as pending from the ask until the reply", async () => {
+    const send = replyLater();
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
+    expect(result.current.answerPending).toBe(false);
+
+    let asking: Promise<void> = Promise.resolve();
+    act(() => {
+      asking = result.current.ask("Why green?", chlorophyllLine);
+    });
+    expect(result.current.answerPending).toBe(true);
+
+    await act(async () => {
+      send({ ok: true, data: { question: answeredQuestion() } });
+      await asking;
+    });
+    expect(result.current.answerPending).toBe(false);
+  });
+
+  it("ignores a second question while the first is being answered", async () => {
+    const send = replyLater();
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
+
+    let asking: Promise<void> = Promise.resolve();
+    act(() => {
+      asking = result.current.ask("Why green?", chlorophyllLine);
+    });
+    await act(() => result.current.ask("Why green?", chlorophyllLine));
+    await act(async () => {
+      send({ ok: true, data: { question: answeredQuestion() } });
+      await asking;
+    });
+
+    expect(callApi).toHaveBeenCalledOnce();
   });
 
   it("refreshes the server data once the answer arrives", async () => {
     replyWith({ ok: true, data: { question: answeredQuestion() } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
-    await act(async () => {
-      const asking = result.current.ask("Why green?", chlorophyllLine);
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    await act(() => result.current.ask("Why green?", chlorophyllLine));
 
     expect(refresh).toHaveBeenCalledOnce();
   });
@@ -151,13 +200,10 @@ describe("useAskFlow", () => {
     },
   ])("fails with a message the student can act on: $shown", async ({ failure, shown }) => {
     replyWith({ ok: false, failure });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const onShow = vi.fn();
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow }));
 
-    await act(async () => {
-      const asking = result.current.ask("Why green?", chlorophyllLine);
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    await act(() => result.current.ask("Why green?", chlorophyllLine));
 
     expect(result.current.active).toEqual({
       status: "failed",
@@ -166,28 +212,25 @@ describe("useAskFlow", () => {
       heardText: "",
       message: shown,
     });
+    expect(onShow).toHaveBeenCalledOnce();
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("asks a failed question again with the same text, context line and voice transcript", async () => {
+  it("retries a failed question with the same request id, text, context line and voice transcript", async () => {
     callApi
       .mockResolvedValueOnce({ ok: false, failure: { status: null, code: null, message: "Couldn't reach Echo." } })
       .mockResolvedValueOnce({ ok: true, data: { question: answeredQuestion() } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
-    await act(async () => {
-      const asking = result.current.ask("Why green?", chlorophyllLine, "why green");
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
+    await act(() => result.current.ask("Why green?", chlorophyllLine, "why green"));
 
     await act(async () => {
       result.current.retry();
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(callApi).toHaveBeenCalledTimes(2);
-    const [, retryInit] = callApi.mock.calls[1] as [string, RequestInit];
-    expect(JSON.parse(retryInit.body as string)).toEqual({
+    expect(sentBody(1)).toEqual(sentBody(0));
+    expect(sentBody(1)).toEqual({
       requestId: expect.any(String),
       heardText: "why green",
       text: "Why green?",
@@ -196,38 +239,23 @@ describe("useAskFlow", () => {
     expect(result.current.active).toEqual({ status: "answered", question: answeredQuestion() });
   });
 
-  it("drops an answer that arrives after the student dismissed the card", async () => {
+  it("gives each new question its own request id", async () => {
     replyWith({ ok: true, data: { question: answeredQuestion() } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
-    let asking: Promise<void> = Promise.resolve();
-    act(() => {
-      asking = result.current.ask("Why green?", chlorophyllLine);
-    });
-    act(() => result.current.dismiss());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await asking;
-    });
+    await act(() => result.current.ask("Explain this simply", chlorophyllLine));
+    await act(() => result.current.ask("Explain this simply", chlorophyllLine));
 
-    expect(result.current.active).toBeNull();
-    expect(refresh).not.toHaveBeenCalled();
+    expect(sentBody(1).requestId).not.toBe(sentBody(0).requestId);
   });
 
-  it("shows only the newest question when the student asks again before the first is answered", async () => {
-    const second = answeredQuestion({ id: "5b0e7c1e-4444-4a5b-9c3d-000000000004", text: "Give me an example" });
-    callApi
-      .mockResolvedValueOnce({ ok: true, data: { question: answeredQuestion() } })
-      .mockResolvedValueOnce({ ok: true, data: { question: second } });
-    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID }));
+  it("has nothing to retry after an answered question", async () => {
+    replyWith({ ok: true, data: { question: answeredQuestion() } });
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
+    await act(() => result.current.ask("Why green?", chlorophyllLine));
 
-    await act(async () => {
-      const first = result.current.ask("Why green?", chlorophyllLine);
-      const again = result.current.ask("Give me an example", chlorophyllLine);
-      await vi.advanceTimersByTimeAsync(MIN_ANSWER_LOADER_MS);
-      await Promise.all([first, again]);
-    });
+    act(() => result.current.retry());
 
-    expect(result.current.active).toEqual({ status: "answered", question: second });
+    expect(callApi).toHaveBeenCalledOnce();
   });
 });

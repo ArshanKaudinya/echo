@@ -41,6 +41,7 @@
   --breakpoint-*: initial;
   --breakpoint-sm: 40rem;
   --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
 
   --text-*: initial;
   --text-11: 0.6875rem;

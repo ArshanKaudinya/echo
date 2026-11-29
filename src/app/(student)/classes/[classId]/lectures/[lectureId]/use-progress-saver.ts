@@ -7,16 +7,30 @@ import type { LecturePlayer, PositionStore } from "./player-types";
 
 const NoContent = z.null();
 
-/** Saves the student's place: on a timer while playing, and by beacon on pause, when the page is hidden or left, and when the lecture closes. */
+/** `heardSince`: the lecture played audibly after the last save, so the place it reached was listened to. */
+type SavedProgress = { positionMs: number; heardSince: boolean };
+
+/**
+ * Saves the student's place: on a timer while playing, and by beacon on pause, when the page is hidden or left, and when the lecture closes.
+ * The saved place counts as "listened", so only a place reached by listening is saved; seeking alone never moves it.
+ */
 export function useProgressSaver({ lectureId, player }: { lectureId: string; player: LecturePlayer }) {
   const { position } = player;
-  const { playing } = player.state;
+  const { playing, audio } = player.state;
   const [openedAtMs] = useState(() => Math.round(position.getPositionMs()));
-  const lastSavedMs = useRef(openedAtMs);
+  const saved = useRef<SavedProgress>({ positionMs: openedAtMs, heardSince: false });
   const requestInFlight = useRef(false);
 
+  const audible = playing && audio === "ready";
   useEffect(() => {
-    const beacon = () => sendUnsavedByBeacon(lectureId, position, lastSavedMs);
+    if (!audible) return;
+    return position.subscribe(() => {
+      saved.current.heardSince = true;
+    });
+  }, [audible, position]);
+
+  useEffect(() => {
+    const beacon = () => sendUnsavedByBeacon(lectureId, position, saved);
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") beacon();
     };
@@ -32,17 +46,19 @@ export function useProgressSaver({ lectureId, player }: { lectureId: string; pla
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => {
-      const body = unsavedBody(position, lastSavedMs);
-      if (!body || requestInFlight.current) return;
+      if (requestInFlight.current) return;
+      const body = takeUnsaved(position, saved);
+      if (!body) return;
       requestInFlight.current = true;
       void callApi(progressUrl(lectureId), jsonPost(body), NoContent).then((result) => {
         requestInFlight.current = false;
-        if (result.ok) lastSavedMs.current = body.positionMs;
+        if (result.ok) saved.current.positionMs = body.positionMs;
+        else saved.current.heardSince = true;
       });
     }, PROGRESS_SAVE_MS);
     return () => {
       window.clearInterval(timer);
-      sendUnsavedByBeacon(lectureId, position, lastSavedMs);
+      sendUnsavedByBeacon(lectureId, position, saved);
     };
   }, [lectureId, playing, position]);
 }
@@ -51,12 +67,17 @@ function progressUrl(lectureId: string): string {
   return `/api/lectures/${lectureId}/progress`;
 }
 
-function unsavedBody(position: PositionStore, lastSavedMs: RefObject<number>): SaveProgressRequest | null {
+/** The place to save, if listening reached a new one; listening from here on counts towards the next save. */
+function takeUnsaved(position: PositionStore, saved: RefObject<SavedProgress>): SaveProgressRequest | null {
   const positionMs = Math.round(position.getPositionMs());
-  return positionMs === lastSavedMs.current ? null : { positionMs };
+  if (!saved.current.heardSince || positionMs === saved.current.positionMs) return null;
+  saved.current.heardSince = false;
+  return { positionMs };
 }
 
-function sendUnsavedByBeacon(lectureId: string, position: PositionStore, lastSavedMs: RefObject<number>) {
-  const body = unsavedBody(position, lastSavedMs);
-  if (body && navigator.sendBeacon(progressUrl(lectureId), JSON.stringify(body))) lastSavedMs.current = body.positionMs;
+function sendUnsavedByBeacon(lectureId: string, position: PositionStore, saved: RefObject<SavedProgress>) {
+  const body = takeUnsaved(position, saved);
+  if (!body) return;
+  if (navigator.sendBeacon(progressUrl(lectureId), JSON.stringify(body))) saved.current.positionMs = body.positionMs;
+  else saved.current.heardSince = true;
 }

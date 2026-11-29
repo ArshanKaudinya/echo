@@ -97,6 +97,7 @@ function renderPanel(
     <DoubtsPanel
       teacherName="Ms. Verma"
       textSize="M"
+      practice={null}
       subject={subject}
       myQuestions={overrides.myQuestions ?? [sunlightQuestion, stomataQuestion]}
       classDoubts={overrides.classDoubts ?? [autotrophDoubt]}

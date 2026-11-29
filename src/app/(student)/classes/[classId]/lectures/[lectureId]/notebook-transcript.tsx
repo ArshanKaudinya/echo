@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useRef, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { TextSize } from "@/contracts/enums";
 import type { TranscriptLine } from "@/contracts/lines";
 import { formatClock } from "@/app/_shared/format";
@@ -35,6 +35,8 @@ type NotebookTranscriptProps = {
   onLineTap: (lineId: string) => void;
   onPlayFrom: (lineId: string) => void;
   onAskAbout: (lineId: string) => void;
+  /** Shown below the last line, e.g. the practice question */
+  afterLines?: ReactNode;
 };
 
 export function NotebookTranscript({
@@ -46,6 +48,7 @@ export function NotebookTranscript({
   onLineTap,
   onPlayFrom,
   onAskAbout,
+  afterLines,
 }: NotebookTranscriptProps) {
   const { transcript: t } = useMessages();
   const scrollContainer = useRef<HTMLElement>(null);
@@ -90,6 +93,7 @@ export function NotebookTranscript({
           );
         })}
       </div>
+      {afterLines}
     </section>
   );
 }

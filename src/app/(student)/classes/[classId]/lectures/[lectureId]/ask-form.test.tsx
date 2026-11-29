@@ -37,12 +37,31 @@ const chlorophyllLine: LineRef = {
   text: "Chlorophyll traps sunlight.",
 };
 
-function renderForm(props: { contextLine?: LineRef | null; onAsk?: (text: string, heardText: string) => void } = {}) {
+type FormProps = Parameters<typeof AskForm>[0];
+
+function renderForm(props: Partial<FormProps> = {}) {
   return render(
     <ToastProvider>
-      <AskForm classId={CLASS_ID} contextLine={props.contextLine ?? null} shape="bar" onAsk={props.onAsk ?? vi.fn()} />
+      <AskForm
+        classId={CLASS_ID}
+        contextLine={null}
+        shape="bar"
+        answerPending={false}
+        onAsk={vi.fn()}
+        onListeningStart={vi.fn()}
+        {...props}
+      />
     </ToastProvider>,
   );
+}
+
+function transcribeReply(correctedText: string, heardText: string): () => Promise<void> {
+  let finish: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>((resolve) => (finish = resolve))),
+  );
+  return async () => finish(Response.json({ heardText, correctedText }));
 }
 
 describe("AskForm", () => {
@@ -98,7 +117,14 @@ describe("AskForm", () => {
 
     rerender(
       <ToastProvider>
-        <AskForm classId={CLASS_ID} contextLine={chlorophyllLine} shape="bar" onAsk={vi.fn()} />
+        <AskForm
+          classId={CLASS_ID}
+          contextLine={chlorophyllLine}
+          shape="bar"
+          answerPending={false}
+          onAsk={vi.fn()}
+          onListeningStart={vi.fn()}
+        />
       </ToastProvider>,
     );
 
@@ -115,6 +141,90 @@ describe("AskForm", () => {
     expect(screen.getByRole("status").textContent).toBe("Listening… speak your doubt");
   });
 
+  it("tells the screen listening started, so the lecture can pause", async () => {
+    const user = userEvent.setup();
+    const onListeningStart = vi.fn();
+    renderForm({ onListeningStart });
+
+    await user.click(screen.getByRole("button", { name: "Speak your doubt" }));
+
+    expect(onListeningStart).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Stop while the student types during a recording", async () => {
+    const user = userEvent.setup();
+    mic.phase = "recording";
+    renderForm();
+
+    await user.type(screen.getByRole("textbox", { name: "Your doubt" }), "Why green?");
+
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ask" })).toBeNull();
+  });
+
+  it("doesn't send on Enter while recording", async () => {
+    const user = userEvent.setup();
+    const onAsk = vi.fn();
+    mic.phase = "recording";
+    renderForm({ onAsk });
+
+    await user.type(screen.getByRole("textbox", { name: "Your doubt" }), "Why green?{Enter}");
+
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it("adds a late transcript after what the student typed while recording", async () => {
+    const user = userEvent.setup();
+    const finishTranscribing = transcribeReply("is chlorophyll green?", "is chlorofil green");
+    mic.phase = "recording";
+    const { rerender } = renderForm();
+    const input = screen.getByRole("textbox", { name: "Your doubt" });
+    await user.type(input, "Why ");
+
+    mic.phase = "idle";
+    rerender(
+      <ToastProvider>
+        <AskForm
+          classId={CLASS_ID}
+          contextLine={null}
+          shape="bar"
+          answerPending={false}
+          onAsk={vi.fn()}
+          onListeningStart={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+    act(() => mic.callbacks?.onRecorded(new Blob(["audio"], { type: "audio/webm" })));
+    await act(finishTranscribing);
+
+    expect((input as HTMLInputElement).value).toBe("Why is chlorophyll green?");
+  });
+
+  it("keeps the field usable when the microphone is blocked", async () => {
+    const user = userEvent.setup();
+    const onAsk = vi.fn();
+    renderForm({ onAsk });
+
+    await user.click(screen.getByRole("button", { name: "Speak your doubt" }));
+    act(() => mic.callbacks?.onNotice("permission_denied"));
+    await user.type(screen.getByRole("textbox", { name: "Your doubt" }), "Why green?{Enter}");
+
+    expect(onAsk).toHaveBeenCalledWith("Why green?", "");
+  });
+
+  it("disables Ask and Enter while an answer is pending, but keeps the field for the next doubt", async () => {
+    const user = userEvent.setup();
+    const onAsk = vi.fn();
+    renderForm({ answerPending: true, onAsk });
+    const input = screen.getByRole("textbox", { name: "Your doubt" });
+
+    await user.type(input, "Give me an example{Enter}");
+
+    expect((input as HTMLInputElement).value).toBe("Give me an example");
+    expect(screen.getByRole("button", { name: "Ask" }).hasAttribute("disabled")).toBe(true);
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
   it("stops listening on the next tap", async () => {
     const user = userEvent.setup();
     mic.phase = "recording";
@@ -129,11 +239,7 @@ describe("AskForm", () => {
 
   it("puts the corrected transcript into the input and sends the raw one with the question", async () => {
     const user = userEvent.setup();
-    let finishTranscribing: (response: Response) => void = () => {};
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>((resolve) => (finishTranscribing = resolve))),
-    );
+    const finishTranscribing = transcribeReply("Why is chlorophyll green?", "why is chlorofil green");
     const onAsk = vi.fn();
     renderForm({ onAsk });
     const input = screen.getByRole("textbox", { name: "Your doubt" });
@@ -143,14 +249,7 @@ describe("AskForm", () => {
     expect(input.getAttribute("placeholder")).toBe("Writing down your doubt…");
     expect(input.hasAttribute("readonly")).toBe(true);
 
-    await act(async () =>
-      finishTranscribing(
-        Response.json({
-          heardText: "why is chlorofil green",
-          correctedText: "Why is chlorophyll green?",
-        }),
-      ),
-    );
+    await act(finishTranscribing);
 
     expect((input as HTMLInputElement).value).toBe("Why is chlorophyll green?");
     expect(input.hasAttribute("readonly")).toBe(false);
