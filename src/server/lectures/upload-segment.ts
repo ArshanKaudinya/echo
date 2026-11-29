@@ -1,20 +1,18 @@
 import "server-only";
-import { and, eq, ne } from "drizzle-orm";
-import type { AdapterResult, Transcript } from "@/contracts/adapters";
+import type { AdapterResult, AudioInput, Transcript } from "@/contracts/adapters";
 import type { TranscriptionOutcome } from "@/contracts/enums";
 import type { Lecture } from "@/contracts/lectures";
 import type { TranscriptLine } from "@/contracts/lines";
 import type { Segment, UploadSegmentFields } from "@/contracts/segments";
-import { getDb } from "@/db/client";
-import { segments } from "@/db/schema";
 import { getEmbeddings, getSpeechToText } from "@/server/adapters";
+import type { Deadline } from "@/server/deadline";
 import { listClassTerms } from "@/server/glossary/glossary-store";
 import { selectKeyTerms } from "@/server/glossary/match-glossary";
 import { getAudioStorage } from "@/server/storage";
-import { findSegmentAt, insertSegment } from "./lectures";
+import { findSegmentAt, insertSegment, saveSegmentTranscript, type SegmentInsert } from "./lectures";
 import { segmentAudioKey, type SegmentAudio } from "./segment-audio";
 import { splitIntoLines, type UnsavedLine } from "./split-into-lines";
-import { listSegmentLines, replaceSegmentLines } from "./transcript-lines";
+import { listSegmentLines } from "./transcript-lines";
 
 export class AudioSaveError extends Error {
   override readonly name = "AudioSaveError";
@@ -36,56 +34,61 @@ export function transcriptionOf(result: AdapterResult<Transcript>): { transcript
 /**
  * Stores, transcribes and embeds one chunk, listening for the class glossary, and saves its transcript lines.
  * Uploading the same position twice returns the segment saved the first time, transcribing it now if it couldn't be
- * then, e.g. because the key was missing. A chunk whose embedding fails is still saved; publishing embeds whatever is
- * missing.
+ * then, e.g. because the key was missing. Each attempt stores its audio under its own key, and an attempt that loses
+ * the position deletes only that key. A chunk whose transcription runs out of time is saved as failed, keeping its
+ * audio to transcribe again; one whose embedding fails is still saved, and publishing embeds whatever is missing.
  */
 export async function uploadSegment(
   lecture: Lecture,
   fields: UploadSegmentFields,
   audio: SegmentAudio,
+  deadline: Deadline,
 ): Promise<UploadOutcome> {
   const existing = await findSegmentAt(lecture.id, fields.position);
-  if (existing) return { ok: true, ...(await transcribeAgainIfMissed(lecture, existing, audio)) };
+  if (existing) return { ok: true, ...(await transcribeAgainIfMissed(lecture, existing, audio, deadline)) };
 
-  const audioPath = segmentAudioKey(lecture.id, fields.position, audio.extension);
+  const audioPath = segmentAudioKey(lecture.id, fields.position, crypto.randomUUID(), audio.extension);
   await getAudioStorage()
     .save(audioPath, audio.bytes, audio.contentType)
     .catch((error: unknown) => {
       throw new AudioSaveError(audioPath, error);
     });
 
-  const { columns, lines } = await transcribeAndEmbed(lecture, audio, fields, audioPath);
-  const insert = await insertSegment({ lectureId: lecture.id, ...fields, ...columns, audioPath }, lines);
-  switch (insert.kind) {
-    case "inserted":
-      return { ok: true, segment: insert.segment, lines: insert.lines };
-    case "lecture_closed":
-      await getAudioStorage()
-        .delete(audioPath)
-        .catch((error: unknown) => console.error(`[segments] couldn't delete orphaned audio ${audioPath}`, error));
-      return { ok: false, reason: "lecture_closed" };
-    case "position_taken": {
-      const raced = await findSegmentAt(lecture.id, fields.position);
-      if (!raced) throw new Error(`Segment ${fields.position} of lecture ${lecture.id} vanished after a conflict.`);
-      return { ok: true, ...(await withLines(raced)) };
-    }
+  let insert: SegmentInsert;
+  try {
+    const { columns, lines } = await transcribeAndEmbed(lecture, audio, fields, audioPath, deadline);
+    insert = await insertSegment({ lectureId: lecture.id, ...fields, ...columns, audioPath }, lines);
+  } catch (error) {
+    await deleteAttemptAudio(audioPath);
+    throw error;
   }
+  if (insert.kind === "inserted") return { ok: true, segment: insert.segment, lines: insert.lines };
+
+  await deleteAttemptAudio(audioPath);
+  if (insert.kind === "lecture_closed") return { ok: false, reason: "lecture_closed" };
+  const raced = await findSegmentAt(lecture.id, fields.position);
+  if (!raced) throw new Error(`Segment ${fields.position} of lecture ${lecture.id} vanished after a conflict.`);
+  return { ok: true, ...(await withLines(raced)) };
+}
+
+async function deleteAttemptAudio(audioPath: string): Promise<void> {
+  await getAudioStorage()
+    .delete(audioPath)
+    .catch((error: unknown) => console.error(`[segments] couldn't delete orphaned audio ${audioPath}`, error));
 }
 
 /** The retried upload carries the same bytes that were stored, so they are transcribed directly. */
-async function transcribeAgainIfMissed(lecture: Lecture, existing: Segment, audio: SegmentAudio): Promise<SavedSegment> {
+async function transcribeAgainIfMissed(
+  lecture: Lecture,
+  existing: Segment,
+  audio: SegmentAudio,
+  deadline: Deadline,
+): Promise<SavedSegment> {
   if (existing.transcription === "transcribed" || !getSpeechToText().isConfigured()) return withLines(existing);
 
-  const { columns, lines } = await transcribeAndEmbed(lecture, audio, existing, existing.audioUrl);
+  const { columns, lines } = await transcribeAndEmbed(lecture, audio, existing, existing.audioUrl, deadline);
   if (columns.transcription !== "transcribed") return withLines(existing);
-  await getDb().transaction(async (tx) => {
-    const [updated] = await tx
-      .update(segments)
-      .set(columns)
-      .where(and(eq(segments.id, existing.id), ne(segments.transcription, "transcribed")))
-      .returning({ id: segments.id });
-    if (updated) await replaceSegmentLines(tx, existing, lines);
-  });
+  await saveSegmentTranscript(existing, columns, lines);
   return withLines((await findSegmentAt(lecture.id, existing.position)) ?? existing);
 }
 
@@ -98,19 +101,23 @@ type TranscribedChunk = {
   lines: UnsavedLine[];
 };
 
-async function transcribeAndEmbed(
+export async function transcribeAndEmbed(
   lecture: Lecture,
-  audio: SegmentAudio,
+  audio: AudioInput,
   span: { startMs: number; endMs: number },
   label: string,
+  deadline: Deadline,
 ): Promise<TranscribedChunk> {
   const keyTerms = selectKeyTerms(await listClassTerms(lecture.classId));
-  const result = await getSpeechToText().transcribe({ bytes: audio.bytes, contentType: audio.contentType }, { keyTerms });
+  const result = await getSpeechToText(deadline).transcribe(
+    { bytes: audio.bytes, contentType: audio.contentType },
+    { keyTerms },
+  );
   if (!result.ok && result.reason === "provider_error") {
     console.error(`[segments] transcription failed for ${label}: ${result.message}`);
   }
   const transcribed = transcriptionOf(result);
-  const embedding = transcribed.text === "" ? null : await embedDocument(transcribed.text, label);
+  const embedding = transcribed.text === "" ? null : await embedDocument(transcribed.text, label, deadline);
   const lines = splitIntoLines({
     words: result.ok ? result.value.words : [],
     text: transcribed.text,
@@ -120,8 +127,8 @@ async function transcribeAndEmbed(
   return { columns: { ...transcribed, embedding }, lines };
 }
 
-async function embedDocument(text: string, label: string): Promise<number[] | null> {
-  const result = await getEmbeddings().embed([text], "document");
+async function embedDocument(text: string, label: string, deadline: Deadline): Promise<number[] | null> {
+  const result = await getEmbeddings(deadline).embed([text], "document");
   if (result.ok) return result.value[0] ?? null;
   if (result.reason === "provider_error") console.error(`[segments] embedding failed for ${label}: ${result.message}`);
   return null;

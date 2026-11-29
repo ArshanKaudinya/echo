@@ -7,14 +7,19 @@ import { lectures, segments } from "@/db/schema";
 import { getEmbeddings } from "@/server/adapters";
 import { readLecture } from "./lectures";
 
-export type PublishOutcome = { ok: true; lecture: Lecture } | { ok: false; reason: "still_recording" } | AdapterFailure;
+export type PublishOutcome =
+  | { ok: true; lecture: Lecture }
+  | { ok: false; reason: "still_recording" | "empty_lecture" }
+  | AdapterFailure;
 
 /**
  * Embeds any segment that upload couldn't, then marks the lecture published. Publishing again embeds segments that
- * are still missing, so it also repairs a published lecture.
+ * are still missing, so it also repairs a published lecture. A lecture with no recorded audio can't be published;
+ * segments are never removed from a lecture, so a count above zero can't go stale.
  */
 export async function publishLecture(lecture: Lecture): Promise<PublishOutcome> {
   if (lecture.status === "recording") return { ok: false, reason: "still_recording" };
+  if (lecture.segmentCount === 0) return { ok: false, reason: "empty_lecture" };
 
   const missing = await listSegmentsMissingEmbeddings(lecture.id);
   const embedded = missing.length === 0 ? { ok: true as const, value: [] } : await embed(missing);

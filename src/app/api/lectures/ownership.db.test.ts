@@ -8,14 +8,17 @@ import { getDb, getPool } from "@/db/client";
 import { classes, lectures, memberships, rateLimits, segments, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { GET as streamAudio } from "../audio/[...key]/route";
-import { DELETE as deleteSegment } from "../segments/[segmentId]/route";
 import { POST as endLecture } from "./[lectureId]/end/route";
 import { POST as publishLecture } from "./[lectureId]/publish/route";
+import { POST as retranscribeLecture } from "./[lectureId]/retranscribe/route";
 
-const embeddings = vi.hoisted(() => ({ isConfigured: vi.fn(), embed: vi.fn() }));
+const adapters = vi.hoisted(() => ({
+  speechToText: { isConfigured: () => true, transcribe: vi.fn() },
+  embeddings: { isConfigured: vi.fn(), embed: vi.fn() },
+}));
 
 vi.mock("@/server/auth/session", () => ({ getSession: vi.fn() }));
-vi.mock("@/server/adapters", () => ({ getEmbeddings: () => embeddings }));
+vi.mock("@/server/adapters", () => ({ getSpeechToText: () => adapters.speechToText, getEmbeddings: () => adapters.embeddings }));
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: vi.fn() }));
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -31,7 +34,8 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
     vi.stubEnv("S3_ENDPOINT", "");
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     vi.stubEnv("VERCEL_OIDC_TOKEN", "");
-    embeddings.embed.mockReset();
+    adapters.embeddings.embed.mockReset();
+    adapters.speechToText.transcribe.mockReset();
   });
 
   afterEach(async () => {
@@ -39,7 +43,7 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
     if (userIds.length > 0) {
       await getDb()
         .delete(rateLimits)
-        .where(or(...userIds.map((userId) => like(rateLimits.key, `%:${userId}`))));
+        .where(or(...userIds.map((userId) => like(rateLimits.key, `%:${userId}%`))));
       await getDb().delete(users).where(inArray(users.id, userIds));
     }
     await rm(audioDir, { recursive: true, force: true });
@@ -69,13 +73,12 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
       .values({ classId: classRow!.id, topic: "Equilibrium", status })
       .returning({ id: lectures.id });
     const audioKey = `lectures/${lecture!.id}/0000.webm`;
-    const [segment] = await getDb()
+    await getDb()
       .insert(segments)
-      .values({ lectureId: lecture!.id, position: 0, startMs: 0, endMs: 30_000, text: "", transcription: "transcribed", audioPath: audioKey })
-      .returning({ id: segments.id });
+      .values({ lectureId: lecture!.id, position: 0, startMs: 0, endMs: 30_000, text: "", transcription: "transcribed", audioPath: audioKey });
     await mkdir(path.join(audioDir, "lectures", lecture!.id), { recursive: true });
     await writeFile(path.join(audioDir, audioKey), new Uint8Array([1, 2, 3, 4]));
-    return { classId: classRow!.id, lectureId: lecture!.id, segmentId: segment!.id, audioKey };
+    return { classId: classRow!.id, lectureId: lecture!.id, audioKey };
   }
 
   function end(lectureId: string) {
@@ -86,23 +89,23 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
     return publishLecture(new Request("http://echo.test", { method: "POST" }), { params: Promise.resolve({ lectureId }) });
   }
 
-  function removeSegment(segmentId: string) {
-    return deleteSegment(new Request("http://echo.test", { method: "DELETE" }), { params: Promise.resolve({ segmentId }) });
+  function retranscribe(lectureId: string) {
+    return retranscribeLecture(new Request("http://echo.test", { method: "POST" }), { params: Promise.resolve({ lectureId }) });
   }
 
   function playAudio(audioKey: string) {
     return streamAudio(new Request("http://echo.test"), { params: Promise.resolve({ key: audioKey.split("/") }) });
   }
 
-  it("lets another teacher neither end, publish, delete from nor play a lecture", async () => {
+  it("lets another teacher neither end, publish, retranscribe nor play a lecture", async () => {
     const owner = await createUser("Mrs Iyer", "teacher");
-    const { lectureId, segmentId, audioKey } = await lectureOf(owner, "recording");
+    const { lectureId, audioKey } = await lectureOf(owner, "recording");
     actAs(await createUser("Mr Rao", "teacher"));
 
     const statuses = [
       (await end(lectureId)).status,
       (await publish(lectureId)).status,
-      (await removeSegment(segmentId)).status,
+      (await retranscribe(lectureId)).status,
       (await playAudio(audioKey)).status,
     ];
     const [stored] = await getDb().select({ status: lectures.status }).from(lectures).where(eq(lectures.id, lectureId));
@@ -115,7 +118,7 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
 
   it("refuses a student of the class, even for a draft's audio", async () => {
     const owner = await createUser("Mrs Iyer", "teacher");
-    const { classId, lectureId, segmentId, audioKey } = await lectureOf(owner, "draft");
+    const { classId, lectureId, audioKey } = await lectureOf(owner, "draft");
     const riya = await createUser("Riya", "student");
     await getDb().insert(memberships).values({ classId, userId: riya.userId });
     actAs(riya);
@@ -123,23 +126,24 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
     const statuses = [
       (await end(lectureId)).status,
       (await publish(lectureId)).status,
-      (await removeSegment(segmentId)).status,
+      (await retranscribe(lectureId)).status,
       (await playAudio(audioKey)).status,
     ];
 
     expect(statuses).toEqual([403, 403, 403, 404]);
-    expect(embeddings.embed).not.toHaveBeenCalled();
+    expect(adapters.embeddings.embed).not.toHaveBeenCalled();
+    expect(adapters.speechToText.transcribe).not.toHaveBeenCalled();
   });
 
   it("refuses a student who hasn't joined the class", async () => {
     const owner = await createUser("Mrs Iyer", "teacher");
-    const { lectureId, segmentId, audioKey } = await lectureOf(owner, "draft");
+    const { lectureId, audioKey } = await lectureOf(owner, "draft");
     actAs(await createUser("Outsider", "student"));
 
     const statuses = [
       (await end(lectureId)).status,
       (await publish(lectureId)).status,
-      (await removeSegment(segmentId)).status,
+      (await retranscribe(lectureId)).status,
       (await playAudio(audioKey)).status,
     ];
 
@@ -148,14 +152,14 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
 
   it("lets the class's teacher do all four", async () => {
     const owner = await createUser("Mrs Iyer", "teacher");
-    const { lectureId, segmentId, audioKey } = await lectureOf(owner, "recording");
+    const { lectureId, audioKey } = await lectureOf(owner, "recording");
     actAs(owner);
 
     const ended = await end(lectureId);
     const played = await playAudio(audioKey);
+    const retranscribed = await retranscribe(lectureId);
     const published = await publish(lectureId);
-    const removed = await removeSegment(segmentId);
 
-    expect([ended.status, played.status, published.status, removed.status]).toEqual([200, 200, 200, 204]);
+    expect([ended.status, played.status, retranscribed.status, published.status]).toEqual([200, 200, 200, 200]);
   });
 });

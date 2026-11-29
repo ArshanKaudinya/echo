@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import { getEmbeddings, getLanguageModel } from "@/server/adapters";
+import { Deadline } from "@/server/deadline";
+
+function hangUntilAborted(): ReturnType<typeof vi.fn<typeof fetch>> {
+  return vi.fn<typeof fetch>(
+    (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  );
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -260,5 +270,30 @@ describe("Gemini embeddings", () => {
     if (result.ok || result.reason !== "provider_error") return;
     expect(result.message).toContain("HTTP 429");
     expect(fetchSpy.mock.calls.length).toBeLessThan(texts.length);
+  });
+
+  it("gives up when the deadline passes before Gemini answers", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    vi.stubGlobal("fetch", hangUntilAborted());
+    const startedAt = Date.now();
+
+    const result = await getEmbeddings(Deadline.after(100)).embed(["Plants need light."], "document");
+
+    expect(result).toMatchObject({ ok: false, reason: "provider_error" });
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("skips a retry the deadline leaves no room for", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
+      .mockResolvedValueOnce(embeddingResponse(1));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getEmbeddings(Deadline.after(3_000)).embed(["Plants need light."], "document");
+
+    expect(result.ok).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledOnce();
   });
 });

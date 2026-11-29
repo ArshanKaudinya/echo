@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { getSpeechToText } from "@/server/adapters";
+import { Deadline } from "@/server/deadline";
+
+function hangUntilAborted(): ReturnType<typeof vi.fn<typeof fetch>> {
+  return vi.fn<typeof fetch>(
+    (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  );
+}
 
 const webmAudio = { bytes: new Uint8Array([1, 2, 3]), contentType: "audio/webm" };
 
@@ -239,5 +249,31 @@ describe("Deepgram speech-to-text", () => {
 
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(result).toEqual({ ok: false, reason: "provider_error", message: "Deepgram HTTP 500: Internal error." });
+  });
+
+  it("gives up when the deadline passes before Deepgram answers", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    vi.stubGlobal("fetch", hangUntilAborted());
+    const startedAt = Date.now();
+
+    const result = await getSpeechToText(Deadline.after(100)).transcribe(webmAudio, { keyTerms: ["catalyst"] });
+
+    expect(result).toMatchObject({ ok: false, reason: "provider_error" });
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("skips the retry without hints or key terms when the deadline leaves no room for it", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "dg-test-key");
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ err_msg: "Bad keyterm." }, 400));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getSpeechToText(Deadline.after(5_000)).transcribe(webmAudio, { keyTerms: ["catalyst"] });
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(result).toEqual({
+      ok: false,
+      reason: "provider_error",
+      message: "Deepgram HTTP 400: Bad keyterm. No time left to retry without the language hints or key terms.",
+    });
   });
 });

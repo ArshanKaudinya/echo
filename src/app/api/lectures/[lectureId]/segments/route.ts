@@ -1,6 +1,7 @@
 import { Id } from "@/contracts/common";
 import { UploadSegmentFields, type UploadSegmentResponse } from "@/contracts/segments";
 import { getSession } from "@/server/auth/session";
+import { routeDeadline } from "@/server/deadline";
 import { apiError } from "@/server/http/api-error";
 import { enforceRateLimit } from "@/server/http/rate-limit";
 import { checkAudioUpload, isUploadWithinLimit, MAX_AUDIO_UPLOAD_BYTES } from "@/server/http/audio-upload";
@@ -19,6 +20,7 @@ const AUDIO_PROBLEMS = {
 } as const;
 
 export async function POST(request: Request, { params }: RouteContext<"/api/lectures/[lectureId]/segments">) {
+  const deadline = routeDeadline();
   const user = await getSession();
   if (!user) return apiError(401, "unauthenticated", "Sign in to record a class.");
   if (user.role !== "teacher") return apiError(403, "forbidden", "Only teachers can record a class.");
@@ -56,7 +58,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
       bytes: new Uint8Array(await audio.arrayBuffer()),
       contentType: check.contentType,
       extension: check.extension,
-    });
+    }, deadline);
     if (!outcome.ok) return apiError(409, "conflict", "This lecture is already published.");
     const { segment, lines } = outcome;
     return Response.json({ segment, transcription: segment.transcription, lines } satisfies UploadSegmentResponse);

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq, inArray, isNotNull } from "drizzle-orm";
@@ -7,6 +7,7 @@ import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import type { Lecture } from "@/contracts/lectures";
 import { getDb, getPool } from "@/db/client";
 import { classes, glossaryTerms, lectures, segments, users } from "@/db/schema";
+import { Deadline } from "@/server/deadline";
 import { readLecture } from "./lectures";
 import { listLectureLines } from "./transcript-lines";
 import { uploadSegment } from "./upload-segment";
@@ -14,10 +15,11 @@ import { uploadSegment } from "./upload-segment";
 const adapters = vi.hoisted(() => ({
   speechToText: { isConfigured: vi.fn(), transcribe: vi.fn() },
   embeddings: { isConfigured: vi.fn(), embed: vi.fn() },
+  getSpeechToText: vi.fn(),
 }));
 
 vi.mock("@/server/adapters", () => ({
-  getSpeechToText: () => adapters.speechToText,
+  getSpeechToText: adapters.getSpeechToText,
   getEmbeddings: () => adapters.embeddings,
 }));
 
@@ -37,6 +39,8 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     vi.stubEnv("S3_ENDPOINT", "");
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+    adapters.getSpeechToText.mockReset();
+    adapters.getSpeechToText.mockReturnValue(adapters.speechToText);
     adapters.speechToText.isConfigured.mockReset();
     adapters.speechToText.transcribe.mockReset();
     adapters.embeddings.embed.mockReset();
@@ -92,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     const lecture = await startRecording(classId);
     transcribesAs("Pressure shifts the equilibrium.");
 
-    await uploadSegment(lecture, firstChunk, chunkAudio);
+    await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
     expect(adapters.speechToText.transcribe).toHaveBeenCalledExactlyOnceWith(
       { bytes: chunkAudio.bytes, contentType: "audio/webm" },
@@ -104,10 +108,10 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     const lecture = await startRecording(await createClass());
     adapters.speechToText.isConfigured.mockReturnValue(false);
     adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["DEEPGRAM_API_KEY"] });
-    const saved = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const saved = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
     transcribesAs("Pressure shifts the equilibrium.");
 
-    const retried = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const retried = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
     const [stored] = await getDb()
       .select({ text: segments.text, embedded: isNotNull(segments.embedding) })
       .from(segments)
@@ -130,9 +134,9 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     const lecture = await startRecording(await createClass());
     adapters.speechToText.isConfigured.mockReturnValue(false);
     adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["DEEPGRAM_API_KEY"] });
-    const saved = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const saved = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
-    const retried = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const retried = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
     expect(retried).toEqual(saved);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledOnce();
@@ -143,9 +147,9 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
     adapters.speechToText.isConfigured.mockReturnValue(true);
     adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "provider_error", message: "HTTP 500" });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const saved = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const saved = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
-    const retried = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const retried = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
     expect(retried).toEqual(saved);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledTimes(2);
@@ -178,8 +182,8 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
       },
     });
 
-    await uploadSegment(lecture, { position: 1, startMs: 30_000, endMs: 60_000 }, chunkAudio);
-    await uploadSegment(lecture, firstChunk, chunkAudio);
+    await uploadSegment(lecture, { position: 1, startMs: 30_000, endMs: 60_000 }, chunkAudio, Deadline.after(55_000));
+    await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
     expect(await listLectureLines(lecture.id)).toEqual([
       { id: expect.any(String), startMs: 0, endMs: 800, text: "First line." },
@@ -191,11 +195,36 @@ describe.skipIf(!testDatabaseUrl)("uploadSegment against a real database", () =>
   it("does not transcribe a retried chunk that already has its transcript", async () => {
     const lecture = await startRecording(await createClass());
     transcribesAs("Pressure shifts the equilibrium.");
-    const saved = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const saved = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
-    const retried = await uploadSegment(lecture, firstChunk, chunkAudio);
+    const retried = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(55_000));
 
     expect(retried).toEqual(saved);
     expect(adapters.speechToText.transcribe).toHaveBeenCalledOnce();
+  });
+
+  it("saves a chunk whose transcription outlasts the deadline as failed, keeping its audio", async () => {
+    const lecture = await startRecording(await createClass());
+    adapters.getSpeechToText.mockImplementation((deadline: Deadline) => ({
+      isConfigured: () => true,
+      transcribe: () =>
+        new Promise((resolve) => {
+          deadline.signal(60_000).addEventListener("abort", () => {
+            resolve({ ok: false, reason: "provider_error", message: "Deepgram request failed: timed out" });
+          });
+        }),
+    }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const startedAt = Date.now();
+
+    const saved = await uploadSegment(lecture, firstChunk, chunkAudio, Deadline.after(300));
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(saved).toMatchObject({ ok: true, segment: { transcription: "failed", text: "" }, lines: [] });
+    expect(elapsedMs).toBeGreaterThanOrEqual(290);
+    expect(elapsedMs).toBeLessThan(2_000);
+    expect(adapters.embeddings.embed).not.toHaveBeenCalled();
+    expect(await readdir(path.join(audioDir, "lectures", lecture.id))).toHaveLength(1);
+    vi.mocked(console.error).mockRestore();
   });
 });

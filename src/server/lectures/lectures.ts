@@ -1,14 +1,15 @@
 import "server-only";
-import { and, asc, eq, inArray, sql, type Column, type SQL, type Table } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql, type Column, type SQL, type Table } from "drizzle-orm";
 import type { Lecture } from "@/contracts/lectures";
 import type { TranscriptLine } from "@/contracts/lines";
 import type { Segment } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
+import type { LectureCoverage } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { classes, lectures, memberships, segments } from "@/db/schema";
 import { audioUrl } from "@/server/storage";
 import type { UnsavedLine } from "./split-into-lines";
-import { insertSegmentLines } from "./transcript-lines";
+import { insertSegmentLines, replaceSegmentLines } from "./transcript-lines";
 import { visibleLectureStatuses } from "./visibility";
 
 const lectureColumns = {
@@ -89,6 +90,31 @@ export async function findLecture(lectureId: string, user: SessionUser): Promise
   return row ? toLecture(row) : null;
 }
 
+/** Whether `key` is the stored audio of a segment, in a lecture the user can reach. Orphaned objects are never served. */
+export async function canPlaySegmentAudio(lectureId: string, key: string, user: SessionUser): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: segments.id })
+    .from(segments)
+    .innerJoin(lectures, eq(lectures.id, segments.lectureId))
+    .innerJoin(classes, eq(classes.id, lectures.classId))
+    .leftJoin(memberships, and(eq(memberships.classId, classes.id), eq(memberships.userId, user.userId)))
+    .where(and(eq(segments.lectureId, lectureId), eq(segments.audioPath, key), lectureAccess(user)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** A lecture's stored parts, and how many of them have a transcript. */
+export async function readLectureCoverage(lectureId: string): Promise<LectureCoverage> {
+  const [row] = await getDb()
+    .select({
+      parts: sql<number>`count(*)::int`,
+      captionedParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed')::int`,
+    })
+    .from(segments)
+    .where(eq(segments.lectureId, lectureId));
+  return { parts: row?.parts ?? 0, captionedParts: row?.captionedParts ?? 0 };
+}
+
 export async function listSegments(lectureId: string): Promise<Segment[]> {
   const rows = await getDb()
     .select(segmentColumns)
@@ -135,6 +161,36 @@ export async function insertSegment(
       .returning(segmentColumns);
     if (!row) return { kind: "position_taken" };
     return { kind: "inserted", segment: toSegment(row), lines: await insertSegmentLines(tx, row, lines) };
+  });
+}
+
+export type TranscriptSave = "saved" | "already_transcribed" | "lecture_closed";
+
+/**
+ * Gives a segment that has no transcript yet its transcript and lines. Takes the same lecture lock as insertSegment,
+ * so a segment of a published or discarded lecture is left as it is.
+ */
+export async function saveSegmentTranscript(
+  segment: { id: string; lectureId: string },
+  transcript: { text: string; embedding: number[] | null },
+  lines: readonly UnsavedLine[],
+): Promise<TranscriptSave> {
+  return getDb().transaction(async (tx) => {
+    const [lecture] = await tx
+      .select({ status: lectures.status })
+      .from(lectures)
+      .where(eq(lectures.id, segment.lectureId))
+      .for("update");
+    if (!lecture || lecture.status === "published") return "lecture_closed";
+
+    const [updated] = await tx
+      .update(segments)
+      .set({ transcription: "transcribed", text: transcript.text, embedding: transcript.embedding })
+      .where(and(eq(segments.id, segment.id), ne(segments.transcription, "transcribed")))
+      .returning({ id: segments.id });
+    if (!updated) return "already_transcribed";
+    await replaceSegmentLines(tx, segment, lines);
+    return "saved";
   });
 }
 

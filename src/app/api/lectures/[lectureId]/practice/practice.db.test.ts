@@ -1,0 +1,159 @@
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LectureStatus } from "@/contracts/enums";
+import type { SessionUser } from "@/contracts/session";
+import { PracticePutResponse } from "@/contracts/teacher";
+import { getDb, getPool } from "@/db/client";
+import { classes, lectures, memberships, practiceAttempts, practiceQuestions, users } from "@/db/schema";
+import { getSession } from "@/server/auth/session";
+import { DELETE as deletePractice, PUT as putPractice } from "./route";
+
+vi.mock("@/server/auth/session", () => ({ getSession: vi.fn() }));
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/practice against a real database", () => {
+  const createdUserIds: string[] = [];
+
+  beforeEach(() => {
+    vi.stubEnv("DATABASE_URL", testDatabaseUrl);
+  });
+
+  afterEach(async () => {
+    const userIds = createdUserIds.splice(0);
+    if (userIds.length > 0) await getDb().delete(users).where(inArray(users.id, userIds));
+  });
+
+  afterAll(async () => {
+    await getPool().end();
+  });
+
+  async function createUser(name: string, role: SessionUser["role"]): Promise<SessionUser> {
+    const [row] = await getDb().insert(users).values({ name, role }).returning({ id: users.id });
+    createdUserIds.push(row!.id);
+    return { userId: row!.id, name, role };
+  }
+
+  function actAs(user: SessionUser) {
+    vi.mocked(getSession).mockResolvedValue(user);
+  }
+
+  async function lectureOf(teacher: SessionUser, status: LectureStatus) {
+    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
+    const [classRow] = await getDb()
+      .insert(classes)
+      .values({ name: "Chemistry", code, teacherId: teacher.userId })
+      .returning({ id: classes.id });
+    const [lecture] = await getDb()
+      .insert(lectures)
+      .values({ classId: classRow!.id, topic: "Equilibrium", status, publishedAt: status === "published" ? new Date() : null })
+      .returning({ id: lectures.id });
+    return { classId: classRow!.id, lectureId: lecture!.id };
+  }
+
+  function practiceParams(lectureId: string) {
+    return { params: Promise.resolve({ lectureId }) };
+  }
+
+  function put(lectureId: string, body: unknown) {
+    return putPractice(new Request("http://echo.test", { method: "PUT", body: JSON.stringify(body) }), practiceParams(lectureId));
+  }
+
+  function del(lectureId: string) {
+    return deletePractice(new Request("http://echo.test", { method: "DELETE" }), practiceParams(lectureId));
+  }
+
+  async function storedPractice(lectureId: string) {
+    return getDb()
+      .select({ question: practiceQuestions.question, answer: practiceQuestions.answer })
+      .from(practiceQuestions)
+      .where(eq(practiceQuestions.lectureId, lectureId));
+  }
+
+  async function attemptCount(lectureId: string) {
+    const rows = await getDb().select().from(practiceAttempts).where(eq(practiceAttempts.lectureId, lectureId));
+    return rows.length;
+  }
+
+  it("creates the question on a draft, then edits it in place, keeping students' tries", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "draft");
+    actAs(teacher);
+
+    const created = await put(lectureId, { question: " Does pressure shift N2O4 ⇌ 2NO2? ", answer: "Left." });
+
+    expect(created.status).toBe(200);
+    expect(PracticePutResponse.parse(await created.json())).toEqual({
+      practice: { question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left." },
+    });
+
+    const student = await createUser("Asha", "student");
+    await getDb().insert(memberships).values({ classId, userId: student.userId });
+    await getDb().insert(practiceAttempts).values({ lectureId, studentId: student.userId, response: "Right" });
+
+    const edited = await put(lectureId, { question: "Does adding pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." });
+
+    expect(PracticePutResponse.parse(await edited.json()).practice.answer).toBe("Left: fewer moles.");
+    expect(await storedPractice(lectureId)).toEqual([
+      { question: "Does adding pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." },
+    ]);
+    expect(await attemptCount(lectureId)).toBe(1);
+  });
+
+  it("deletes the question with every try at it, and deleting again is still 204", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    await getDb().insert(practiceQuestions).values({ lectureId, question: "Does pressure shift it?", answer: "Left." });
+    const student = await createUser("Asha", "student");
+    await getDb().insert(memberships).values({ classId, userId: student.userId });
+    await getDb().insert(practiceAttempts).values({ lectureId, studentId: student.userId, response: "Right" });
+    actAs(teacher);
+
+    const deleted = await del(lectureId);
+
+    expect(deleted.status).toBe(204);
+    expect(await storedPractice(lectureId)).toEqual([]);
+    expect(await attemptCount(lectureId)).toBe(0);
+    expect((await del(lectureId)).status).toBe(204);
+  });
+
+  it("answers 404 to a teacher of another class and leaves the question alone", async () => {
+    const owner = await createUser("Ms Rao", "teacher");
+    const stranger = await createUser("Mr Das", "teacher");
+    const { lectureId } = await lectureOf(owner, "published");
+    await getDb().insert(practiceQuestions).values({ lectureId, question: "Does pressure shift it?", answer: "Left." });
+    actAs(stranger);
+
+    expect((await put(lectureId, { question: "Replaced?", answer: "Yes." })).status).toBe(404);
+    expect((await del(lectureId)).status).toBe(404);
+    expect(await storedPractice(lectureId)).toEqual([{ question: "Does pressure shift it?", answer: "Left." }]);
+  });
+
+  it("refuses a student, even a member, with 403", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    await getDb().insert(practiceQuestions).values({ lectureId, question: "Does pressure shift it?", answer: "Left." });
+    const student = await createUser("Asha", "student");
+    await getDb().insert(memberships).values({ classId, userId: student.userId });
+    actAs(student);
+
+    expect((await put(lectureId, { question: "Replaced?", answer: "Yes." })).status).toBe(403);
+    expect((await del(lectureId)).status).toBe(403);
+    expect(await storedPractice(lectureId)).toEqual([{ question: "Does pressure shift it?", answer: "Left." }]);
+  });
+
+  it("answers 400 without an answer, 404 for a missing lecture or bad id, and 401 signed out", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { lectureId } = await lectureOf(teacher, "draft");
+    actAs(teacher);
+
+    expect((await put(lectureId, { question: "Does pressure shift it?", answer: "  " })).status).toBe(400);
+    expect((await put(crypto.randomUUID(), { question: "Does pressure shift it?", answer: "Left." })).status).toBe(404);
+    expect((await put("not-an-id", { question: "Does pressure shift it?", answer: "Left." })).status).toBe(404);
+    expect((await del(crypto.randomUUID())).status).toBe(404);
+    expect(await storedPractice(lectureId)).toEqual([]);
+
+    vi.mocked(getSession).mockResolvedValue(null);
+    expect((await del(lectureId)).status).toBe(401);
+  });
+});

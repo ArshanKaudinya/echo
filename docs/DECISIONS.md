@@ -261,6 +261,14 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 - **Decision:** `glossary/match-glossary.ts` compares runs of heard words with each term: a simplified consonant key (aspirates folded, soft `c` as `s`, `v`/`w` merged, vowels dropped after the first letter), scored 0.6 × key similarity + 0.4 × letter similarity, accepted at 0.82 when one word was split into several and at 0.88 for word-for-word swaps. Stopword-only runs, short keys and Indic-script words are skipped.
 - **Consequences:** Words that differ only in vowels share a key, so a real word can occasionally be replaced. Devanagari input is never matched. The thresholds need calibration on real student audio. The student sees the corrected text and can edit it.
 
+## Teach-back
+
+### Deleting a practice question deletes its tries
+
+- **Context:** Tries sit beside the lecture, not the question, so deleting the question could keep them.
+- **Decision:** `DELETE /api/lectures/[lectureId]/practice` deletes the tries in the same transaction; editing with `PUT` keeps them.
+- **Consequences:** A new question starts at "0 tried" and never reveals its answer beside a try at a different question. Fixing a typo doesn't wipe students' work.
+
 ## Superseded
 
 Decisions for features the rebuild removed, kept as one line each so older commits still make sense.

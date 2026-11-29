@@ -1,20 +1,21 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { asc, eq, inArray, isNotNull, like, or } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import { GetLectureResponse, LectureResponse } from "@/contracts/lectures";
 import { UploadSegmentResponse } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
-import { classes, lectures, memberships, segments, transcriptLines, users } from "@/db/schema";
+import { RetranscribeResponse } from "@/contracts/teacher";
+import { classes, lectures, memberships, rateLimits, segments, transcriptLines, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { GET as streamAudio } from "../audio/[...key]/route";
 import { POST as startLecture } from "../classes/[classId]/lectures/route";
-import { DELETE as deleteSegment } from "../segments/[segmentId]/route";
 import { POST as endLecture } from "./[lectureId]/end/route";
 import { POST as publishLecture } from "./[lectureId]/publish/route";
+import { POST as retranscribeLecture } from "./[lectureId]/retranscribe/route";
 import { GET as getLecture } from "./[lectureId]/route";
 import { POST as uploadSegment } from "./[lectureId]/segments/route";
 
@@ -54,7 +55,13 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
   });
 
   afterEach(async () => {
-    await getDb().delete(users).where(inArray(users.id, createdUserIds.splice(0)));
+    const userIds = createdUserIds.splice(0);
+    if (userIds.length > 0) {
+      await getDb()
+        .delete(rateLimits)
+        .where(or(...userIds.map((userId) => like(rateLimits.key, `%:${userId}%`))));
+    }
+    await getDb().delete(users).where(inArray(users.id, userIds));
     await rm(audioDir, { recursive: true, force: true });
   });
 
@@ -158,7 +165,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
         endMs: 120_000,
         text: "Pressure shifts it. Samjhe?",
         transcription: "transcribed",
-        audioUrl: `/api/audio/lectures/${lectureId}/0003.webm`,
+        audioUrl: expect.stringMatching(new RegExp(`^/api/audio/lectures/${lectureId}/0003-[0-9a-f-]{36}\\.webm$`)),
       },
       lines: [
         { id: expect.any(String), startMs: 91_000, endMs: 92_400, text: "Pressure shifts it." },
@@ -172,7 +179,7 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
       { bytes: new Uint8Array([1, 2, 3, 4]), contentType: "audio/webm" },
       { keyTerms: [] },
     );
-    expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual(["0003.webm"]);
+    expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([path.basename(firstBody.segment.audioUrl)]);
   });
 
   it("saves a chunk with empty text when the speech-to-text key is not set", async () => {
@@ -343,45 +350,131 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([]);
   });
 
-  it("deletes a segment and its stored audio", async () => {
+  it("keeps one playable recording when two uploads of the same part race, and deletes the loser's audio", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const lectureId = await startRecording(teacher, await createClassFor(teacher));
-    transcribesAs("Pressure shifts the equilibrium.");
-    const { segment } = UploadSegmentResponse.parse(
-      await (await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId))).json(),
-    );
-
-    const response = await deleteSegment(new Request("http://echo.test", { method: "DELETE" }), {
-      params: Promise.resolve({ segmentId: segment.id }),
+    let releaseBoth: () => void = () => {};
+    const bothTranscribing = new Promise<void>((resolve) => (releaseBoth = resolve));
+    adapters.speechToText.transcribe.mockImplementation(async () => {
+      if (adapters.speechToText.transcribe.mock.calls.length === 2) releaseBoth();
+      await bothTranscribing;
+      return { ok: true, value: { text: "Pressure shifts the equilibrium.", words: [] } };
     });
-    const remaining = await getDb().select().from(segments).where(eq(segments.lectureId, lectureId));
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
 
-    expect(response.status).toBe(204);
-    expect(remaining).toEqual([]);
-    expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([]);
+    const [first, second] = await Promise.all([
+      uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId)),
+      uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId)),
+    ]);
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    const published = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    const stored = await getDb().select({ audioPath: segments.audioPath }).from(segments).where(eq(segments.lectureId, lectureId));
+    const firstBody = UploadSegmentResponse.parse(await first.json());
+    const secondBody = UploadSegmentResponse.parse(await second.json());
+    const played = await streamAudio(new Request("http://echo.test"), {
+      params: Promise.resolve({ key: firstBody.segment.audioUrl.replace("/api/audio/", "").split("/") }),
+    });
+
+    expect(adapters.speechToText.transcribe).toHaveBeenCalledTimes(2);
+    expect(secondBody.segment).toEqual(firstBody.segment);
+    expect(published.status).toBe(200);
+    expect(stored).toHaveLength(1);
+    expect(firstBody.segment.audioUrl).toBe(`/api/audio/${stored[0]!.audioPath}`);
+    expect(await readdir(path.join(audioDir, "lectures", lectureId))).toEqual([path.basename(stored[0]!.audioPath)]);
+    expect(played.status).toBe(200);
+    expect(new Uint8Array(await played.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
   });
 
-  it("deletes a segment's transcript lines with it", async () => {
+  it("does not serve a stored file that no segment owns, even to the class's teacher", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const lectureId = await startRecording(teacher, await createClassFor(teacher));
     transcribesAs("Pressure shifts the equilibrium.");
-    const kept = UploadSegmentResponse.parse(
-      await (await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId))).json(),
-    );
-    const deleted = UploadSegmentResponse.parse(
-      await (await uploadSegment(uploadRequest({ position: 1, startMs: 30_000, endMs: 60_000 }), lectureParams(lectureId))).json(),
-    );
+    await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
+    const orphanKey = `lectures/${lectureId}/0000-0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e.webm`;
+    await mkdir(path.join(audioDir, "lectures", lectureId), { recursive: true });
+    await writeFile(path.join(audioDir, orphanKey), new Uint8Array([9, 9, 9]));
 
-    await deleteSegment(new Request("http://echo.test", { method: "DELETE" }), {
-      params: Promise.resolve({ segmentId: deleted.segment.id }),
+    const response = await streamAudio(new Request("http://echo.test"), { params: Promise.resolve({ key: orphanKey.split("/") }) });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("refuses to publish a lecture with no recorded audio", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+
+    const response = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    const [row] = await getDb().select().from(lectures).where(eq(lectures.id, lectureId));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "conflict", message: "This lecture has no recorded audio to share." },
     });
-    const remainingLines = await getDb()
-      .select({ segmentId: transcriptLines.segmentId })
-      .from(transcriptLines)
-      .where(eq(transcriptLines.lectureId, lectureId));
+    expect(row).toMatchObject({ status: "draft", publishedAt: null });
+  });
 
-    expect(deleted.lines).toHaveLength(1);
-    expect(remainingLines).toEqual([{ segmentId: kept.segment.id }]);
+  it("captions a part whose transcription failed from its stored audio, with lines and an embedding", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    adapters.speechToText.isConfigured.mockReturnValue(true);
+    adapters.speechToText.transcribe.mockResolvedValue({ ok: false, reason: "provider_error", message: "HTTP 500" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = UploadSegmentResponse.parse(
+      await (await uploadSegment(uploadRequest({ position: 2, startMs: 60_000, endMs: 90_000 }), lectureParams(lectureId))).json(),
+    );
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    adapters.speechToText.transcribe.mockReset();
+    adapters.speechToText.transcribe.mockResolvedValue({
+      ok: true,
+      value: {
+        text: "Pressure shifts it.",
+        words: [
+          { text: "Pressure", startMs: 1_000, endMs: 1_500, confidence: 0.9, language: "en" },
+          { text: "shifts", startMs: 1_500, endMs: 2_000, confidence: 0.9, language: "en" },
+          { text: "it.", startMs: 2_000, endMs: 2_400, confidence: 0.9, language: "en" },
+        ],
+      },
+    });
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+
+    const response = await retranscribeLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    const [stored] = await getDb()
+      .select({ text: segments.text, transcription: segments.transcription, embedded: isNotNull(segments.embedding) })
+      .from(segments)
+      .where(eq(segments.id, failed.segment.id));
+    const storedLines = await getDb()
+      .select({ startMs: transcriptLines.startMs, endMs: transcriptLines.endMs, text: transcriptLines.text })
+      .from(transcriptLines)
+      .where(eq(transcriptLines.segmentId, failed.segment.id));
+
+    expect(failed.transcription).toBe("failed");
+    expect(response.status).toBe(200);
+    expect(RetranscribeResponse.parse(await response.json())).toEqual({ coverage: { parts: 1, captionedParts: 1 } });
+    expect(adapters.speechToText.transcribe).toHaveBeenCalledExactlyOnceWith(
+      { bytes: new Uint8Array([1, 2, 3, 4]), contentType: "audio/webm" },
+      { keyTerms: [] },
+    );
+    expect(stored).toEqual({ text: "Pressure shifts it.", transcription: "transcribed", embedded: true });
+    expect(storedLines).toEqual([{ startMs: 61_000, endMs: 62_400, text: "Pressure shifts it." }]);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("refuses to caption parts of a published lecture again", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    adapters.speechToText.isConfigured.mockReturnValue(true);
+    transcribesAs("Pressure shifts the equilibrium.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
+    await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    adapters.speechToText.transcribe.mockClear();
+
+    const response = await retranscribeLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+
+    expect(response.status).toBe(409);
+    expect(adapters.speechToText.transcribe).not.toHaveBeenCalled();
   });
 
   it("shows students a lecture and its audio only once published", async () => {

@@ -41,20 +41,20 @@ Contracts: `src/contracts/classes.ts`.
 
 ## Recording and publishing
 
-Contracts: `src/contracts/lectures.ts`, `src/contracts/segments.ts`, `src/contracts/lines.ts`.
+Contracts: `src/contracts/lectures.ts`, `src/contracts/segments.ts`, `src/contracts/lines.ts`, `RetranscribeResponse` in `src/contracts/teacher.ts`.
 
 | Method | Path | Caller | Request → response | Errors |
 | --- | --- | --- | --- | --- |
 | POST | `/api/classes/[classId]/lectures` | Teacher | `StartLectureRequest` → `201 LectureResponse`, status `recording` | 400; 403; 404 |
-| POST | `/api/lectures/[lectureId]/segments` | Teacher. Rate limit `segmentUpload`. | Multipart: `audio` file plus `UploadSegmentFields` (`position`, `startMs`, `endMs`) → `200 UploadSegmentResponse`: the segment, its transcription outcome and its transcript lines. Uploading a position again returns the saved segment, transcribing it if it never was. | 400 (fields missing, `endMs` before `startMs`, not audio, empty); 403; 404; 409 "This lecture is already published."; 413; 429; 502 when storage fails |
+| POST | `/api/lectures/[lectureId]/segments` | Teacher. Rate limit `segmentUpload`. | Multipart: `audio` file plus `UploadSegmentFields` (`position`, `startMs`, `endMs`) → `200 UploadSegmentResponse`: the segment, its transcription outcome and its transcript lines. Uploading a position again returns the saved segment, transcribing it if it never was. Each attempt stores its audio under its own key; an attempt that loses the position deletes only its own audio. Provider calls share a 55 s deadline: a transcription that runs out of time saves the segment as `failed` with its audio kept. | 400 (fields missing, `endMs` before `startMs`, not audio, empty); 403; 404; 409 "This lecture is already published."; 413; 429; 502 when storage fails |
 | POST | `/api/lectures/[lectureId]/end` | Teacher | → `200 LectureResponse`; `recording` becomes `draft`, other statuses are returned unchanged | 403; 404 |
-| POST | `/api/lectures/[lectureId]/publish` | Teacher. Rate limit `teacherModelCall`. | → `200 LectureResponse`, status `published`. Embeds segments that have text but no embedding; publishing again repairs gaps. Builds the glossary after the response. | 403; 404; 409 "End the class before publishing it."; 429; 503 `key_not_set` (embeddings; stays a draft); 502 |
+| POST | `/api/lectures/[lectureId]/publish` | Teacher. Rate limit `teacherModelCall`. | → `200 LectureResponse`, status `published`. Embeds segments that have text but no embedding; publishing again repairs gaps. Segments whose transcription failed may still be published. Builds the glossary after the response. | 403; 404; 409 "End the class before publishing it."; 409 "This lecture has no recorded audio to share." when it has no segments; 429; 503 `key_not_set` (embeddings; stays a draft); 502 |
+| POST | `/api/lectures/[lectureId]/retranscribe` | Teacher. Rate limit `segmentUpload`. | → `200 RetranscribeResponse` (`coverage`). Transcribes each segment that isn't `transcribed` again from its stored audio, with the class glossary, and saves its text, lines and embedding. Works through segments in order until a 55 s deadline and returns the coverage so far; call again while `captionedParts < parts`. A segment that fails again is left as it was. | 403; 404; 409 "This lecture is already published."; 429; 503 `key_not_set` (speech-to-text) |
 | POST | `/api/lectures/[lectureId]/unpublish` | Teacher | → `200 LectureResponse`; `published` becomes `draft` with `publishedAt` null, and students stop seeing it. Questions, doubts and progress are kept; the lecture's glossary is dropped and rebuilt when it is published again. | 403; 404; 409 "This lecture isn't shared." |
 | GET | `/api/lectures/[lectureId]` | Teacher, or member when published | → `200 GetLectureResponse` (lecture and its segments in order) | 404 |
 | PATCH | `/api/lectures/[lectureId]` | Teacher | `UpdateLectureRequest` (`topic`, trimmed) → `200 LectureResponse`; any status | 400; 403; 404 |
 | DELETE | `/api/lectures/[lectureId]` | Teacher | → `204`. Discards a `recording` or `draft` lecture with its audio, segments and lines. | 404 (also for students); 409 "Shared lectures can't be discarded." |
-| DELETE | `/api/segments/[segmentId]` | Teacher | → `204`, deletes the segment, its lines and its audio. The app doesn't call it; the e2e scripts use it to clean up. | 403; 404 |
-| GET | `/api/audio/[...key]` | Signed in, and the key's lecture is visible to the caller | Optional `Range: bytes=start-end` → `200` or `206` audio with `Accept-Ranges`, `Content-Range`, `Cache-Control: private` | 400 invalid key; 404; 416 with `Content-Range: bytes */size`; 502 when storage fails |
+| GET | `/api/audio/[...key]` | Signed in; the key is a segment's stored audio, in a lecture visible to the caller. Stored files no segment points to are 404. | Optional `Range: bytes=start-end` → `200` or `206` audio with `Accept-Ranges`, `Content-Range`, `Cache-Control: private` | 400 invalid key; 404; 416 with `Content-Range: bytes */size`; 502 when storage fails |
 
 Segment and audio-chunk `audioUrl` fields already point at `/api/audio/…`.
 
@@ -82,6 +82,18 @@ Contracts: `src/contracts/teacher.ts`.
 | PUT | `/api/doubts/[doubtId]/cleared` | Teacher | → `200 TeacherClassDoubtResponse`, marks it "taken up in class"; repeating it keeps the first time | 403; 404 |
 | DELETE | `/api/doubts/[doubtId]/cleared` | Teacher | → `200 TeacherClassDoubtResponse`, undoes it | 403; 404 |
 
+## Teach-back: "Try a new example"
+
+Contracts: `src/contracts/teacher.ts` (`PracticeQuestion`, `PracticePutResponse`), `src/contracts/student.ts` (`PracticeAttemptRequest`, `PracticeAttemptResponse`, `StudentPractice`).
+
+| Method | Path | Caller | Request → response | Errors |
+| --- | --- | --- | --- | --- |
+| PUT | `/api/lectures/[lectureId]/practice` | Teacher | `PracticeQuestion` (`question`, `answer`, both trimmed) → `200 PracticePutResponse`. Creates or replaces the lecture's one question, in any status; students' tries are kept. | 400; 403; 404 |
+| DELETE | `/api/lectures/[lectureId]/practice` | Teacher | → `204`. Deletes the question and every try at it; repeating it is a no-op. | 403; 404 |
+| POST | `/api/lectures/[lectureId]/practice/attempt` | Member, published lecture | `PracticeAttemptRequest`: `{ response }` records the student's try, replacing an earlier one and clearing its rating; `{ selfAssessment }` (`got_it`, `partly`, `not_yet`) rates the latest try. → `200 PracticeAttemptResponse`, now with the teacher's `answer`. | 400; 403; 404 (also when the lecture has no practice question); 409 "Try the question before comparing your answer." |
+
+The teacher's answer reaches a student only once that student has tried: `StudentLectureView.practice.answer` is null until then. Teachers see counts only (`TeacherPracticeSummary`), never who tried or what they wrote.
+
 ## Routes the browser doesn't call
 
-`GET /api/lectures/[lectureId]` has no caller in `src/app`; screens read the same data on the server. The e2e scripts use `GET /api/classes` and `GET /api/lectures/[lectureId]`, and `DELETE /api/segments/[segmentId]` for clean-up.
+`GET /api/lectures/[lectureId]` has no caller in `src/app`; screens read the same data on the server. The e2e scripts use `GET /api/classes` and `GET /api/lectures/[lectureId]`.

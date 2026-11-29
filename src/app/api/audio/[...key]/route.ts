@@ -4,7 +4,7 @@ import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
 import { parseByteRange } from "@/server/http/byte-range";
 import { failureResponse } from "@/server/http/route-failure";
-import { findLecture } from "@/server/lectures/lectures";
+import { canPlaySegmentAudio } from "@/server/lectures/lectures";
 import { lectureIdFromAudioKey } from "@/server/lectures/segment-audio";
 
 const RECORDING_NOT_FOUND = "That recording doesn't exist.";
@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/audio
   const lectureId = lectureIdFromAudioKey(key);
   if (!lectureId) return apiError(404, "not_found", RECORDING_NOT_FOUND);
   try {
-    if (!(await findLecture(lectureId, user))) return apiError(404, "not_found", RECORDING_NOT_FOUND);
+    if (!(await canPlaySegmentAudio(lectureId, key, user))) return apiError(404, "not_found", RECORDING_NOT_FOUND);
   } catch (error) {
     return failureResponse("audio", error);
   }

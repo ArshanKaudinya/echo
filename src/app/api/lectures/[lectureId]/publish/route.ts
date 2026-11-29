@@ -36,6 +36,8 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
     switch (outcome.reason) {
       case "still_recording":
         return apiError(409, "conflict", "End the class before publishing it.");
+      case "empty_lecture":
+        return apiError(409, "conflict", "This lecture has no recorded audio to share.");
       case "key_not_set":
         return apiError(
           503,

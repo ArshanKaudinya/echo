@@ -10,6 +10,7 @@ import type {
   LanguageModel,
 } from "@/contracts/adapters";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
+import { NO_DEADLINE, type Deadline } from "@/server/deadline";
 import { readEnv } from "@/server/env";
 import { describeError, keyNotSet, providerError } from "./failures";
 
@@ -23,6 +24,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** Gemini's free tier answers 429 and 503 under load; each delay is one more try, with up to half again as jitter. */
 const RETRY_DELAYS_MS = [400, 1_200];
 const RETRYABLE_STATUSES = new Set([429, 503]);
+/** A retry starts only if at least this long is left before the deadline once its delay is over. */
+const RETRY_MIN_REMAINING_MS = 5_000;
 /** Gemini Embedding 2 merges a multi-input request into one vector, so each text is its own request. */
 const EMBEDDING_CONCURRENCY = 4;
 
@@ -31,10 +34,12 @@ export const geminiLanguageModel: LanguageModel = {
   complete,
 };
 
-export const geminiEmbeddings: Embeddings = {
-  isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
-  embed,
-};
+export function createGeminiEmbeddings(deadline: Deadline): Embeddings {
+  return {
+    isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
+    embed: (texts, purpose) => embed(texts, purpose, deadline),
+  };
+}
 
 function createClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
@@ -51,18 +56,22 @@ async function complete(request: CompletionRequest): Promise<AdapterResult<Compl
 
   try {
     const client = createClient(apiKey);
-    const interaction = await withRetry(() => client.interactions.create({
-      model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
-      system_instruction: request.instructions,
-      input: request.messages.map(toStep),
-      generation_config: { max_output_tokens: request.maxOutputTokens, thinking_level: thinkingLevel },
-      response_format: request.jsonSchema && {
-        type: "text",
-        mime_type: "application/json",
-        schema: request.jsonSchema,
-      },
-      store: false,
-    }));
+    const interaction = await withRetry(
+      () =>
+        client.interactions.create({
+          model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
+          system_instruction: request.instructions,
+          input: request.messages.map(toStep),
+          generation_config: { max_output_tokens: request.maxOutputTokens, thinking_level: thinkingLevel },
+          response_format: request.jsonSchema && {
+            type: "text",
+            mime_type: "application/json",
+            schema: request.jsonSchema,
+          },
+          store: false,
+        }),
+      NO_DEADLINE,
+    );
 
     if (interaction.status !== "completed") {
       const detail = interaction.errors?.map((error) => error.message).filter(Boolean).join("; ");
@@ -78,6 +87,7 @@ async function complete(request: CompletionRequest): Promise<AdapterResult<Compl
 async function embed(
   texts: readonly string[],
   purpose: EmbeddingPurpose,
+  deadline: Deadline,
 ): Promise<AdapterResult<number[][]>> {
   const apiKey = readEnv(API_KEY_ENV);
   if (!apiKey) return keyNotSet(API_KEY_ENV);
@@ -88,12 +98,14 @@ async function embed(
 
   try {
     const vectors = await mapWithConcurrency(texts, EMBEDDING_CONCURRENCY, async (text) => {
-      const response = await withRetry(() =>
-        client.models.embedContent({
-          model,
-          contents: formatForRetrieval(text, purpose),
-          config: { outputDimensionality: EMBEDDING_DIMENSIONS },
-        }),
+      const response = await withRetry(
+        (abortSignal) =>
+          client.models.embedContent({
+            model,
+            contents: formatForRetrieval(text, purpose),
+            config: { outputDimensionality: EMBEDDING_DIMENSIONS, abortSignal },
+          }),
+        deadline,
       );
       return response.embeddings?.[0]?.values ?? [];
     });
@@ -148,15 +160,17 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function withRetry<T>(call: () => Promise<T>): Promise<T> {
+async function withRetry<T>(call: (abortSignal: AbortSignal) => Promise<T>, deadline: Deadline): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await call();
+      return await call(deadline.signal(REQUEST_TIMEOUT_MS));
     } catch (error) {
-      const delayMs = RETRY_DELAYS_MS[attempt];
+      const baseDelayMs = RETRY_DELAYS_MS[attempt];
       const status = httpStatusOf(error);
-      if (delayMs === undefined || status === undefined || !RETRYABLE_STATUSES.has(status)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, delayMs * (1 + Math.random() / 2)));
+      if (baseDelayMs === undefined || status === undefined || !RETRYABLE_STATUSES.has(status)) throw error;
+      const delayMs = baseDelayMs * (1 + Math.random() / 2);
+      if (deadline.remainingMs() < delayMs + RETRY_MIN_REMAINING_MS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 }

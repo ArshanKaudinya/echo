@@ -9,13 +9,15 @@ import type {
   Transcript,
   TranscriptWord,
 } from "@/contracts/adapters";
+import type { Deadline } from "@/server/deadline";
 import { readEnv } from "@/server/env";
 import { describeError, keyNotSet, providerError } from "./failures";
 
 const API_KEY_ENV = "DEEPGRAM_API_KEY";
 const LISTEN_URL = "https://api.deepgram.com/v1/listen";
-/** Short enough that a slow transcription is saved as failed within the 60 s function limit. */
 const REQUEST_TIMEOUT_MS = 40_000;
+/** The second try, without hints or key terms, starts only with at least this long left before the deadline. */
+const RETRY_MIN_REMAINING_MS = 10_000;
 
 const deepgramWordSchema = z.object({
   word: z.string(),
@@ -43,24 +45,29 @@ const deepgramResponseSchema = z.object({
 
 const deepgramErrorSchema = z.object({ err_msg: z.string() });
 
-export const deepgramSpeechToText: SpeechToText = {
-  isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
-  transcribe,
-};
+export function createDeepgramSpeechToText(deadline: Deadline): SpeechToText {
+  return {
+    isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
+    transcribe: (audio, options) => transcribe(audio, options ?? {}, deadline),
+  };
+}
 
 async function transcribe(
   audio: AudioInput,
-  options: TranscribeOptions = {},
+  options: TranscribeOptions,
+  deadline: Deadline,
 ): Promise<AdapterResult<Transcript>> {
   const apiKey = readEnv(API_KEY_ENV);
   if (!apiKey) return keyNotSet(API_KEY_ENV);
 
-  let response = await requestTranscript(apiKey, audio, options);
+  let response = await requestTranscript(apiKey, audio, options, deadline);
   if (response instanceof Response && response.status === 400 && hasListeningOptions(options)) {
-    console.warn(
-      `[deepgram] rejected the language hints or key terms; retrying without them. ${await describeHttpFailure(response)}`,
-    );
-    response = await requestTranscript(apiKey, audio, {});
+    const rejection = await describeHttpFailure(response);
+    if (deadline.remainingMs() < RETRY_MIN_REMAINING_MS) {
+      return providerError(`${rejection} No time left to retry without the language hints or key terms.`);
+    }
+    console.warn(`[deepgram] rejected the language hints or key terms; retrying without them. ${rejection}`);
+    response = await requestTranscript(apiKey, audio, {}, deadline);
   }
   if (!(response instanceof Response)) return response;
   if (!response.ok) return providerError(await describeHttpFailure(response));
@@ -88,6 +95,7 @@ async function requestTranscript(
   apiKey: string,
   audio: AudioInput,
   options: TranscribeOptions,
+  deadline: Deadline,
 ): Promise<Response | AdapterFailure> {
   try {
     return await fetch(listenUrl(options), {
@@ -95,7 +103,7 @@ async function requestTranscript(
       headers: { Authorization: `Token ${apiKey}`, "Content-Type": audio.contentType },
       // Copying narrows a possibly SharedArrayBuffer-backed view to one fetch accepts.
       body: new Uint8Array(audio.bytes),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: deadline.signal(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
     return providerError(`Deepgram request failed: ${describeError(error)}`);
