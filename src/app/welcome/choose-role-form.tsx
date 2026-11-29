@@ -6,12 +6,13 @@ import { z } from "zod";
 import { callApi, jsonPost } from "@/app/call-api";
 import type { Role } from "@/contracts/enums";
 import type { ChooseRoleRequest } from "@/contracts/session";
-import { useMessages } from "@/i18n/i18n-provider";
+import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 export function ChooseRoleForm() {
   const { shell } = useMessages();
+  const appLanguage = useLanguage();
   const router = useRouter();
   const [role, setRole] = useState<Role>("student");
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function ChooseRoleForm() {
   function choose() {
     setError(null);
     startTransition(async () => {
-      const body: ChooseRoleRequest = { role };
+      const body: ChooseRoleRequest = { role, appLanguage };
       const result = await callApi("/api/me/role", jsonPost(body), z.null());
       if (!result.ok && result.failure.status !== 409) {
         setError(result.failure.message);

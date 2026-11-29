@@ -19,29 +19,27 @@ export function AccountMenu({ name, role, settingsHref }: AccountMenuProps) {
   ];
 
   return (
-    <>
-      <MenuButton
-        label={account.accountMenuLabel(name)}
-        align="end"
-        items={items}
-        trigger={
-          <>
-            <span
-              aria-hidden="true"
-              className="grid size-9 shrink-0 place-items-center rounded-pill bg-ink text-15 font-semibold text-canvas"
-            >
-              {initial}
-            </span>
-            <span className="hidden max-w-40 truncate pr-2 text-14 font-medium lg:block">{name}</span>
-          </>
-        }
-        header={
-          <>
-            <p className="truncate text-15 font-semibold text-ink">{name}</p>
-            <p className="text-13 text-ink-soft">{roleLabel[role]}</p>
-          </>
-        }
-      />
-    </>
+    <MenuButton
+      label={account.accountMenuLabel(name)}
+      align="end"
+      items={items}
+      trigger={
+        <>
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-pill bg-ink text-15 font-semibold text-canvas"
+          >
+            {initial}
+          </span>
+          <span className="hidden max-w-40 truncate pr-2 text-14 font-medium lg:block">{name}</span>
+        </>
+      }
+      header={
+        <>
+          <p className="truncate text-15 font-semibold text-ink">{name}</p>
+          <p className="text-13 text-ink-soft">{roleLabel[role]}</p>
+        </>
+      }
+    />
   );
 }

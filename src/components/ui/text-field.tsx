@@ -38,7 +38,7 @@ export function TextField({
       <input
         type={type}
         className={cx(
-          "h-12 w-full min-w-0 border border-control-edge px-3.5 text-16 placeholder:text-ink-faint focus:border-ink focus:outline-hidden",
+          "h-12 w-full min-w-0 border border-control-edge px-3.5 text-16 placeholder:text-ink-faint focus:border-ink focus:outline-hidden aria-invalid:border-danger",
           variantClass[variant],
           radiusClass[radius],
         )}

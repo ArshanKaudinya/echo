@@ -6,7 +6,8 @@ This is Next.js 16, which differs from older versions: read `AGENTS.md` and the 
 
 ## Hard rules
 
-- From a clean clone with no `.env`, `docker compose up --build` must start everything and show the main screen at http://localhost:3000.
+- From a clean clone with no `.env`, `docker compose up --build` must start everything and show the main screen at http://localhost:3000, where an account can be created with email and password.
+- Local runs use local services only: compose always uses its bundled Postgres and local disk, and `.env` points dev and scripts at that Postgres (`127.0.0.1:5433`). Neon and Vercel Blob are for the deployed app, configured in Vercel; `.env.neon` (git-ignored) is only for deliberate production runs.
 - The Docker build needs no database and no keys. Pages that read data render dynamically, at request time.
 - The app never crashes or blocks on a missing key. A feature that needs one shows a visible "key not set" message.
 - The repo is public: never commit secrets. Only `.env.example` is committed.
@@ -31,7 +32,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `npm run db:migrate` | Apply migrations over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` |
 | `npm run build:migrate` | Bundle `scripts/migrate.ts` to `dist/migrate.cjs` for the image |
 | `npm run smoke:db` | Round-trip insert, vector query and cleanup against `DATABASE_URL` |
-| `npm run e2e:core` / `e2e:discard` / `e2e:auth` / `e2e:manage` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
+| `npm run e2e:accounts` / `e2e:core` / `e2e:discard` / `e2e:auth` / `e2e:manage` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
 | `npm run e2e:all` | Every e2e scenario (`e2e:features` is an alias). The e2e scripts also use `DATABASE_URL` directly, so it must be the server's database |
 
 ## Directory map
@@ -42,15 +43,16 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts, practice card), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
 | `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, questions-by-minute chart, class doubts, practice question, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, coverage review, wake lock) |
 | `src/app/_shared` | Helpers both roles use: `class-label.ts` (`classLabel`, the one way to name a class), `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
-| `src/app/call-api.ts` | `callApi`, the browser's only fetch helper; a 401 sends the browser to `/?expired=1` unless `onSessionExpiry` is `"report"` (the recorder) |
+| `src/app/call-api.ts` | `callApi`, the browser's fetch helper for Echo's routes; a 401 sends the browser to `/?expired=1` unless `onSessionExpiry` is `"report"` (the recorder) |
+| `src/app/auth-api.ts` | The browser's calls to Better Auth (`/api/auth/*`): email sign-up and sign-in, Google, sign-out; `src/app/welcome` picks a role after a first Google sign-in |
 | `src/proxy.ts` | Matches `/join` and `/classes/:path*`: sends a visitor without a session cookie to `/?next=<path>`, else passes the path on for `requireSession()`; never verifies the cookie |
 | `src/components/ui` | Design-system building blocks (button, dropdown, menu, sheet, toast, segmented control, nav tabs, …); restyle only here |
-| `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, sign-out sheet, status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
+| `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, `sign-out-button.tsx` (`useSignOut`), status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
 | `src/i18n` | `messages/<feature>.ts` copy catalogs (`{ en, hi }`), `useMessages()` for client components, `getMessages()` and `viewerLanguage()` for server ones |
 | `src/contracts` | zod schemas for API shapes, closed enums and spec-visible constants (`enums.ts`), adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
 | `src/server/adapters` | Deepgram and Gemini behind the contract interfaces |
-| `src/server/auth` | Session cookie signing and verification, session secret |
+| `src/server/auth` | Better Auth config (`auth.ts`, Drizzle adapter, Google when configured), `getAccount`/`getSession`/`requireSession`, session secret |
 | `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes, `findAccessibleClass` |
 | `src/server/doubts` | Class doubts on a lecture and votes |
 | `src/server/glossary` | Glossary extraction (after publish) and store, phonetic matcher (`match-glossary.ts`) that corrects question transcripts |
@@ -79,7 +81,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - Read environment variables at call time, never at module load, so the build needs no env and tests can use `vi.stubEnv`.
 - Pages read data at request time.
 - UI work follows `docs/FRONTEND.md`: Server Components by default, building blocks from `src/components/ui`, Tailwind tokens from `src/app/globals.css` (no hex, no default palette), `cx` for class joining, and all copy in `src/i18n/messages`.
-- `callApi` (`src/app/call-api.ts`) is the only way browser code calls the API. It never throws; `status: null` means the request never reached the server.
+- `callApi` (`src/app/call-api.ts`) is the only way browser code calls Echo's routes. It never throws; `status: null` means the request never reached the server. Better Auth's `/api/auth/*` endpoints go through `src/app/auth-api.ts`, because they reply in Better Auth's error shape.
 - Route handlers: session, role, `Id.safeParse` (an invalid id is 404), zod body, then work inside one `try` whose catch-all returns `failureResponse(scope, error)`.
 - Routes that spend provider quota call `enforceRateLimit(name, subject)` after validation and access checks, before the work. It fails open.
 - Work after the response uses `after()` from `next/server`. DB tests that import such a route stub it: `vi.mock("next/server", …, after: vi.fn())`.

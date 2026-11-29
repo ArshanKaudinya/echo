@@ -5,7 +5,7 @@ const FIRST_KILOBYTE = { range: "bytes=0-1023" };
 
 /** A teacher discards a recorded draft with its audio; a published lecture can't be discarded, nor an empty one published. */
 export async function discardDraft(run: Run): Promise<void> {
-  const teacher = await run.signIn("discard teacher", "teacher");
+  const teacher = await run.signUp("discard teacher", "teacher");
   const created = await run.createClass(teacher, "Class 8 Physics (discard)", "Physics");
 
   const draft = await run.startLecture(teacher, created.id, "Friction");

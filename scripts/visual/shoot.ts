@@ -55,7 +55,7 @@ function parseShot(): Shot {
     },
   });
   const usage =
-    'Usage: shoot.ts --url <url> --as student|teacher|none --width <px> --out <file.png> [--full-page] [--wait-for "<css selector>"]';
+    'Usage: shoot.ts --url <url> --as teacher|student|student2|none --width <px> --out <file.png> [--full-page] [--wait-for "<css selector>"]';
   if (!values.url || !values.width || !values.out) throw new Error(usage);
   return {
     url: values.url,

@@ -12,7 +12,8 @@ Live: https://echo-pi-eight.vercel.app
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Sign in | `/` | What Echo does, an English/हिंदी toggle, then name and role, no password. Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
+| Sign in | `/` | What Echo does, an English/हिंदी toggle, then Sign in or Create account with email and password (name and Teacher or Student when creating), and Continue with Google when it's configured. Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
+| Welcome | `/welcome` | After a first Google sign-in: choose Teacher or Student, once |
 | Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) names the class and its teacher and asks for one tap, through sign-in if needed. |
 | Your classes | `/classes` | Home: one card per joined class with its lecture count, new lectures and a Continue link |
 | Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, progress, Done |
@@ -46,21 +47,25 @@ docker compose up --build
 Then open http://localhost:3000. This works from a clean clone with no `.env` and no keys:
 
 - compose starts Postgres 17 with pgvector (`db`) and the app (`app`); the app applies migrations on start;
+- create an account on the sign-in page with any email and password; accounts are stored in that local Postgres;
 - without `SESSION_SECRET`, the entrypoint generates one once and keeps it on the `secrets` volume, so sessions survive restarts;
 - every feature that needs an API key shows "key not set" until you add it. The status banner (on sign-in and teacher screens) and `GET /api/health` show what is configured.
 
-To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads the same `.env`.
+To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads provider keys and Google sign-in keys from `.env`, but always uses its own Postgres and local disk: local runs never touch Neon or Vercel Blob.
 
 ### Local development
 
-You need Node 24 and a Postgres database with the `vector` extension (Neon works). The compose database doesn't publish a port to the host.
+You need Node 24 and Docker. The compose database is published on `127.0.0.1:5433`, which `.env.example`'s `DATABASE_URL` points at.
 
 ```sh
 npm install
-cp .env.example .env      # set DATABASE_URL, add keys as needed
+cp .env.example .env      # add provider keys as needed
+docker compose up -d db
 npm run db:migrate
 npm run dev
 ```
+
+Neon is for the deployed app only. Keep its URLs out of `.env`; for a deliberate production run, such as e2e against the live site, put them in the git-ignored `.env.neon` and pass `--env-file=.env.neon`.
 
 ## Stack
 
@@ -94,9 +99,11 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Bundled Postgres under compose; unset otherwise | Postgres connection string the app uses |
+| `DATABASE_URL` | Always the bundled Postgres under compose; `.env.example` points dev at it | Postgres connection string the app uses; Neon only in Vercel |
 | `DATABASE_URL_UNPOOLED` | Falls back to `DATABASE_URL` | Direct connection used only for migrations |
-| `SESSION_SECRET` | See below | Signs the session cookie |
+| `SESSION_SECRET` | See below | Better Auth's secret for sessions |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | Where Echo is served, for sign-in redirects; production sets `https://echo.arshankaudinya.com` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Show "Continue with Google". The OAuth client's redirect URI is `<BETTER_AUTH_URL>/api/auth/callback/google` |
 | `DEEPGRAM_API_KEY` | | Speech-to-text |
 | `DEEPGRAM_MODEL` | `nova-3` | Deepgram model |
 | `DEEPGRAM_LANGUAGE` | `multi` | Deepgram language; `multi` handles English code-mixed with Indian languages |
@@ -113,17 +120,17 @@ Used only by scripts and tests: `E2E_BASE_URL` (default `http://localhost:3000`)
 
 ### The session secret
 
-- **Set:** every instance signs cookies with it. Production needs it.
+- **Set:** every instance uses it for sessions. Production needs it.
 - **Unset under Docker:** `docker-entrypoint.sh` generates one into `/data/secrets/session-secret` on the `secrets` volume. `docker compose down -v` deletes it, which signs everyone out.
 - **Unset elsewhere** (`npm run dev`, `npm start`): a random secret per process, so a restart signs everyone out. The status banner says so.
 
-Each sign-in creates a new user, so signing out loses access to that user's classes. Sign out asks for confirmation.
+Accounts persist: signing in again, on any device, finds the same classes and doubts. There is no password reset yet, because Echo has no email service.
 
 ## Deployment
 
-- **Neon:** `neon deploy` writes `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into `.env`, and the next `docker compose up` uses Neon (the bundled `db` still starts, unused). If migrations fail, the container exits and compose restarts it, so it never serves a schema behind the code; `/api/health` reports a schema that is behind.
+- **Neon:** the deployed app's database. Its `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) are set in Vercel, never in `.env`. If migrations fail in the container, it exits and compose restarts it, so it never serves a schema behind the code; `/api/health` reports a schema that is behind.
 - **Cloudflare R2 or S3:** set all five `S3_*` variables. For R2, `S3_ENDPOINT` is `https://<account-id>.r2.cloudflarestorage.com` and `S3_REGION` is `auto`. Storage is chosen in this order: complete `S3_*`, then Vercel Blob, then local disk; a partial S3 configuration shows a warning.
-- **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`. Previews have no database variables, so they never migrate production.
+- **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `BETTER_AUTH_URL`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, plus `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Google sign-in. Previews have no database variables, so they never migrate production.
 
 `GET /api/health` always returns 200 with JSON (`HealthResponse` in `src/contracts/health.ts`): database status, active audio storage, whether each provider key and the session secret are set, and `ok` when all are healthy. It never returns secrets. The compose healthcheck polls it.
 

@@ -14,6 +14,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "build:migrate": "esbuild scripts/migrate.ts --bundle --platform=node --format=cjs --target=node24 --external:pg-native --outfile=dist/migrate.cjs",
     "smoke:db": "tsx --env-file-if-exists=.env scripts/db-smoke.ts",
+    "e2e:accounts": "tsx --env-file-if-exists=.env scripts/e2e/accounts.ts",
     "e2e:core": "tsx --env-file-if-exists=.env scripts/e2e/core-journey.ts",
     "e2e:discard": "tsx --env-file-if-exists=.env scripts/e2e/discard-draft.ts",
     "e2e:auth": "tsx --env-file-if-exists=.env scripts/e2e/access-control.ts",

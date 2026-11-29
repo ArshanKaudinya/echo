@@ -134,7 +134,7 @@ The Lecture Replay design had no home, no way into or between classes, and no cl
 ### The proxy only checks that the session cookie exists
 
 - **Context:** A signed-out student opening an invite, class or lecture link must sign in and come back to it. Every page already verifies the session, so verifying it in the proxy as well would duplicate that code for no extra protection.
-- **Decision:** `src/proxy.ts` matches `/join` and `/classes/:path*`. Without the `echo_session` cookie it redirects to `/?next=<path>`; with one it passes the path on in a request header, so `requireSession()` can send an expired or invalid session to sign-in with the same `next`. `next` is limited to `/join` with an optional code, `/classes/<id>` and `/classes/<id>/lectures/<id>` (`src/app/safe-next-path.ts`), so it can't redirect off Echo.
+- **Decision:** `src/proxy.ts` matches `/join` and `/classes/:path*`. Without Better Auth's session cookie it redirects to `/?next=<path>`; with one it passes the path on in a request header, so `requireSession()` can send an expired or invalid session to sign-in with the same `next`. `next` is limited to `/join` with an optional code, `/classes/<id>` and `/classes/<id>/lectures/<id>` (`src/app/safe-next-path.ts`), so it can't redirect off Echo.
 - **Consequences:** A shared lecture link lands on the lecture after sign-in, even through a stale cookie. Teachers ignore `next`, and teacher paths aren't matched.
 
 ### The status banner is for operators, not students
@@ -193,7 +193,7 @@ An external review found that grounded answers, private learning and a recording
 
 - **Context:** A chunk the server refused was deleted from IndexedDB, and a 401 (expired session) counted as a refusal, so every remaining chunk was deleted. Resends had no concurrency limit.
 - **Decision:** A refused chunk stays in IndexedDB; the review card offers **Retry unsent parts** or **Leave them out**. A 401 pauses the whole queue, keeps every chunk and shows a message; the recorder's uploads call `callApi` with `onSessionExpiry: "report"` so the page isn't sent to sign-in. Each queue (the live recording, and each lecture being resent) runs at most 2 uploads at a time (`MAX_CONCURRENT_UPLOADS`). The review card shows parts received, parts captioned and the missing stretches. Share is disabled while uploads are pending, sharing with gaps needs a confirmation, and sharing deletes the refused parts left on the device. **Retry captions** calls `POST /api/lectures/[lectureId]/retranscribe`.
-- **Consequences:** No recorded audio is lost without the teacher choosing it. A signed-out teacher can't finish the upload in a new session (see [Identity stays guest-only](#identity-stays-guest-only)).
+- **Consequences:** No recorded audio is lost without the teacher choosing it. A teacher whose session ended signs in again and the kept parts upload from the record screen.
 
 ### An empty lecture can't be shared
 
@@ -329,17 +329,23 @@ An external review found that grounded answers, private learning and a recording
 - **Decision:** Leave it off; pages read data at request time.
 - **Consequences:** Every data page renders dynamically. Revisit when Next makes it the default.
 
-### Sessions without passwords, and a session secret on a Docker volume
+### Accounts with Better Auth, self-hosted, in Echo's own database
 
-- **Context:** Sign-in is a name and a role, and every sign-in creates a new user. With no `SESSION_SECRET`, each restart signed everyone out.
-- **Decision:** When `SESSION_SECRET` is unset, `docker-entrypoint.sh` generates one onto the `secrets` volume, so the clean clone still needs no `.env`. Sign out asks for confirmation and says what is lost.
-- **Consequences:** Sessions survive restarts; `docker compose down -v` resets them. A user who signs out loses their classes. See [Identity stays guest-only](#identity-stays-guest-only).
+- **Context:** Guest sign-in created a new account on every device, so a sign-out or a new phone lost a teacher's classes and a student's doubts. The owner asked for real accounts (2026-11-29). Neon Auth is Neon's hosted Better Auth, but its users live only on Neon, so a clean clone with `docker compose up` would have no working sign-in.
+- **Decision:** Better Auth runs inside Echo with the Drizzle adapter, storing accounts in the same Postgres as everything else. Email and password always work; Google sign-in appears when its keys are set. Teacher and student stay separate roles, chosen at sign-up (or once on `/welcome` after Google). Sessions are database rows behind a random cookie token, valid 30 days. Old guest rows are left untouched and can't be signed into. When `SESSION_SECRET` is unset, `docker-entrypoint.sh` still generates one onto the `secrets` volume.
+- **Consequences:** Signing in on a new device finds the same classes and doubts. Signing out is one tap with no warning. There is no password reset yet: it needs an email service, which Echo doesn't have. A forgotten password means asking for the account to be reset by hand. Better Auth's errors use their own shape, so `/api/auth/*` calls go through `src/app/auth-api.ts`, not `callApi`.
 
-### Identity stays guest-only
+### Local runs use local services; only the deployed app uses Neon
 
-- **Context:** Sign-in takes a name and a role and creates a new user every time; the account exists only as the signed session cookie in one browser. The review fixes kept this on purpose (owner's decision, 2026-11-29).
-- **Decision:** Guest sign-in stays: no password, no recovery, no linking a second device.
-- **Consequences:** A lost device, a cleared cookie or a sign-out is a lost account. A student must rejoin by code and can't see their earlier questions, doubts or progress; a teacher loses their classes and lectures. The recorder says this when a 401 pauses uploads. The next step is a teacher recovery code, so a teacher can reclaim their classes on a new device.
+- **Context:** `docker compose` took `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` from `.env`, and `.env` held Neon's URLs, so local runs read and wrote production data.
+- **Decision:** `docker compose` always uses its bundled Postgres and local disk. `.env` points `npm run dev` and the scripts at that Postgres (published on `127.0.0.1:5433`). Neon's values live in Vercel for the deployed app, and in a git-ignored `.env.neon` for deliberate production runs (`npx tsx --env-file=.env.neon …`).
+- **Consequences:** Nothing local can touch production by accident. Running e2e against production needs `--env-file=.env.neon` so its clean-up checks the right database.
+
+### Sign-in limits key on the forwarded client IP
+
+- **Context:** Better Auth limits sign-in and sign-up to 3 tries per 10 s per client IP, and takes the IP from `x-forwarded-for` (a single value only). Next doesn't expose the socket address to route handlers, and a bare `next start` only fills `x-forwarded-for` when the client didn't send one.
+- **Decision:** Keep Better Auth's default. On Vercel the edge overwrites `x-forwarded-for`, so the IP is real. A self-hosted server must sit behind a proxy that overwrites the header; Echo's own `docker compose` is for local use and has none.
+- **Consequences:** On a self-hosted server with no proxy, a client can choose its own sign-in bucket by sending the header, so the limit stops slowing password guessing there. Without any header, every request shares one bucket per path. The e2e harness gives each simulated person its own test-range IP (198.18.0.0/15) for this reason.
 
 ### Rate limits that fail open
 
@@ -396,6 +402,7 @@ Decisions for features the rebuild removed, kept as one line each so older commi
 | One write path for the doubt lifecycle: "Still unclear" creates the class doubt in the same transaction | "Still unclear" stays private; sharing is a separate step |
 | `DELETE /api/segments/[segmentId]` stays for e2e clean-up | Audio is served only for a live segment (the route is deleted) |
 | The proxy matches only `/join`, and a stale cookie loses the join code | The proxy only checks that the session cookie exists (now also `/classes`, with the path passed on) |
+| Guest sign-in: a name and a role, a new account per device, no password | [Accounts with Better Auth](#accounts-with-better-auth-self-hosted-in-echos-own-database) |
 | The answer loader stays up at least `MIN_ANSWER_LOADER_MS` (1 s) | One question per request id |
 
 ## Not built
@@ -406,5 +413,5 @@ Decisions for features the rebuild removed, kept as one line each so older commi
 | Transliteration matching | The glossary matcher compares Latin-script words only. |
 | A glossary editing UI | The glossary is built automatically and used only for speech-to-text. |
 | Logging failed asks | Questions that fail on a missing key or provider error are not stored, so they never reach the Questions by minute chart. |
-| Account recovery | Guest sign-in only; see [Identity stays guest-only](#identity-stays-guest-only). |
+| Password reset and email verification | No email service yet; see [Accounts with Better Auth](#accounts-with-better-auth-self-hosted-in-echos-own-database). |
 | Line-level retrieval | Retrieval ranks 30 s segments and hands the model their lines; the model picks the line. |

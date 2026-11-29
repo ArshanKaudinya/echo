@@ -11,8 +11,8 @@ export const SessionUser = z.object({
 });
 export type SessionUser = z.infer<typeof SessionUser>;
 
-/** POST /api/me/role (signed in without a role yet, i.e. after signing up with Google) → 204 */
-export const ChooseRoleRequest = z.object({ role: z.enum(ROLES) });
+/** POST /api/me/role (signed in without a role yet, i.e. after signing up with Google) → 204; appLanguage is kept for a student */
+export const ChooseRoleRequest = z.object({ role: z.enum(ROLES), appLanguage: z.enum(APP_LANGUAGES).optional() });
 export type ChooseRoleRequest = z.infer<typeof ChooseRoleRequest>;
 
 

@@ -1,24 +1,36 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import type { z } from "zod";
-import { ApiError } from "../../src/contracts/common";
-import { CreateClassResponse, JoinClassResponse, ListClassesResponse } from "../../src/contracts/classes";
+import { z } from "zod";
+import { ApiError, Id } from "../../src/contracts/common";
+import { CreateClassResponse, JoinClassResponse } from "../../src/contracts/classes";
 import type { Role } from "../../src/contracts/enums";
 import { LectureResponse, type Lecture } from "../../src/contracts/lectures";
 import { TranscriptLine } from "../../src/contracts/lines";
 import { UploadSegmentResponse } from "../../src/contracts/segments";
-import { SessionUser, SignInResponse } from "../../src/contracts/session";
 import { ClassDoubtResponse, MyQuestionResponse, PracticeAttemptResponse } from "../../src/contracts/student";
 import { PracticePutResponse } from "../../src/contracts/teacher";
-import { fixtureAudio, HttpError, step } from "../e2e/harness";
-import { readSessionCookies, writeSessionCookies } from "./sessions";
+import { cookieOf, fixtureAudio, HttpError, step } from "../e2e/harness";
+import { writeSessionCookies, type SessionCookies } from "./sessions";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 const FIXTURE_DURATION_MS = 15_900;
 const SEGMENT_COUNT = 4;
-const TEACHER_NAME = "Ms. Verma";
 const CLASS_NAME = "Class 7-B";
 const LECTURE_TOPIC = "Nutrition in Plants";
+
+/** Every visual account shares one password: the database is local and disposable, and populate refuses any other. */
+const VISUAL_PASSWORD = "echo-visual-local";
+
+type Person = { name: string; email: string; role: Role; ip: string };
+
+/** Keyed like `.sessions.json`. Each signs in from its own device, since Better Auth limits sign-ins per client IP. */
+const PEOPLE: Record<keyof SessionCookies, Person> = {
+  teacher: { name: "Ms. Verma", email: "ms.verma@echo.local", role: "teacher", ip: "198.19.255.1" },
+  student: { name: "Aarav Sharma", email: "aarav@echo.local", role: "student", ip: "198.19.255.2" },
+  student2: { name: "Priya", email: "priya@echo.local", role: "student", ip: "198.19.255.3" },
+};
+
+const AuthReply = z.object({ user: z.object({ id: Id }) });
 
 type SignedIn = {
   userId: string;
@@ -57,25 +69,24 @@ function withCookie(baseUrl: string, userId: string, cookie: string): SignedIn {
   };
 }
 
-async function signIn(baseUrl: string, name: string, role: Role): Promise<SignedIn> {
-  const response = await fetch(`${baseUrl}/api/session`, {
+async function postAuth(baseUrl: string, person: Person, path: string, body: object): Promise<Response> {
+  return fetch(`${baseUrl}/api/auth/${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name, role }),
+    headers: { "content-type": "application/json", origin: baseUrl, "x-forwarded-for": person.ip },
+    body: JSON.stringify(body),
   });
-  const { user } = SignInResponse.parse(await expectOk(response, "POST /api/session"));
-  const cookie = response.headers
-    .getSetCookie()
-    .map((header) => header.split(";")[0])
-    .join("; ");
-  return withCookie(baseUrl, user.userId, cookie);
 }
 
-/** The session token is `<base64url JSON payload>.<signature>`; the server still verifies every request. */
-function sessionUserOf(cookie: string): SessionUser {
-  const token = cookie.slice(cookie.indexOf("=") + 1);
-  const payload = token.slice(0, token.indexOf("."));
-  return SessionUser.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+/** Signs the person in, creating their account on the first run. */
+async function signInOrUp(baseUrl: string, person: Person): Promise<SignedIn> {
+  const credentials = { email: person.email, password: VISUAL_PASSWORD };
+  const signIn = await postAuth(baseUrl, person, "sign-in/email", credentials);
+  const response =
+    signIn.status === 401
+      ? await postAuth(baseUrl, person, "sign-up/email", { ...credentials, name: person.name, role: person.role, appLanguage: "en" })
+      : signIn;
+  const { user } = AuthReply.parse(await expectOk(response, `POST ${new URL(response.url).pathname}`));
+  return withCookie(baseUrl, user.id, cookieOf(response));
 }
 
 function isKeyNotSet(error: unknown): boolean {
@@ -180,12 +191,21 @@ function requireLocalDatabase(): void {
   }
 }
 
-async function seedScene(baseUrl: string): Promise<Scene> {
-  const teacher = await signIn(baseUrl, TEACHER_NAME, "teacher");
-  const aarav = await signIn(baseUrl, "Aarav Sharma", "student");
-  const priya = await signIn(baseUrl, "Priya", "student");
-  step("signed in", `${TEACHER_NAME} (teacher), Aarav Sharma and Priya (students)`);
+async function signInEveryone(baseUrl: string): Promise<Record<keyof SessionCookies, SignedIn>> {
+  const teacher = await signInOrUp(baseUrl, PEOPLE.teacher);
+  const student = await signInOrUp(baseUrl, PEOPLE.student);
+  const student2 = await signInOrUp(baseUrl, PEOPLE.student2);
+  const sessionsFile = await writeSessionCookies({
+    teacher: teacher.cookie,
+    student: student.cookie,
+    student2: student2.cookie,
+  });
+  const who = Object.values(PEOPLE).map((person) => `${person.name} <${person.email}>`);
+  step("signed in", `${who.join(", ")} · password "${VISUAL_PASSWORD}" · sessions saved to ${sessionsFile}`);
+  return { teacher, student, student2 };
+}
 
+async function seedScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn): Promise<Scene> {
   const { class: created } = await teacher.call(CreateClassResponse, "/api/classes", {
     method: "POST",
     body: JSON.stringify({ name: CLASS_NAME, subject: "Science" }),
@@ -205,28 +225,17 @@ async function seedScene(baseUrl: string): Promise<Scene> {
   await uploadFixtureSegments(teacher, started.id);
   const published = await publishLecture(teacher, started.id);
   step("lecture published", `${published.topic} · ${published.segmentCount} segment(s) · ${published.id}`);
-
-  const sessionsFile = await writeSessionCookies({ teacher: teacher.cookie, student: aarav.cookie, student2: priya.cookie });
-  step("sessions saved", sessionsFile);
   return { teacher, aarav, priya, classId: created.id, lectureId: published.id };
 }
 
-/** Resumes the populated class through its saved sessions, so a second run adds to it instead of duplicating it. */
-async function resumeScene(baseUrl: string): Promise<Scene | null> {
-  const populated = await exists(
-    `select 1 from classes c join users u on u.id = c.teacher_id where c.name = $1 and u.name = $2`,
-    [CLASS_NAME, TEACHER_NAME],
-  );
+/** Resumes the teacher's populated class, so a second run adds to it instead of duplicating it. */
+async function resumeScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn): Promise<Scene | null> {
+  const populated = await exists("select 1 from classes where name = $1 and teacher_id = $2", [
+    CLASS_NAME,
+    teacher.userId,
+  ]);
   if (!populated) return null;
 
-  const refusal = `${CLASS_NAME} is already populated, but scripts/visual/.sessions.json doesn't hold its users' sessions. Copy it from the checkout that populated it, or drop and recreate echo_visual.`;
-  const cookies = await readSessionCookies().catch(() => {
-    throw new Error(refusal);
-  });
-  const resume = (cookie: string) => withCookie(baseUrl, sessionUserOf(cookie).userId, cookie);
-  const teacher = resume(cookies.teacher);
-  const aarav = resume(cookies.student);
-  const priya = resume(cookies.student2);
   const [found] = await queryLocal<{ classId: string; lectureId: string }>(
     `select c.id as "classId", l.id as "lectureId" from classes c
      join lectures l on l.class_id = c.id and l.topic = $3 and l.status = 'published'
@@ -235,8 +244,11 @@ async function resumeScene(baseUrl: string): Promise<Scene | null> {
        and exists (select 1 from memberships m where m.class_id = c.id and m.user_id = $5)`,
     [CLASS_NAME, teacher.userId, LECTURE_TOPIC, aarav.userId, priya.userId],
   );
-  if (!found) throw new Error(refusal);
-  for (const signedIn of [teacher, aarav, priya]) await signedIn.call(ListClassesResponse, "/api/classes");
+  if (!found) {
+    throw new Error(
+      `${CLASS_NAME} exists but lacks its published lecture or a student: an earlier run stopped part-way. Drop and recreate echo_visual.`,
+    );
+  }
   step("resumed the populated class", `${CLASS_NAME} · ${LECTURE_TOPIC} · ${found.lectureId}`);
   return { teacher, aarav, priya, ...found };
 }
@@ -335,7 +347,8 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
 async function main(): Promise<void> {
   const baseUrl = localBaseUrl();
   requireLocalDatabase();
-  const scene = (await resumeScene(baseUrl)) ?? (await seedScene(baseUrl));
+  const { teacher, student, student2 } = await signInEveryone(baseUrl);
+  const scene = (await resumeScene(teacher, student, student2)) ?? (await seedScene(teacher, student, student2));
   await addLearningStates(scene);
 }
 

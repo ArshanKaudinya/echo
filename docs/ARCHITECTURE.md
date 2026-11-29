@@ -152,7 +152,7 @@ The page also reads `practice/practice-questions.ts` `getTeacherPracticeSummary`
 ### Join, class and lecture links
 
 1. On the class page, **Share invite link** opens the system share sheet with `<origin>/join?code=<code>`, or copies the link where there is none (`share-invite-button.tsx`, `join-link.ts`). **Show to class** opens a large view of the code and link for a projector.
-2. `src/proxy.ts` matches `/join` and `/classes/:path*`. A request without the `echo_session` cookie is redirected to `/?next=<path>`. With a cookie, the proxy passes the path on in the `x-echo-request-path` header; it only checks that the cookie exists, and the page verifies it.
+2. `src/proxy.ts` matches `/join` and `/classes/:path*`. A request without Better Auth's session cookie is redirected to `/?next=<path>`. With a cookie, the proxy passes the path on in the `x-echo-request-path` header; it only checks that the cookie exists, and the page verifies it.
 3. A cookie that exists but no longer verifies (expired, or signed by an old secret) reaches the page, and `requireSession()` redirects to `/?next=<that path>`, so the link survives either way.
 4. Sign-in reads `next` through `src/app/safe-next-path.ts`, which allows only `/join` (optionally with one valid `code`), `/classes/<id>` and `/classes/<id>/lectures/<id>`, so `next` can never leave Echo. After signing in, a student goes to `next`; a teacher ignores it. A student who is already signed in and opens `/?next=…` is redirected there too. The sign-in language toggle keeps `next`.
 5. `/join?code=` with a code that matches a class shows "Join {class label}" and the teacher's name (`classes/class-preview-by-code.ts`), with one **Join class** button and "Use a different code". An unknown code shows the join form with "No class has that code." `POST /api/classes/join` returns the class and `alreadyMember`; the page toasts "Joined …" or "You're already in …" and replaces itself with `/classes/[classId]`.
@@ -211,7 +211,7 @@ Teachers see counts, never people. Students see classmates' doubts, never who as
 - No teacher-facing contract (`src/contracts/teacher.ts`) has a student field. Teachers get "Asked N times" per line, vote counts, and "listened N of M".
 - Student contracts carry `postedByMe` and `votedByMe` only. The `ClassDoubt` schema strips any author field (`contracts.test.ts`).
 - Practice: teachers get `TeacherPracticeSummary`, counts only, and its schema strips any student field (`contracts.test.ts`).
-- Every e2e run checks that no reply except sign-in contains a student id (`scripts/e2e/harness.ts` `assertNoStudentIdLeaks`).
+- Every e2e run checks that no reply except `/api/auth/*` (which return the caller's own account) contains a student id (`scripts/e2e/harness.ts` `assertNoStudentIdLeaks`).
 
 ## i18n
 
@@ -248,12 +248,13 @@ On the device, recorded chunks wait in IndexedDB (database `echo`, store `pendin
 
 ## Sessions and authorization
 
-- Sign-in (`POST /api/session`) inserts a new `users` row and sets the `echo_session` cookie. There is no password.
-- The cookie is an HMAC-SHA256-signed `{userId, name, role, iat}` (`auth/session-token.ts`), valid for 30 days, `httpOnly`, `sameSite=lax`, and `secure` over HTTPS.
-- The secret is `SESSION_SECRET`, or a random per-process secret when unset. Under Docker, `docker-entrypoint.sh` generates one onto the `secrets` volume.
-- Pages call `requireSession()`, which redirects to `/`; routes call `getSession()` and answer 401. `/` redirects by role (see [Routes and navigation](#routes-and-navigation)).
-- **Session expiry.** When any route but sign-in answers 401 `unauthenticated`, `callApi` sends the browser to `/?expired=1` with a full page load, which drops pages cached for the old session. Sign-in then shows that the user was signed out and must rejoin their classes by code. A caller that must keep its page passes `onSessionExpiry: "report"` and gets the 401 back instead; only the recorder's chunk uploads do.
-- **Guest accounts.** A new account per sign-in, and no recovery: a lost cookie is a lost account (see [DECISIONS.md](DECISIONS.md#identity-stays-guest-only)).
+- **Accounts.** Better Auth (`src/server/auth/auth.ts`) runs inside Echo with the Drizzle adapter, so accounts live in Echo's own Postgres: the Docker or local database locally, Neon when deployed. Its user model is the `users` table (plus `email`, `email_verified`, `image`, `updated_at`); `auth_sessions`, `auth_accounts` (the hashed password for email sign-in, or the Google link), `auth_verifications` (OAuth state) and `auth_rate_limits` hold the rest. Ids are uuids.
+- **Sign-in.** Email and password always; "Continue with Google" when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Sign-up takes the role; a Google sign-up has none until `/welcome` posts `/api/me/role`, in the language picked on the sign-in page (`?lang=`). A database hook keeps only a real role, and an app language only for a student. `/update-user` is disabled, so a role can't change afterwards.
+- **Sessions.** A random token in the `echo.session_token` cookie (`httpOnly`, `sameSite=lax`, `secure` over HTTPS) names a row in `auth_sessions`, valid for 30 days and extended daily. Deleting a user deletes its sessions, so a session can't outlive its account. The secret is `SESSION_SECRET`, or a random per-process secret when unset; under Docker, `docker-entrypoint.sh` generates one onto the `secrets` volume. Auth endpoints are rate-limited per IP in the database, so every serverless instance shares the counts.
+- **Base URL.** `BETTER_AUTH_URL` (production: `https://echo.arshankaudinya.com`), with Vercel's deployment hosts and any `localhost` port allowed, falling back to `http://localhost:3000`.
+- Pages call `requireSession()`, which redirects to `/` (keeping the path) or to `/welcome` for an account without a role; routes call `getSession()` and answer 401. `/` redirects by role (see [Routes and navigation](#routes-and-navigation)).
+- **Session expiry.** When any route but sign-in answers 401 `unauthenticated`, `callApi` sends the browser to `/?expired=1` with a full page load, which drops pages cached for the old session. Sign-in then shows that the user was signed out. A caller that must keep its page passes `onSessionExpiry: "report"` and gets the 401 back instead; only the recorder's chunk uploads do.
+- **Old guest accounts.** Users created before accounts had passwords have no email and can't sign in; their rows are left as they were.
 - Class-scoped queries join through `classes.teacher_id` (teacher) or `memberships` (student). `classes/access.ts` `findAccessibleClass`, `lectures/lectures.ts` `findLecture` and `student/student-lectures.ts` `findStudentLecture` are the gates. Anything the user may not see is 404, the same as something that doesn't exist.
 
 ## Rate limits

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const SESSIONS_FILE = path.resolve("scripts/visual/.sessions.json");
 
-/** Each value is a `Cookie` request header, e.g. `echo_session=…`. */
+/** Each value is a `Cookie` request header for one signed-in visual account, e.g. `echo.session_token=…`. */
 const SessionCookies = z.object({
   teacher: z.string().min(1),
   student: z.string().min(1),

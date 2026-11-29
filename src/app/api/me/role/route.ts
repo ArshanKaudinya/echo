@@ -16,7 +16,11 @@ export async function POST(request: Request) {
 
     const updated = await getDb()
       .update(users)
-      .set({ role: body.data.role })
+      .set(
+        body.data.role === "student" && body.data.appLanguage
+          ? { role: body.data.role, appLanguage: body.data.appLanguage }
+          : { role: body.data.role },
+      )
       .where(and(eq(users.id, account.userId), isNull(users.role)))
       .returning({ id: users.id });
     if (updated.length === 0) return apiError(409, "conflict", "Your account already has a role.");

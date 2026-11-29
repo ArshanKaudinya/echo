@@ -2,19 +2,22 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
-import type { z } from "zod";
+import { z } from "zod";
 import { CreateClassResponse, JoinClassResponse, type ClassSummary } from "../../src/contracts/classes";
 import type { Role } from "../../src/contracts/enums";
 import { LectureResponse, type Lecture } from "../../src/contracts/lectures";
 import type { TranscriptLine } from "../../src/contracts/lines";
 import { UploadSegmentResponse } from "../../src/contracts/segments";
-import { SignInResponse } from "../../src/contracts/session";
+import { Id } from "../../src/contracts/common";
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const FIXTURE = path.resolve("scripts/e2e/fixtures/lecture-chunk.m4a");
 const FIXTURE_DURATION_MS = 15_900;
-const SIGN_IN_LABEL = "POST /api/session";
+const AUTH_ROUTES = "/api/auth/";
+
+/** Better Auth's sign-up and sign-in replies, of which the e2e needs only the account's id. */
+const AuthReply = z.object({ user: z.object({ id: Id }) });
 
 export class HttpError extends Error {
   constructor(
@@ -27,6 +30,7 @@ export class HttpError extends Error {
 }
 
 export type Reply = {
+  route: string;
   label: string;
   status: number;
   headers: Headers;
@@ -34,25 +38,34 @@ export type Reply = {
   text: string;
 };
 
+/** One device: every request carries its IP, the way a proxy reports the client's address. */
 export type Client = {
+  ip: string;
   request: (route: string, init?: RequestInit) => Promise<Reply>;
   /** Resolves with the parsed body of a 2xx reply; any other status throws. */
   call: <T>(schema: z.ZodType<T>, route: string, init?: RequestInit) => Promise<T>;
 };
 
-export type Member = Client & { userId: string; role: Role };
+export type Credentials = { email: string; password: string };
+
+/** A signed-in account on its own device. `role` is null for an account that hasn't chosen one yet. */
+export type Member = Client & Credentials & { userId: string; role: Role | null };
 
 /** Everything one e2e run creates, so it can all be deleted afterwards. */
 export type Run = {
   id: string;
   anonymous: Client;
-  signIn: (name: string, role: Role) => Promise<Member>;
+  signUp: (name: string, role: Role | null) => Promise<Member>;
+  /** Signs in again from the member's device, sending `password`; the reply is not checked. */
+  requestSignIn: (member: Member, password: string) => Promise<Reply>;
+  /** A new session for the member, on the same device. */
+  signIn: (member: Member) => Promise<Member>;
   createClass: (teacher: Member, name: string, subject: string) => Promise<ClassSummary>;
   join: (student: Member, code: string) => Promise<ClassSummary>;
   startLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
   uploadFixture: (teacher: Member, lectureId: string, position: number) => Promise<UploadSegmentResponse>;
   publishFixtureLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
-  /** Every reply but sign-in's must be free of student ids. Resolves with the replies checked. */
+  /** Every reply but the auth routes' (which return the caller's own account) must be free of student ids. */
   assertNoStudentIdLeaks: () => readonly Reply[];
   cleanUp: () => Promise<void>;
 };
@@ -62,29 +75,43 @@ export function createRun(): Run {
   const journal: Reply[] = [];
   const members: Member[] = [];
   const lectureTeachers = new Map<string, Member>();
-  const anonymous = createClient(null, journal);
+  const deviceIps = new Set<string>();
+  const nextDeviceIp = (): string => {
+    let ip: string;
+    do ip = randomBenchmarkingIp();
+    while (deviceIps.has(ip));
+    deviceIps.add(ip);
+    return ip;
+  };
+  const memberFrom = (reply: Reply, ip: string, credentials: Credentials, role: Role | null): Member => {
+    const { user } = AuthReply.parse(okBody(reply));
+    return { ...createClient(cookieOf(reply), ip, journal), ...credentials, userId: user.id, role };
+  };
+  const anonymous = createClient(null, nextDeviceIp(), journal);
 
   const run: Run = {
     id,
     anonymous,
-    async signIn(name, role) {
-      const reply = await anonymous.request("/api/session", {
+    async signUp(name, role) {
+      const device = createClient(null, nextDeviceIp(), journal);
+      const credentials = { email: `${id}-${members.length}-${slug(name)}@example.com`, password: randomUUID() };
+      const reply = await device.request(`${AUTH_ROUTES}sign-up/email`, {
         method: "POST",
-        body: JSON.stringify({ name: `${id} ${name}`, role }),
+        body: JSON.stringify({ name: `${id} ${name}`, ...credentials, appLanguage: "en", ...(role ? { role } : {}) }),
       });
-      const { user } = SignInResponse.parse(okBody(reply));
-      const cookie = reply.headers
-        .getSetCookie()
-        .map((header) => header.split(";")[0])
-        .join("; ");
-      const member: Member = {
-        ...createClient(cookie, journal),
-        userId: user.userId,
-        role,
-      };
+      const member = memberFrom(reply, device.ip, credentials, role);
       members.push(member);
       await expectSameDatabase(member.userId);
       return member;
+    },
+    requestSignIn(member, password) {
+      return createClient(null, member.ip, journal).request(`${AUTH_ROUTES}sign-in/email`, {
+        method: "POST",
+        body: JSON.stringify({ email: member.email, password }),
+      });
+    },
+    async signIn(member) {
+      return memberFrom(await run.requestSignIn(member, member.password), member.ip, member, member.role);
     },
     async createClass(teacher, name, subject) {
       const { class: created } = await teacher.call(CreateClassResponse, "/api/classes", {
@@ -130,7 +157,7 @@ export function createRun(): Run {
     },
     assertNoStudentIdLeaks() {
       const studentIds = members.filter((member) => member.role === "student").map((member) => member.userId);
-      const checked = journal.filter((reply) => reply.label !== SIGN_IN_LABEL);
+      const checked = journal.filter((reply) => !reply.route.startsWith(AUTH_ROUTES));
       for (const reply of checked) {
         const leaked = studentIds.find((studentId) => reply.text.includes(studentId));
         expect(leaked === undefined, `${reply.label} → ${reply.status} contains student id ${leaked}`);
@@ -149,8 +176,8 @@ export function createRun(): Run {
         if (deleted.status === 204) discarded++;
         else if (deleted.status !== 404) console.error(`  could not discard lecture ${lectureId}: ${describe(deleted)}`);
       }
-      if (members.length === 0) return;
-      const userIds = members.map((member) => member.userId);
+      const userIds = [...new Set(members.map((member) => member.userId))];
+      const runEmails = `${id}-%@example.com`;
       await withDatabase(async (pool) => {
         const segmentsLeft = await pool.query<{ count: number }>(
           "select count(*)::int as count from segments where lecture_id = any($1::uuid[])",
@@ -160,22 +187,28 @@ export function createRun(): Run {
           "delete from rate_limits where exists (select 1 from unnest($1::text[]) u where key like '%' || u || '%')",
           [userIds],
         );
-        const { rowCount } = await pool.query("delete from users where id = any($1::uuid[])", [userIds]);
+        await pool.query("delete from auth_rate_limits where split_part(key, '|', 1) = any($1::text[])", [[...deviceIps]]);
+        const { rowCount } = await pool.query("delete from users where id = any($1::uuid[]) or email like $2", [
+          userIds,
+          runEmails,
+        ]);
         const { rows } = await pool.query<{
           users: number;
+          sessions: number;
           classes: number;
           lectures: number;
         }>(
-          `select (select count(*)::int from users where name like $1) as users,
+          `select (select count(*)::int from users where name like $1 or email like $3) as users,
+                  (select count(*)::int from auth_sessions where user_id = any($4::uuid[])) as sessions,
                   (select count(*)::int from classes where name like $1) as classes,
                   (select count(*)::int from lectures where id = any($2::uuid[])) as lectures`,
-          [`${id}%`, lectureIds],
+          [`${id}%`, lectureIds, runEmails, userIds],
         );
         const left = rows[0];
         const audioLeft = segmentsLeft.rows[0]?.count ?? 0;
         console.log(
           `✓ cleaned up: ${discarded}/${lectureIds.length} lecture(s) discarded with their audio (the rest already were), ${rowCount} user(s)\n` +
-            `    left from this run: ${audioLeft} segment(s) with audio, ${left?.users} user(s), ${left?.classes} class(es), ${left?.lectures} lecture(s)`,
+            `    left from this run: ${audioLeft} segment(s) with audio, ${left?.users} user(s), ${left?.sessions} session(s), ${left?.classes} class(es), ${left?.lectures} lecture(s)`,
         );
         if (audioLeft > 0) {
           console.error(`✗ ${audioLeft} segment(s) kept their audio: discarding through the API failed`);
@@ -187,14 +220,17 @@ export function createRun(): Run {
   return run;
 }
 
-function createClient(cookie: string | null, journal: Reply[]): Client {
+function createClient(cookie: string | null, ip: string, journal: Reply[]): Client {
   async function request(route: string, init: RequestInit = {}): Promise<Reply> {
     const headers = new Headers(init.headers);
+    headers.set("x-forwarded-for", ip);
+    if (init.method && init.method !== "GET") headers.set("origin", BASE_URL);
     if (cookie) headers.set("cookie", cookie);
     if (typeof init.body === "string") headers.set("content-type", "application/json");
     const response = await fetch(`${BASE_URL}${route}`, { ...init, headers });
     const text = await response.text();
     const reply = {
+      route,
       label: `${init.method ?? "GET"} ${route}`,
       status: response.status,
       headers: response.headers,
@@ -205,9 +241,31 @@ function createClient(cookie: string | null, journal: Reply[]): Client {
     return reply;
   }
   return {
+    ip,
     request,
     call: async (schema, route, init) => schema.parse(okBody(await request(route, init))),
   };
+}
+
+/** The `Cookie` request header that sends back every cookie a reply set. */
+export function cookieOf(reply: Pick<Reply, "headers">): string {
+  return reply.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0])
+    .join("; ");
+}
+
+/**
+ * Better Auth limits sign-ups and sign-ins per client IP, so each person signs in from their own device, as people do.
+ * 198.18.0.0/15 is reserved for network testing (RFC 2544).
+ */
+function randomBenchmarkingIp(): string {
+  const byte = (span: number) => Math.floor(Math.random() * span);
+  return `198.${18 + byte(2)}.${byte(256)}.${1 + byte(254)}`;
+}
+
+function slug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 /** A new ask; sending the same init again is a retry of it. */

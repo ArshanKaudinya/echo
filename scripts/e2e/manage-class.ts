@@ -9,8 +9,8 @@ import { askRequest, expect, expectStatus, runScenarios, step, type Member, type
  * and can no longer rate or share their questions.
  */
 export async function manageClass(run: Run): Promise<void> {
-  const teacher = await run.signIn("manage teacher", "teacher");
-  const student = await run.signIn("manage student", "student");
+  const teacher = await run.signUp("manage teacher", "teacher");
+  const student = await run.signUp("manage student", "student");
 
   const created = await run.createClass(teacher, "Class 6 Maths (manage)", "Maths");
   const { class: renamedClass } = await teacher.call(UpdateClassResponse, `/api/classes/${created.id}`, {

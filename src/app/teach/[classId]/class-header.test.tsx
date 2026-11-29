@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/ui/toast";
 import { ClassHeader } from "./class-header";
 import { ClassChoiceProvider } from "./class-picker";
 
@@ -25,9 +26,11 @@ const classes = [
 
 function renderHeader() {
   return render(
-    <ClassChoiceProvider classId="c1" classes={classes}>
-      <ClassHeader teacherName="Ms. Verma" classId="c1" language="en" />
-    </ClassChoiceProvider>,
+    <ToastProvider>
+      <ClassChoiceProvider classId="c1" classes={classes}>
+        <ClassHeader teacherName="Ms. Verma" classId="c1" language="en" />
+      </ClassChoiceProvider>
+    </ToastProvider>,
   );
 }
 

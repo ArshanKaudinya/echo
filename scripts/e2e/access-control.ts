@@ -25,9 +25,9 @@ export async function accessControl(run: Run): Promise<void> {
   for (const [route, init] of signedOut) expectStatus(await run.anonymous.request(route, init), 401);
   step("every route refuses a signed-out request (401)", `${signedOut.length} routes`);
 
-  const teacher = await run.signIn("access teacher", "teacher");
-  const member = await run.signIn("access member", "student");
-  const outsider = await run.signIn("access outsider", "student");
+  const teacher = await run.signUp("access teacher", "teacher");
+  const member = await run.signUp("access member", "student");
+  const outsider = await run.signUp("access outsider", "student");
   const ownClass = await run.createClass(teacher, "Class 9 Biology (access)", "Biology");
   const otherClass = await run.createClass(teacher, "Class 9 History (access)", "History");
   await run.join(member, ownClass.code);

@@ -47,12 +47,12 @@ export function signInWithEmail(credentials: { email: string; password: string }
   return postAuth("sign-in/email", { ...credentials, rememberMe: true });
 }
 
-/** Resolves with Google's consent page to send the browser to. */
-export async function startGoogleSignIn(destination: string): Promise<AuthCall<{ url: string }>> {
+/** Resolves with Google's consent page to send the browser to. A new account picks its role on /welcome in `language`. */
+export async function startGoogleSignIn(destination: string, language: AppLanguage): Promise<AuthCall<{ url: string }>> {
   return postAuth<{ url: string }>("sign-in/social", {
     provider: "google",
     callbackURL: destination,
-    newUserCallbackURL: "/welcome",
+    newUserCallbackURL: `/welcome?lang=${language}`,
     errorCallbackURL: "/?google=failed",
   });
 }

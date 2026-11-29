@@ -28,10 +28,10 @@ import {
  * shares the doubt, a classmate votes, the teacher takes it up; a student tries the practice question.
  */
 export async function coreJourney(run: Run): Promise<void> {
-  const teacher = await run.signIn("teacher", "teacher");
-  const studentA = await run.signIn("student A", "student");
-  const studentB = await run.signIn("student B", "student");
-  step("teacher and two students signed in");
+  const teacher = await run.signUp("teacher", "teacher");
+  const studentA = await run.signUp("student A", "student");
+  const studentB = await run.signUp("student B", "student");
+  step("teacher and two students signed up");
 
   const created = await run.createClass(teacher, "Class 11 Chemistry", "Chemistry");
   await run.join(studentA, created.code);

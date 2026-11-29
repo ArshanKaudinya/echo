@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { APP_LANGUAGES, type AppLanguage, type Role } from "@/contracts/enums";
+import type { Role } from "@/contracts/enums";
 import { PersonName } from "@/contracts/session";
 import { googleSignInConfigured, MIN_PASSWORD_LENGTH } from "@/server/auth/auth";
 import { getAccount, WELCOME_PATH } from "@/server/auth/session";
@@ -13,6 +12,7 @@ import { StatusBanner } from "@/components/status-banner/status-banner";
 import { Card } from "@/components/ui/card";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LanguageToggle } from "./language-toggle";
+import { queryLanguage } from "./query-language";
 import { safeNextPath } from "./safe-next-path";
 import { SignInForm } from "./sign-in-form";
 
@@ -31,7 +31,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
     if (classList) redirect(homePath(user.role, classList.length > 0));
   }
 
-  const language = signInLanguage(query.lang);
+  const language = queryLanguage(query.lang);
   const { shell, settings } = getMessages(language);
   const steps = [shell.howItWorksRecord, shell.howItWorksShare, shell.howItWorksReplay];
 
@@ -100,11 +100,6 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
       </main>
     </div>
   );
-}
-
-function signInLanguage(lang: string | string[] | undefined): AppLanguage {
-  const parsed = z.enum(APP_LANGUAGES).safeParse(lang);
-  return parsed.success ? parsed.data : "en";
 }
 
 function homePath(role: Role, hasClasses: boolean): string {

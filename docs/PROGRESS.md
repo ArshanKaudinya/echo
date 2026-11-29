@@ -2,6 +2,24 @@
 
 Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-29. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
 
+## Accounts (2026-11-29)
+
+Real accounts replace guest sign-in, so the same classes and doubts follow a person to any device. The reasons are in [DECISIONS.md](DECISIONS.md#accounts-with-better-auth-self-hosted-in-echos-own-database).
+
+### Shipped
+
+- **Better Auth, self-hosted:** accounts, sessions, linked sign-in methods, verifications and sign-in rate limits live in Echo's own Postgres (migration 0008, additive). Sessions last 30 days behind the `echo.session_token` cookie. `GET`/`POST /api/auth/*` is Better Auth's handler.
+- **Sign-in screen:** **Sign in** and **Create account** tabs; email and password (at least 8 characters); name and Teacher or Student when creating. **Continue with Google** appears only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; a first Google sign-in picks a role once on `/welcome` (`POST /api/me/role`).
+- **Sign-out** is one tap from the account menu and Settings; the session row is deleted.
+- **Local versus online:** `docker compose` always uses its bundled Postgres and local disk; `.env` points dev and scripts at it (`127.0.0.1:5433`). Neon's values moved to the git-ignored `.env.neon`; the deployed app reads them from Vercel.
+- **Old guest accounts** stay in the database untouched; nothing can sign into them.
+- **e2e:** every scenario signs up real accounts; a new **accounts** scenario (`npm run e2e:accounts`) covers sign-up, a wrong password, sign-in, sign-out, a duplicate email and choosing a role. `scripts/visual/populate.ts` signs in fixed local accounts (`ms.verma@echo.local`, `aarav@echo.local`, `priya@echo.local`).
+
+### Known gaps
+
+- **No password reset or email verification:** both need an email service. A forgotten password is reset by hand.
+- **Self-hosted sign-in limits** trust `x-forwarded-for`, so a self-hosted server needs a proxy that overwrites it (see DECISIONS).
+
 ## Review fixes wave (2026-11-29)
 
 An external review found that grounded answers, private learning and a recording that reaches students intact broke where components meet. This wave fixes those seams and adds teach-back. The reasons are in [DECISIONS.md](DECISIONS.md#review-fixes-2026-11-29).
@@ -30,7 +48,7 @@ An external review found that grounded answers, private learning and a recording
 
 - **Review findings fixed before hand-off:** finishing without stalled parts now sets them aside so Share works; Retry captions no longer freezes the captioned count; deleting a practice question removes a try committed during the delete; migration 0007 rewrites old uncited answers to the fixed message. The draft banner shows coverage with Retry captions.
 - **e2e:** `npm run e2e:all` passed against a local production build (42 checks, nothing left behind).
-- **Identity:** guest sign-in only; a lost device or cleared cookie is a lost account. Next step: a teacher recovery code.
+- **Identity:** guest sign-in only at the time; real accounts followed (see Accounts above).
 
 ## Real product wave (2026-11-29)
 
@@ -111,7 +129,7 @@ The gaps a real product needs and the Lecture Replay design left out.
 | --- | --- |
 | `npm test` without a database (2026-11-28) | 578 tests in 85 files pass; 128 database-backed tests in 21 files skip |
 | `npm test` with `TEST_DATABASE_URL` | The database suites cover upload and lines, retrieval, my questions, progress, audio chunks, student and teacher lecture lists, the lecture overview, the glossary store, rate limits, and the class, lecture, ownership, discard, progress, ask, outcome, vote, taken-up and preferences routes. Run them on a disposable database before shipping (below). |
-| `npm run e2e:all` against a running server with real keys | Four scenarios (**manage** is described above): **core** (record two fixture parts, end, publish, save progress, ask about a line, still unclear, a second outcome refused, vote, unvote and revote, own-doubt vote refused, taken up twice, the question reads cleared, switch to Hinglish and ask again); **discard** (a draft and its audio deleted, a published lecture refused); **auth** (8 routes refuse signed-out requests, wrong roles get 403, outsiders and foreign lines get 404). Every reply is checked for leaked student ids, and everything created is deleted. |
+| `npm run e2e:all` against a running server with real keys | Five scenarios (**accounts** and **manage** are described above): **core** (record two fixture parts, end, publish, save progress, ask about a line, still unclear, a second outcome refused, vote, unvote and revote, own-doubt vote refused, taken up twice, the question reads cleared, switch to Hinglish and ask again); **discard** (a draft and its audio deleted, a published lecture refused); **auth** (8 routes refuse signed-out requests, wrong roles get 403, outsiders and foreign lines get 404). Every reply is checked for leaked student ids, and everything created is deleted. |
 | Visual checks | `scripts/visual/` screenshots each screen state at 375, 800 and 1280 px against reference shots of the design prototype, on a local `echo_visual` database filled through the real API. The last two commits fixed the differences found for student and teacher screens. See `scripts/visual/README.md`. |
 | Gates before each commit | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` |
 

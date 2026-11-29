@@ -7,11 +7,11 @@ Screens don't fetch their first view through these routes: pages read through `s
 ## Conventions
 
 - **Errors** are `ApiError` (`src/contracts/common.ts`): `{ "error": { "code", "message" } }`. `message` is written for the user and safe to show.
-- **Auth.** The session is the `echo_session` cookie set by `POST /api/session`. A missing or invalid session is 401 `unauthenticated`. In the browser, `callApi` answers a 401 `unauthenticated` from any route except `POST /api/session` by loading `/?expired=1`, unless the caller passes `onSessionExpiry: "report"`; the recorder's chunk uploads do, so a 401 pauses them instead of leaving the page.
+- **Auth.** Better Auth, self-hosted under `/api/auth/*`, sets the `echo.session_token` cookie (`__Secure-` prefixed over HTTPS); sessions are rows in `auth_sessions`. A missing, expired or signed-out session, or an account that hasn't chosen a role yet, is 401 `unauthenticated` on Echo's routes. In the browser, `callApi` answers a 401 `unauthenticated` by loading `/?expired=1`, unless the caller passes `onSessionExpiry: "report"`; the recorder's chunk uploads do, so a 401 pauses them instead of leaving the page. Calls to `/api/auth/*` go through `src/app/auth-api.ts` instead, because Better Auth replies in its own error shape.
 - **Role.** A route for the other role is 403 `forbidden`. The exceptions are `DELETE /api/lectures/[lectureId]` and `PATCH /api/classes/[classId]`, which answer 404 to a student.
 - **Ownership.** "Teacher" below means the teacher of the class; "member" means a student who has joined it. An id that is malformed, unknown, or not visible to the caller is 404 `not_found`; the API never says which.
 - **Students and lectures.** Students see only `published` lectures, and only in classes they joined. While a lecture is unshared, every student route about it, its doubts or questions on it is 404; sharing it again restores them.
-- **Unexpected failures** (every route except `GET /api/health` and `DELETE /api/session`): 503 `database_unavailable` when the database is unreachable, 401 `unauthenticated` (cookie cleared) when the session's user no longer exists, else 500 `internal`. See [ARCHITECTURE.md](ARCHITECTURE.md#error-mapping).
+- **Unexpected failures** (every Echo route except `GET /api/health`): 503 `database_unavailable` when the database is unreachable, else 500 `internal`. See [ARCHITECTURE.md](ARCHITECTURE.md#error-mapping).
 - **Provider keys.** A missing key is 503 `key_not_set` with a message naming the variable; a provider failure is 502 `provider_error`.
 - **Rate limits** return 429 `rate_limited`. Limits are in [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits).
 - **Multipart uploads** must send `Content-Length`; a missing one, or one over the limit, is 413 before the body is read. The audio file may be at most 4,000,000 bytes (`MAX_AUDIO_UPLOAD_BYTES`), below Vercel's request body limit. Accepted types: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg`, `audio/wav`.
@@ -22,8 +22,13 @@ Contracts: `src/contracts/session.ts`, `src/contracts/health.ts`.
 
 | Method | Path | Caller | Request → response | Errors |
 | --- | --- | --- | --- | --- |
-| POST | `/api/session` | Anyone | `SignInRequest` (`name`, `role`, optional `appLanguage` from the sign-in page's language toggle) → `200 SignInResponse`, sets the cookie. Creates a new user on every call. A student's app language starts as `appLanguage`; a teacher's is not stored from it. | 400; 503 |
-| DELETE | `/api/session` | Anyone | → `204`, clears the cookie | |
+| POST | `/api/auth/sign-up/email` | Anyone | Better Auth: `{name, email, password, role, appLanguage}` → `200`, creates the account and signs in. Passwords need 8+ characters. A role that isn't `teacher` or `student` is stored as none; only a student keeps `appLanguage`. | 400 short password or bad email; 422 email taken; 429 |
+| POST | `/api/auth/sign-in/email` | Anyone | Better Auth: `{email, password}` → `200`, sets the cookie | 401 wrong email or password; 429 |
+| POST | `/api/auth/sign-in/social` | Anyone | Better Auth: `{provider: "google", callbackURL, newUserCallbackURL}` → `{url}` to send the browser to. Only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. A new Google account has no role and lands on `/welcome`. | 404 provider not configured |
+| GET | `/api/auth/callback/google` | Google | Better Auth's OAuth callback | |
+| POST | `/api/auth/sign-out` | Signed in | Better Auth → `200`, deletes the session row and clears the cookie | |
+| GET | `/api/auth/get-session` | Anyone | Better Auth → the session and user, or `null` | |
+| POST | `/api/me/role` | Signed in, no role yet | `ChooseRoleRequest` (`role`, optional `appLanguage`, kept only for a student) → `204`. A role is chosen once and never changes. | 400; 401; 409 already has a role |
 | PATCH | `/api/me/preferences` | Student | `UpdatePreferencesRequest` (any non-empty subset of `appLanguage`, `answerLanguage`, `textSize`) → `200 PreferencesResponse` | 400; 403; 404 when the user no longer exists |
 | GET | `/api/health` | Anyone | → `200 HealthResponse`, always 200, `Cache-Control: no-store` | |
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useState, useTransition } from "react";
+import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Role } from "@/contracts/enums";
 import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
@@ -12,9 +12,14 @@ import { signInWithEmail, signUpWithEmail, startGoogleSignIn, type AuthFailure }
 
 export type SignInMode = "sign_in" | "create_account";
 
-type FormState = { error: string | null; name: string; email: string };
+type CredentialField = "email" | "password";
 
-const INITIAL_STATE: FormState = { error: null, name: "", email: "" };
+type Failure = { message: string; field: CredentialField | null };
+
+/** A failure belongs to the mode it was submitted in, so switching modes hides it. */
+type FormState = { failure: (Failure & { mode: SignInMode }) | null; name: string; email: string };
+
+const INITIAL_STATE: FormState = { failure: null, name: "", email: "" };
 
 type SignInFormProps = {
   nameMaxLength: number | undefined;
@@ -24,22 +29,22 @@ type SignInFormProps = {
   next: string | null;
 };
 
-function failureMessage(failure: AuthFailure, shell: Messages["shell"], minPasswordLength: number): string {
+function describeFailure(failure: AuthFailure, shell: Messages["shell"], minPasswordLength: number): Failure {
   switch (failure) {
     case "wrong_credentials":
-      return shell.wrongCredentials;
+      return { message: shell.wrongCredentials, field: "password" };
     case "email_taken":
-      return shell.emailTaken;
+      return { message: shell.emailTaken, field: "email" };
     case "weak_password":
-      return shell.passwordTooShort(minPasswordLength);
+      return { message: shell.passwordTooShort(minPasswordLength), field: "password" };
     case "invalid_email":
-      return shell.invalidEmail;
+      return { message: shell.invalidEmail, field: "email" };
     case "too_many_attempts":
-      return shell.tooManyAttempts;
+      return { message: shell.tooManyAttempts, field: null };
     case "unreachable":
-      return shell.unreachable;
+      return { message: shell.unreachable, field: null };
     case "unexpected":
-      return shell.signInFailed;
+      return { message: shell.signInFailed, field: null };
   }
 }
 
@@ -47,11 +52,13 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
   const { shell } = useMessages();
   const appLanguage = useLanguage();
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<SignInMode>("sign_in");
   const [role, setRole] = useState<Role>("student");
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [isStartingGoogle, startGoogle] = useTransition();
   const passwordHintId = useId();
+  const errorId = useId();
 
   async function submit(_previous: FormState, form: FormData): Promise<FormState> {
     const name = String(form.get("name") ?? "");
@@ -61,11 +68,15 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
       mode === "create_account"
         ? await signUpWithEmail({ name, email, password, role, appLanguage })
         : await signInWithEmail({ email, password });
-    if (!result.ok) return { name, email, error: failureMessage(result.failure, shell, minPasswordLength) };
+    if (!result.ok) {
+      const failure = describeFailure(result.failure, shell, minPasswordLength);
+      if (failure.field) formRef.current?.querySelector<HTMLInputElement>(`input[name="${failure.field}"]`)?.focus();
+      return { name, email, failure: { ...failure, mode } };
+    }
 
     router.replace(next ?? "/");
     router.refresh();
-    return { name, email, error: null };
+    return { name, email, failure: null };
   }
 
   // React resets the form after each action, so the submitted values come back as defaults.
@@ -74,9 +85,9 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
   function continueWithGoogle() {
     setGoogleError(null);
     startGoogle(async () => {
-      const started = await startGoogleSignIn(next ?? "/");
+      const started = await startGoogleSignIn(next ?? "/", appLanguage);
       if (!started.ok) {
-        setGoogleError(failureMessage(started.failure, shell, minPasswordLength));
+        setGoogleError(describeFailure(started.failure, shell, minPasswordLength).message);
         return;
       }
       window.location.assign(started.data.url);
@@ -84,6 +95,12 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
   }
 
   const creating = mode === "create_account";
+  const failure = state.failure?.mode === mode ? state.failure : null;
+
+  function describedBy(field: CredentialField, hintId?: string): string | undefined {
+    const ids = [hintId, failure?.field === field ? errorId : undefined].filter(Boolean);
+    return ids.length > 0 ? ids.join(" ") : undefined;
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -101,20 +118,22 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
       />
       {googleEnabled && (
         <>
-          <Button variant="outline" size={48} pending={isStartingGoogle} onClick={continueWithGoogle}>
-            {shell.continueWithGoogle}
-          </Button>
-          {googleError && (
-            <p role="alert" className="text-14 leading-normal text-danger">
-              {googleError}
-            </p>
-          )}
+          <div className="flex flex-col gap-2">
+            <Button variant="outline" size={48} pending={isStartingGoogle} onClick={continueWithGoogle}>
+              {shell.continueWithGoogle}
+            </Button>
+            {googleError && (
+              <p role="alert" className="text-14 leading-normal text-danger">
+                {googleError}
+              </p>
+            )}
+          </div>
           <p className="flex items-center gap-3 text-13 text-ink-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
             {shell.orWithEmail}
           </p>
         </>
       )}
-      <form action={formAction} className="flex flex-col gap-5">
+      <form ref={formRef} action={formAction} className="flex flex-col gap-5">
         {creating && (
           <TextField
             label={shell.nameLabel}
@@ -132,6 +151,8 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
           required
           autoComplete="email"
           defaultValue={state.email}
+          aria-invalid={failure?.field === "email" || undefined}
+          aria-describedby={describedBy("email")}
         />
         <div className="flex flex-col gap-1.5">
           <TextField
@@ -141,7 +162,8 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
             required
             minLength={creating ? minPasswordLength : undefined}
             autoComplete={creating ? "new-password" : "current-password"}
-            aria-describedby={creating ? passwordHintId : undefined}
+            aria-invalid={failure?.field === "password" || undefined}
+            aria-describedby={describedBy("password", creating ? passwordHintId : undefined)}
           />
           {creating && (
             <p id={passwordHintId} className="text-13 leading-normal text-ink-soft">
@@ -167,9 +189,9 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
             </p>
           </div>
         )}
-        {state.error && (
-          <p role="alert" className="text-14 leading-normal text-danger">
-            {state.error}
+        {failure && (
+          <p id={errorId} role="alert" className="text-14 leading-normal text-danger">
+            {failure.message}
           </p>
         )}
         <Button type="submit" variant="primary" size={48} pending={isPending}>
