@@ -37,7 +37,11 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    if (createdUserIds.length > 0) await getDb().delete(users).where(inArray(users.id, createdUserIds.splice(0)));
+    if (createdUserIds.length === 0) return;
+    await getDb()
+      .delete(rateLimits)
+      .where(inArray(rateLimits.key, createdUserIds.map((userId) => `question:${userId}`)));
+    await getDb().delete(users).where(inArray(users.id, createdUserIds.splice(0)));
   });
 
   afterAll(async () => {
@@ -216,10 +220,99 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     });
   });
 
+  it("returns the question a retried request created with 200, without spending quota again", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.languageModel.complete.mockResolvedValue({
+      ok: true,
+      value: { text: JSON.stringify({ answer: "Stomata are tiny pores on a leaf.", line: "L1" }) },
+    });
+    actAs(student);
+
+    const first = await ask(lectureId, stomataQuestion);
+    const retry = await ask(lectureId, stomataQuestion);
+
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(200);
+    const created = MyQuestionResponse.parse(await first.json()).question;
+    expect(MyQuestionResponse.parse(await retry.json()).question).toEqual(created);
+    expect(adapters.embeddings.embed).toHaveBeenCalledTimes(1);
+    expect(adapters.languageModel.complete).toHaveBeenCalledTimes(1);
+    const [counted] = await getDb().select().from(rateLimits).where(eq(rateLimits.key, `question:${student.userId}`));
+    expect(counted?.count).toBe(1);
+    expect(await getDb().select().from(questions).where(eq(questions.studentId, student.userId))).toHaveLength(1);
+  });
+
+  it("saves one question when the same request arrives twice at once, and returns it to both", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.languageModel.complete.mockResolvedValue({
+      ok: true,
+      value: { text: JSON.stringify({ answer: "Stomata are tiny pores on a leaf.", line: "L1" }) },
+    });
+    actAs(student);
+
+    const responses = await Promise.all([ask(lectureId, stomataQuestion), ask(lectureId, stomataQuestion)]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    const returnedIds = await Promise.all(
+      responses.map(async (response) => MyQuestionResponse.parse(await response.json()).question.id),
+    );
+    const saved = await getDb().select().from(questions).where(eq(questions.studentId, student.userId));
+    expect(saved).toHaveLength(1);
+    expect(returnedIds).toEqual([saved[0]!.id, saved[0]!.id]);
+  });
+
+  it("answers a lecture with no transcript as not covered, without calling embeddings or the model", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    actAs(student);
+
+    const response = await ask(lectureId, stomataQuestion);
+
+    expect(response.status).toBe(201);
+    expect(MyQuestionResponse.parse(await response.json()).question).toMatchObject({
+      citedLine: null,
+      answer: "This isn't in this lecture. You can ask your class about it without your name.",
+    });
+    expect(adapters.embeddings.embed).not.toHaveBeenCalled();
+    expect(adapters.languageModel.complete).not.toHaveBeenCalled();
+  });
+
+  it("stores the fixed not-covered message, not the model's text, for an uncited answer", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.languageModel.complete.mockResolvedValue({
+      ok: true,
+      value: { text: JSON.stringify({ answer: "A black hole is a collapsed star.", line: "L4" }) },
+    });
+    actAs(student);
+
+    const response = await ask(lectureId, { ...stomataQuestion, text: "What is a black hole?" });
+
+    const { question } = MyQuestionResponse.parse(await response.json());
+    const [saved] = await getDb().select().from(questions).where(eq(questions.id, question.id));
+    expect(saved).toMatchObject({
+      answer: "This isn't in this lecture. You can ask your class about it without your name.",
+      citedLineId: null,
+    });
+  });
+
   it("reports a missing Gemini key with 503 key_not_set", async () => {
     const teacher = await createUser("Ms Verma", "teacher");
     const student = await createUser("Aarav", "student");
     const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 0, "Leaves have tiny pores called stomata.");
     adapters.embeddings.embed.mockResolvedValue({ ok: false, reason: "key_not_set", missing: ["GEMINI_API_KEY"] });
     actAs(student);
 

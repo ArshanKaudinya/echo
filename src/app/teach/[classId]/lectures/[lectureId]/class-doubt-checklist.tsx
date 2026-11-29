@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import type { TeacherClassDoubt } from "@/contracts/teacher";
 import { cx } from "@/components/ui/cx";
 import { useMessages } from "@/i18n/i18n-provider";
+import { DoubtLineLink } from "../../doubt-line-link";
 import { isNewDoubt } from "./class-doubt-order";
 import { useClearedToggle } from "./use-cleared-toggle";
 
@@ -23,12 +24,9 @@ export function ClassDoubtChecklist({ doubts }: { doubts: TeacherClassDoubt[] })
       ) : (
         <ul>
           {orderedDoubts.map((doubt) => (
-            <li key={doubt.id}>
+            <li key={doubt.id} className="flex flex-col gap-1 border-t border-row-line py-3">
               <label
-                className={cx(
-                  "flex cursor-pointer items-center gap-3 border-t border-row-line py-3",
-                  doubt.cleared ? "text-ink-faint" : "text-ink",
-                )}
+                className={cx("flex cursor-pointer items-center gap-3", doubt.cleared ? "text-ink-faint" : "text-ink")}
               >
                 <span className="relative grid size-6 shrink-0 place-items-center">
                   <input
@@ -52,6 +50,9 @@ export function ClassDoubtChecklist({ doubts }: { doubts: TeacherClassDoubt[] })
                   </span>
                 </span>
               </label>
+              {doubt.line && (
+                <DoubtLineLink line={doubt.line} href={`?view=transcript&line=${doubt.line.id}`} className="ml-9" />
+              )}
             </li>
           ))}
         </ul>

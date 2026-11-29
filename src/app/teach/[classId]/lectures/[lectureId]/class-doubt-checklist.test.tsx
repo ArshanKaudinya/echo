@@ -125,6 +125,61 @@ describe("ClassDoubtChecklist", () => {
     renderChecklist([]);
 
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getByText(/Doubts students mark “still unclear” show up here/)).toBeDefined();
+    expect(screen.getByText(/Doubts students ask the class, without their names, show up here/)).toBeDefined();
+  });
+
+  it("shows the moment each doubt is about and links it to that line in the transcript", () => {
+    renderChecklist([
+      {
+        id: "d1",
+        text: "Why do leaves need stomata?",
+        line: { id: "line-7", startMs: 90_000, text: "Leaves have tiny pores called stomata." },
+        voteCount: 3,
+        cleared: false,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    const link = screen.getByRole("link", { name: "1:30 Leaves have tiny pores called stomata." });
+    expect(link.getAttribute("href")).toBe("?view=transcript&line=line-7");
+  });
+
+  it("tells apart two identical doubts asked about different lines", () => {
+    renderChecklist([
+      {
+        id: "d1",
+        text: "Explain this simply",
+        line: { id: "line-pores", startMs: 40_000, text: "Leaves have tiny pores called stomata." },
+        voteCount: 2,
+        cleared: false,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: "d2",
+        text: "Explain this simply",
+        line: { id: "line-sun", startMs: 754_000, text: "Chlorophyll traps sunlight to make food." },
+        voteCount: 1,
+        cleared: false,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "✓Explain this simply2 votes0:40 Leaves have tiny pores called stomata.",
+      "✓Explain this simply1 vote12:34 Chlorophyll traps sunlight to make food.",
+    ]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "?view=transcript&line=line-pores",
+      "?view=transcript&line=line-sun",
+    ]);
+  });
+
+  it("shows no moment for a doubt whose line is gone", () => {
+    renderChecklist([
+      { id: "d1", text: "What is a black hole?", line: null, voteCount: 1, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

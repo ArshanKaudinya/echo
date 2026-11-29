@@ -38,7 +38,7 @@ export function buildLineAnswerRequest(
       "- Reuse the teacher's own examples where possible.",
       "- Do not greet the student; answer directly.",
       `- Set "line" to the label of the one line that best answers the question.`,
-      `- If the lines do not cover the question, say so kindly, suggest asking the teacher in class, and set "line" to null.`,
+      `- If the lines do not answer the question, set "line" to null and "answer" to "". Echo then tells the student it is not in this lecture.`,
     ].join("\n"),
     messages: [
       {

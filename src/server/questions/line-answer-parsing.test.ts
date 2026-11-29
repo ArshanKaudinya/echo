@@ -11,45 +11,35 @@ describe("parseLineAnswer", () => {
     const raw = JSON.stringify({ answer: " Stomata are tiny pores on leaves. ", line: "L2" });
 
     expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({
-      kind: "answered",
+      kind: "cited",
       text: "Stomata are tiny pores on leaves.",
       line: "line two",
     });
   });
 
-  it("treats a null line as no cited line", () => {
+  it("calls a null line not covered and drops the model's text", () => {
     const raw = JSON.stringify({ answer: "The lecture doesn't cover this. Ask in class!", line: null });
 
-    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({
-      kind: "answered",
-      text: "The lecture doesn't cover this. Ask in class!",
-      line: null,
-    });
+    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
   });
 
-  it("treats an unknown label as no cited line", () => {
+  it("calls a label that names none of the given lines not covered, never a citation", () => {
     const raw = JSON.stringify({ answer: "Stomata are tiny pores.", line: "L9" });
 
-    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "answered", text: "Stomata are tiny pores.", line: null });
+    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
   });
 
-  it("treats a missing or non-string line as no cited line", () => {
-    expect(parseLineAnswer(JSON.stringify({ answer: "Pores." }), LINES_BY_LABEL)).toEqual({
-      kind: "answered",
-      text: "Pores.",
-      line: null,
-    });
+  it("calls a missing or non-string line not covered", () => {
+    expect(parseLineAnswer(JSON.stringify({ answer: "Pores." }), LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
     expect(parseLineAnswer(JSON.stringify({ answer: "Pores.", line: 1 }), LINES_BY_LABEL)).toEqual({
-      kind: "answered",
-      text: "Pores.",
-      line: null,
+      kind: "not_covered",
     });
   });
 
   it("tolerates text around the JSON object", () => {
     const raw = 'Here you go:\n```json\n{"answer": "Tiny pores.", "line": "L1"}\n```';
 
-    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "answered", text: "Tiny pores.", line: "line one" });
+    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "cited", text: "Tiny pores.", line: "line one" });
   });
 
   it("calls a reply that is not JSON malformed", () => {
@@ -57,7 +47,7 @@ describe("parseLineAnswer", () => {
     expect(parseLineAnswer('{"answer": "Tiny pores.", "line": ', LINES_BY_LABEL)).toEqual({ kind: "malformed" });
   });
 
-  it("calls a reply without an answer, or with an empty one, malformed", () => {
+  it("calls a reply without an answer, or a citation with an empty one, malformed", () => {
     expect(parseLineAnswer(JSON.stringify({ line: "L1" }), LINES_BY_LABEL)).toEqual({ kind: "malformed" });
     expect(parseLineAnswer(JSON.stringify({ answer: "  ", line: "L1" }), LINES_BY_LABEL)).toEqual({ kind: "malformed" });
   });

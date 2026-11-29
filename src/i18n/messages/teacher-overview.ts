@@ -1,9 +1,10 @@
 import type { Catalog } from "../catalog";
 
 const en = {
-  stuckHeading: "Where students got stuck",
-  stuckTableMinute: "Minute",
-  stuckTableQuestionsAsked: "Questions asked",
+  asksChartHeading: "Questions by minute",
+  asksChartNote: "Questions students asked about each minute. Bars are smoothed across neighbouring minutes.",
+  asksTableMinute: "Minute",
+  asksTableCount: "Questions asked",
   minuteRange: (start: number) => `Minute ${start}–${start + 1}`,
   axisLastMinute: (minutes: number) => `${minutes} min`,
   noDoubtsYet: "No doubts on this lecture yet.",
@@ -13,16 +14,17 @@ const en = {
   takenUpInClass: "Taken up in class",
   votes: (count: number) => (count === 1 ? "1 vote" : `${count} votes`),
   newSuffix: " · new",
-  checklistEmpty: "Nothing yet. Doubts students mark “still unclear” show up here, ranked by anonymous votes.",
+  checklistEmpty: "Nothing yet. Doubts students ask the class, without their names, show up here, ranked by votes.",
   clearedToggleFailed: "Couldn’t update that doubt. Try again.",
 };
 
 export const teacherOverviewMessages: Catalog<typeof en> = {
   en,
   hi: {
-    stuckHeading: "छात्र कहाँ अटके",
-    stuckTableMinute: "मिनट",
-    stuckTableQuestionsAsked: "पूछे गए सवाल",
+    asksChartHeading: "हर मिनट के सवाल",
+    asksChartNote: "लेक्चर के हर मिनट पर छात्रों ने कितने सवाल पूछे। बार में आस-पास के मिनट भी थोड़े जोड़े गए हैं।",
+    asksTableMinute: "मिनट",
+    asksTableCount: "पूछे गए सवाल",
     minuteRange: (start: number) => `मिनट ${start}–${start + 1}`,
     axisLastMinute: (minutes: number) => `${minutes} मिनट`,
     noDoubtsYet: "इस लेक्चर पर अभी तक कोई डाउट नहीं।",
@@ -32,8 +34,7 @@ export const teacherOverviewMessages: Catalog<typeof en> = {
     takenUpInClass: "क्लास में लिया गया",
     votes: (count: number) => `${count} वोट`,
     newSuffix: " · नया",
-    checklistEmpty:
-      "अभी कुछ नहीं। जिन डाउट को छात्र “अभी भी समझ नहीं आया” मार्क करते हैं, वे यहाँ बिना नाम के वोटों के हिसाब से दिखते हैं।",
+    checklistEmpty: "अभी कुछ नहीं। छात्र बिना नाम के जो डाउट क्लास से पूछते हैं, वे यहाँ वोटों के हिसाब से दिखते हैं।",
     clearedToggleFailed: "यह डाउट अपडेट नहीं हो सका। फिर से कोशिश करें।",
   },
 };

@@ -14,8 +14,8 @@ import {
   type AskAboutLectureFailure,
   type AskAboutLectureOutcome,
 } from "@/server/questions/ask-about-lecture";
-import { findLinesAround, findNearestLectureLines } from "@/server/questions/lecture-retrieval";
-import { saveLectureQuestion } from "@/server/questions/my-questions";
+import { findLinesAround, findNearestLectureLines, lectureHasLines } from "@/server/questions/lecture-retrieval";
+import { findMyQuestionByRequest, saveLectureQuestion } from "@/server/questions/my-questions";
 import { findPreferences } from "@/server/users/preferences";
 
 export const maxDuration = 60;
@@ -40,6 +40,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     const [lecture, preferences] = await Promise.all([findLecture(lectureId, user), findPreferences(user.userId)]);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
+    const retried = await findMyQuestionByRequest(user.userId, body.data.requestId);
+    if (retried) return Response.json({ question: retried } satisfies MyQuestionResponse);
+
     const limited = await enforceRateLimit("question", user.userId);
     if (limited) return limited;
 
@@ -57,7 +60,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
   }
 
   const response = outcome.ok
-    ? Response.json({ question: outcome.question } satisfies MyQuestionResponse, { status: 201 })
+    ? Response.json({ question: outcome.question } satisfies MyQuestionResponse, { status: outcome.created ? 201 : 200 })
     : failureResponseFor(outcome.failure);
   response.headers.set("Server-Timing", serverTiming(performance.now() - startedAt));
   return response;
@@ -104,9 +107,11 @@ function timedDependencies(): { deps: AskAboutLectureDependencies; serverTiming(
     deps: {
       embeddings: { embed: timed("embed", embeddings.embed.bind(embeddings)) },
       languageModel: { complete: timed("llm", languageModel.complete.bind(languageModel)) },
+      lectureHasLines: timed("retrieve", lectureHasLines),
       findNearestLectureLines: timed("retrieve", findNearestLectureLines),
       findLinesAround: timed("retrieve", findLinesAround),
       saveLectureQuestion,
+      findMyQuestionByRequest,
     },
     serverTiming: (totalMs) => formatServerTiming({ ...durationsMs, total: totalMs }),
   };

@@ -4,22 +4,23 @@ import type { LineRef, TranscriptLine } from "@/contracts/lines";
 import type { MyQuestion } from "@/contracts/student";
 import { parseLineAnswer } from "./line-answer-parsing";
 import { buildLineAnswerRequest, labelLines } from "./line-prompt";
-import type { LectureQuestionEntry } from "./my-questions";
+import type { LectureQuestionEntry, SaveLectureQuestionResult } from "./my-questions";
 
-/** What the student reads when the lecture has no transcript to answer from, so no model call can help. */
-const NOTHING_TO_ANSWER_FROM: Record<AnswerLanguage, string> = {
-  en: "I couldn't find this in the lecture. Mark it as still unclear and your teacher can take it up in class.",
-  hinglish:
-    "Yeh mujhe lecture mein nahi mila. Ise still unclear mark karo, tumhare teacher class mein samjha denge.",
-  hi: "यह मुझे लेक्चर में नहीं मिला। इसे “अभी भी समझ नहीं आया” पर मार्क करो, तुम्हारे टीचर इसे क्लास में समझा देंगे।",
+/** Saved as the answer whenever no line of the lecture answers the question, in place of anything the model wrote. */
+const NOT_IN_THIS_LECTURE: Record<AnswerLanguage, string> = {
+  en: "This isn't in this lecture. You can ask your class about it without your name.",
+  hinglish: "Yeh is lecture mein nahi hai. Tum apni class se bina naam bataye pooch sakte ho.",
+  hi: "यह इस लेक्चर में नहीं है। तुम अपनी क्लास से बिना नाम बताए पूछ सकते हो।",
 };
 
 export interface AskAboutLectureDependencies {
   embeddings: Pick<Embeddings, "embed">;
   languageModel: Pick<LanguageModel, "complete">;
+  lectureHasLines(lectureId: string): Promise<boolean>;
   findNearestLectureLines(lectureId: string, queryEmbedding: readonly number[]): Promise<TranscriptLine[]>;
   findLinesAround(lectureId: string, lineId: string): Promise<TranscriptLine[]>;
-  saveLectureQuestion(entry: LectureQuestionEntry): Promise<{ id: string; createdAt: string }>;
+  saveLectureQuestion(entry: LectureQuestionEntry): Promise<SaveLectureQuestionResult>;
+  findMyQuestionByRequest(studentId: string, requestId: string): Promise<MyQuestion | null>;
 }
 
 export interface AskAboutLectureInput {
@@ -39,7 +40,14 @@ export type AskAboutLectureFailure =
   | { reason: "key_not_set"; service: AiService; missing: readonly string[] }
   | { reason: "provider_error"; service: AiService; message: string };
 
-export type AskAboutLectureOutcome = { ok: true; question: MyQuestion } | { ok: false; failure: AskAboutLectureFailure };
+/** `created` is false when the request id was already used, and the question it created is returned instead. */
+export type AskAboutLectureOutcome =
+  | { ok: true; question: MyQuestion; created: boolean }
+  | { ok: false; failure: AskAboutLectureFailure };
+
+type LectureAnswer = { kind: "cited"; text: string; line: TranscriptLine } | { kind: "not_covered" };
+
+const NOT_COVERED: LectureAnswer = { kind: "not_covered" };
 
 export async function askAboutLecture(
   deps: AskAboutLectureDependencies,
@@ -49,17 +57,9 @@ export async function askAboutLecture(
   const contextLine = contextLines.find((line) => line.id === input.contextLineId) ?? null;
   if (input.contextLineId && !contextLine) return failed({ reason: "context_line_not_found" });
 
-  const embedded = await deps.embeddings.embed([input.finalText], "query");
-  if (!embedded.ok) return failed(fromAdapter("embeddings", embedded));
-  const queryEmbedding = embedded.value[0];
-  if (!queryEmbedding) {
-    return failed({ reason: "provider_error", service: "embeddings", message: "No embedding was returned." });
-  }
-
-  const nearestLines = await deps.findNearestLectureLines(input.lecture.id, queryEmbedding);
-  const lines = inTimeOrder([...nearestLines, ...contextLines]);
-
-  const save = async (answer: string, citedLine: TranscriptLine | null): Promise<AskAboutLectureOutcome> => {
+  const save = async (answer: LectureAnswer): Promise<AskAboutLectureOutcome> => {
+    const citedLine = answer.kind === "cited" ? answer.line : null;
+    const answerText = answer.kind === "cited" ? answer.text : NOT_IN_THIS_LECTURE[input.answerLanguage];
     const saved = await deps.saveLectureQuestion({
       classId: input.lecture.classId,
       lectureId: input.lecture.id,
@@ -67,27 +67,45 @@ export async function askAboutLecture(
       requestId: input.requestId,
       heardText: input.heardText,
       finalText: input.finalText,
-      answer,
+      answer: answerText,
       contextLineId: contextLine?.id ?? null,
       citedLineId: citedLine?.id ?? null,
     });
-    return {
-      ok: true,
-      question: {
-        id: saved.id,
-        lectureId: input.lecture.id,
-        text: input.finalText,
-        contextLine: contextLine && lineRef(contextLine),
-        citedLine: citedLine && lineRef(citedLine),
-        answer,
-        status: "answered",
-        sharedWithClass: false,
-        createdAt: saved.createdAt,
-      },
-    };
+    switch (saved.kind) {
+      case "context_line_missing":
+        return failed({ reason: "context_line_not_found" });
+      case "cited_line_missing":
+        return save(NOT_COVERED);
+      case "duplicate_request": {
+        const existing = await deps.findMyQuestionByRequest(input.studentId, input.requestId);
+        if (!existing) throw new Error(`Request ${input.requestId} already created a question the student can't see.`);
+        return { ok: true, question: existing, created: false };
+      }
+      case "saved":
+        return {
+          ok: true,
+          created: true,
+          question: {
+            id: saved.id,
+            lectureId: input.lecture.id,
+            text: input.finalText,
+            contextLine: contextLine && lineRef(contextLine),
+            citedLine: citedLine && lineRef(citedLine),
+            answer: answerText,
+            status: "answered",
+            sharedWithClass: false,
+            createdAt: saved.createdAt,
+          },
+        };
+    }
   };
 
-  if (lines.length === 0) return save(NOTHING_TO_ANSWER_FROM[input.answerLanguage], null);
+  if (!contextLine && !(await deps.lectureHasLines(input.lecture.id))) return save(NOT_COVERED);
+
+  const nearest = await findNearestLines(deps, input, { canFallBackToContext: contextLine !== null });
+  if (!nearest.ok) return failed(nearest.failure);
+  const lines = inTimeOrder([...nearest.lines, ...contextLines]);
+  if (lines.length === 0) return save(NOT_COVERED);
 
   const linesByLabel = labelLines(lines);
   const contextLabel = [...linesByLabel].find(([, line]) => line.id === contextLine?.id)?.[0] ?? null;
@@ -112,7 +130,37 @@ export async function askAboutLecture(
       message: `Unreadable line answer: ${completion.value.text.slice(0, 200)}`,
     });
   }
-  return save(parsed.text, parsed.line);
+  return save(parsed);
+}
+
+type NearestLines = { ok: true; lines: TranscriptLine[] } | { ok: false; failure: AskAboutLectureFailure };
+
+/** When search fails but the student asked from a line, the lines around it are still enough to answer from. */
+async function findNearestLines(
+  deps: AskAboutLectureDependencies,
+  input: AskAboutLectureInput,
+  { canFallBackToContext }: { canFallBackToContext: boolean },
+): Promise<NearestLines> {
+  const contextOnly = (cause: string): NearestLines => {
+    console.warn(`[questions] ${cause}; answering from the lines around the asked line only`);
+    return { ok: true, lines: [] };
+  };
+
+  const embedded = await deps.embeddings.embed([input.finalText], "query");
+  const queryEmbedding = embedded.ok ? embedded.value[0] : undefined;
+  if (!queryEmbedding) {
+    const failure: AskAboutLectureFailure = embedded.ok
+      ? { reason: "provider_error", service: "embeddings", message: "No embedding was returned." }
+      : fromAdapter("embeddings", embedded);
+    return canFallBackToContext ? contextOnly(`embedding failed (${failure.reason})`) : { ok: false, failure };
+  }
+
+  try {
+    return { ok: true, lines: await deps.findNearestLectureLines(input.lecture.id, queryEmbedding) };
+  } catch (error) {
+    if (!canFallBackToContext) throw error;
+    return contextOnly(`vector search failed (${error instanceof Error ? error.message : String(error)})`);
+  }
 }
 
 function inTimeOrder(lines: readonly TranscriptLine[]): TranscriptLine[] {

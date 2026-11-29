@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuestionStatus } from "@/contracts/enums";
 import type { SessionUser } from "@/contracts/session";
@@ -144,9 +144,9 @@ describe.skipIf(!testDatabaseUrl)("PATCH /api/questions/[questionId] against a r
     expect(await getDb().select().from(doubts).where(eq(doubts.questionId, questionId))).toEqual([]);
   });
 
-  it("marks a still-unclear question unclear and adds exactly one class doubt for it", async () => {
+  it("marks a still-unclear question unclear privately, without adding a class doubt", async () => {
     const student = await createUser("Aarav", "student");
-    const { classId, lectureId, lineId, questionId } = await answeredQuestion(student);
+    const { lineId, questionId } = await answeredQuestion(student);
     actAs(student);
 
     const response = await rate(questionId, { outcome: "still_unclear" });
@@ -156,18 +156,9 @@ describe.skipIf(!testDatabaseUrl)("PATCH /api/questions/[questionId] against a r
       id: questionId,
       status: "unclear",
       citedLine: { id: lineId },
+      sharedWithClass: false,
     });
-    const created = await getDb().select().from(doubts).where(eq(doubts.questionId, questionId));
-    expect(created).toHaveLength(1);
-    expect(created[0]).toMatchObject({
-      classId,
-      lectureId,
-      questionId,
-      citedLineId: lineId,
-      authorId: student.userId,
-      text: "Why do leaves need stomata?",
-      clearedAt: null,
-    });
+    expect(await getDb().select().from(doubts).where(eq(doubts.questionId, questionId))).toEqual([]);
   });
 
   it("refuses a second rating with 409 and keeps the first", async () => {
@@ -185,7 +176,7 @@ describe.skipIf(!testDatabaseUrl)("PATCH /api/questions/[questionId] against a r
     expect(question?.status).toBe("unclear");
   });
 
-  it("lets only one of two simultaneous still-unclear ratings through, adding one doubt", async () => {
+  it("lets only one of two simultaneous still-unclear ratings through", async () => {
     const student = await createUser("Aarav", "student");
     const { questionId } = await answeredQuestion(student);
     actAs(student);
@@ -196,7 +187,8 @@ describe.skipIf(!testDatabaseUrl)("PATCH /api/questions/[questionId] against a r
     ]);
 
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
-    expect(await getDb().select().from(doubts).where(eq(doubts.questionId, questionId))).toHaveLength(1);
+    const [question] = await getDb().select().from(questions).where(eq(questions.id, questionId));
+    expect(question?.status).toBe("unclear");
   });
 
   it("refuses to rate a question that is already resolved with 409", async () => {
@@ -206,5 +198,44 @@ describe.skipIf(!testDatabaseUrl)("PATCH /api/questions/[questionId] against a r
 
     expect((await rate(questionId, { outcome: "still_unclear" })).status).toBe(409);
     expect(await getDb().select().from(doubts).where(eq(doubts.questionId, questionId))).toEqual([]);
+  });
+
+  it("refuses a student who has left the class with 404 and leaves the question unchanged", async () => {
+    const student = await createUser("Aarav", "student");
+    const { classId, questionId } = await answeredQuestion(student);
+    await getDb()
+      .delete(memberships)
+      .where(and(eq(memberships.classId, classId), eq(memberships.userId, student.userId)));
+    actAs(student);
+
+    const response = await rate(questionId, { outcome: "understood" });
+
+    expect(response.status).toBe(404);
+    const [question] = await getDb().select().from(questions).where(eq(questions.id, questionId));
+    expect(question?.status).toBe("answered");
+  });
+
+  it("lets a student who rejoined the class rate their question again", async () => {
+    const student = await createUser("Aarav", "student");
+    const { classId, questionId } = await answeredQuestion(student);
+    await getDb()
+      .delete(memberships)
+      .where(and(eq(memberships.classId, classId), eq(memberships.userId, student.userId)));
+    await getDb().insert(memberships).values({ classId, userId: student.userId });
+    actAs(student);
+
+    const response = await rate(questionId, { outcome: "understood" });
+
+    expect(response.status).toBe(200);
+    expect(MyQuestionResponse.parse(await response.json()).question).toMatchObject({ id: questionId, status: "resolved" });
+  });
+
+  it("hides a question about a lecture that is no longer shared with 404", async () => {
+    const student = await createUser("Aarav", "student");
+    const { lectureId, questionId } = await answeredQuestion(student);
+    await getDb().update(lectures).set({ status: "draft" }).where(eq(lectures.id, lectureId));
+    actAs(student);
+
+    expect((await rate(questionId, { outcome: "understood" })).status).toBe(404);
   });
 });

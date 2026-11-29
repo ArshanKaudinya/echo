@@ -9,6 +9,7 @@ import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
 import { findAccessibleClass } from "@/server/classes/access";
 import { findLecture } from "@/server/lectures/lectures";
+import { getTeacherPracticeSummary } from "@/server/practice/practice-questions";
 import { getLectureOverview } from "@/server/teacher/lecture-overview";
 import { listTeacherLectures } from "@/server/teacher/teacher-lectures";
 import { LectureListColumn } from "../../lecture-list-column";
@@ -55,11 +56,12 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
   if (user.role !== "teacher") redirect("/");
   if (!Id.safeParse(classId).success || !Id.safeParse(lectureId).success) notFound();
 
-  const [taughtClass, overview, lectures, language] = await Promise.all([
+  const [taughtClass, overview, lectures, language, practiceSummary] = await Promise.all([
     findAccessibleClass(classId, user),
     getLectureOverview(lectureId),
     listTeacherLectures(classId),
     viewerLanguage(user),
+    getTeacherPracticeSummary(lectureId),
   ]);
   if (!taughtClass || overview?.lecture.classId !== classId) notFound();
 
@@ -107,7 +109,7 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
           )}
           <LectureViewTabs lecturePath={lecturePath} view={view} />
           {view === "overview" ? (
-            <OverviewTab overview={overview} />
+            <OverviewTab overview={overview} practiceSummary={practiceSummary} />
           ) : (
             <TeacherTranscript
               lines={overview.lines}

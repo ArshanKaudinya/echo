@@ -1,10 +1,10 @@
 import "server-only";
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LineRef } from "@/contracts/lines";
 import type { MyQuestion, MyQuestionListItem } from "@/contracts/student";
 import { getDb } from "@/db/client";
-import { doubts, lectures, questions, transcriptLines } from "@/db/schema";
+import { doubts, lectures, memberships, questions, transcriptLines } from "@/db/schema";
 
 export interface LectureQuestionEntry {
   classId: string;
@@ -18,13 +18,38 @@ export interface LectureQuestionEntry {
   citedLineId: string | null;
 }
 
-export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<{ id: string; createdAt: string }> {
-  const [row] = await getDb()
-    .insert(questions)
-    .values({ ...entry, status: "answered" })
-    .returning({ id: questions.id, createdAt: questions.createdAt });
-  if (!row) throw new Error("Inserting a question returned no row.");
-  return { id: row.id, createdAt: row.createdAt.toISOString() };
+export type SaveLectureQuestionResult =
+  | { kind: "saved"; id: string; createdAt: string }
+  | { kind: "duplicate_request" }
+  | { kind: "context_line_missing" }
+  | { kind: "cited_line_missing" };
+
+/**
+ * Locks the referenced lines so they can't be deleted before the insert commits; a line already gone is reported
+ * instead of failing the foreign key. A request id the student already used inserts nothing.
+ */
+export async function saveLectureQuestion(entry: LectureQuestionEntry): Promise<SaveLectureQuestionResult> {
+  return getDb().transaction(async (tx) => {
+    const referencedLineIds = [entry.contextLineId, entry.citedLineId].filter((lineId) => lineId !== null);
+    const presentLines =
+      referencedLineIds.length === 0
+        ? []
+        : await tx
+            .select({ id: transcriptLines.id })
+            .from(transcriptLines)
+            .where(inArray(transcriptLines.id, referencedLineIds))
+            .for("key share");
+    const isPresent = (lineId: string | null) => lineId === null || presentLines.some((line) => line.id === lineId);
+    if (!isPresent(entry.contextLineId)) return { kind: "context_line_missing" };
+    if (!isPresent(entry.citedLineId)) return { kind: "cited_line_missing" };
+
+    const [row] = await tx
+      .insert(questions)
+      .values({ ...entry, status: "answered" })
+      .onConflictDoNothing({ target: [questions.studentId, questions.requestId] })
+      .returning({ id: questions.id, createdAt: questions.createdAt });
+    return row ? { kind: "saved", id: row.id, createdAt: row.createdAt.toISOString() } : { kind: "duplicate_request" };
+  });
 }
 
 /** The student's questions about shared lectures, newest first; questions from before lectures are left out. */
@@ -44,12 +69,18 @@ export async function findMyQuestion(questionId: string, studentId: string): Pro
   return row ? toMyQuestion(row) : null;
 }
 
+export async function findMyQuestionByRequest(studentId: string, requestId: string): Promise<MyQuestion | null> {
+  const [row] = await selectMyQuestions(studentId, eq(questions.requestId, requestId));
+  return row ? toMyQuestion(row) : null;
+}
+
 const contextLines = alias(transcriptLines, "context_line");
 const citedLines = alias(transcriptLines, "cited_line");
 
 /**
  * The inner join on lectures leaves out questions asked before questions were tied to a lecture. Questions about a
- * lecture the teacher stopped sharing are hidden until it is shared again.
+ * lecture the teacher stopped sharing are hidden until it is shared again, and questions in a class the student left
+ * until they rejoin.
  */
 function selectMyQuestions(studentId: string, condition: SQL | undefined) {
   return getDb()
@@ -72,6 +103,7 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
     })
     .from(questions)
     .innerJoin(lectures, eq(lectures.id, questions.lectureId))
+    .innerJoin(memberships, and(eq(memberships.classId, questions.classId), eq(memberships.userId, studentId)))
     .leftJoin(contextLines, eq(contextLines.id, questions.contextLineId))
     .leftJoin(citedLines, eq(citedLines.id, questions.citedLineId))
     .leftJoin(doubts, eq(doubts.questionId, questions.id))

@@ -106,7 +106,7 @@ describe("buildLineAnswerRequest", () => {
     expect(request.instructions).toContain("in Hindi (Devanagari script)");
   });
 
-  it("follows the answer contract: short, the teacher's examples, a kind not-covered reply", () => {
+  it("follows the answer contract: short, the teacher's examples, no free text when not covered", () => {
     const request = buildLineAnswerRequest(
       { lectureTopic: "Nutrition in Plants", question: "What are stomata?", contextLabel: null, answerLanguage: "en" },
       labelLines([STOMATA_LINE]),
@@ -114,7 +114,7 @@ describe("buildLineAnswerRequest", () => {
 
     expect(request.instructions).toContain("2-3 short sentences a 12-year-old understands");
     expect(request.instructions).toContain("Reuse the teacher's own examples");
-    expect(request.instructions).toContain("say so kindly, suggest asking the teacher in class");
+    expect(request.instructions).toContain('set "line" to null and "answer" to ""');
   });
 
   it("caps the reply and constrains the cited line to the given labels or null", () => {

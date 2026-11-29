@@ -1,5 +1,5 @@
 import "server-only";
-import { cosineDistance, sql } from "drizzle-orm";
+import { cosineDistance, eq, sql } from "drizzle-orm";
 import { RETRIEVAL_TOP_K } from "@/contracts/enums";
 import type { TranscriptLine } from "@/contracts/lines";
 import { getDb } from "@/db/client";
@@ -43,6 +43,15 @@ export async function findNearestLectureLines(
     order by ${transcriptLines.startMs}, ${transcriptLines.id}
   `);
   return rows.map(toTranscriptLine);
+}
+
+export async function lectureHasLines(lectureId: string): Promise<boolean> {
+  const [line] = await getDb()
+    .select({ id: transcriptLines.id })
+    .from(transcriptLines)
+    .where(eq(transcriptLines.lectureId, lectureId))
+    .limit(1);
+  return line !== undefined;
 }
 
 /** The line and up to CONTEXT_LINE_RADIUS lines either side of it, in time order; empty when the line is not in the lecture. */

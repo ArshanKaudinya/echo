@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { LectureStatus } from "@/contracts/enums";
 import { OpenClassDoubt } from "@/contracts/teacher";
 import { getDb, getPool } from "@/db/client";
-import { classes, doubtVotes, doubts, lectures, memberships, users } from "@/db/schema";
+import { classes, doubtVotes, doubts, lectures, memberships, segments, transcriptLines, users } from "@/db/schema";
 import { listOpenClassDoubts } from "./open-class-doubts";
 import { listTeacherClassCards } from "./teacher-class-cards";
 
@@ -68,6 +68,51 @@ describe.skipIf(!testDatabaseUrl)("listOpenClassDoubts against a real database",
   async function vote(doubtId: string, userId: string) {
     await getDb().insert(doubtVotes).values({ doubtId, userId });
   }
+
+  async function createLine(lectureId: string, startMs: number, text: string): Promise<string> {
+    const [segment] = await getDb()
+      .insert(segments)
+      .values({
+        lectureId,
+        position: startMs,
+        startMs,
+        endMs: startMs + 5_000,
+        text,
+        transcription: "transcribed",
+        audioPath: `lectures/${lectureId}/${startMs}.webm`,
+      })
+      .returning({ id: segments.id });
+    const [line] = await getDb()
+      .insert(transcriptLines)
+      .values({ lectureId, segmentId: segment!.id, startMs, endMs: startMs + 5_000, text })
+      .returning({ id: transcriptLines.id });
+    return line!.id;
+  }
+
+  it("shows the line a doubt was asked from, else the line Echo answered from", async () => {
+    const teacherId = await createUser("Ms Verma", "teacher");
+    const classId = await createClass(teacherId, "7-B");
+    const plants = await createLecture(classId, "Nutrition in Plants", "published");
+    const authorId = await joinedStudent(classId, "Aarav");
+    const pores = await createLine(plants, 40_000, "Leaves have tiny pores called stomata.");
+    const gases = await createLine(plants, 45_000, "Air goes in and out through them.");
+    const [askedFrom] = await getDb()
+      .insert(doubts)
+      .values({ classId, lectureId: plants, authorId, text: "Explain this simply", contextLineId: gases, citedLineId: pores })
+      .returning({ id: doubts.id });
+    const [answeredFrom] = await getDb()
+      .insert(doubts)
+      .values({ classId, lectureId: plants, authorId, text: "Explain this simply", citedLineId: pores })
+      .returning({ id: doubts.id });
+
+    const listed = await listOpenClassDoubts(classId);
+    const lineOf = Object.fromEntries(listed.map((doubt) => [doubt.id, doubt.line]));
+
+    expect(lineOf).toEqual({
+      [askedFrom!.id]: { id: gases, startMs: 45_000, text: "Air goes in and out through them." },
+      [answeredFrom!.id]: { id: pores, startMs: 40_000, text: "Leaves have tiny pores called stomata." },
+    });
+  });
 
   it("lists open doubts on shared lectures with their lecture, most votes first, then newest", async () => {
     const teacherId = await createUser("Mrs Iyer", "teacher");

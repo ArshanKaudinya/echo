@@ -10,7 +10,7 @@ const toneClass: Record<StuckTone, string> = {
   low: "bg-line",
 };
 
-type StuckChartProps = { stuckByMinute: number[]; durationMs: number };
+type StuckChartProps = { stuckByMinute: number[]; asksByMinute: number[]; durationMs: number };
 
 function axisLabels(axis: StuckAxis, lastMinuteLabel: (minutes: number) => string): string[] {
   if (axis.unit === "clock") return axis.ticksMs.map(formatClock);
@@ -18,7 +18,7 @@ function axisLabels(axis: StuckAxis, lastMinuteLabel: (minutes: number) => strin
   return axis.ticks.map((minutes, index) => (index === lastIndex ? lastMinuteLabel(minutes) : String(minutes)));
 }
 
-export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
+export function StuckChart({ stuckByMinute, asksByMinute, durationMs }: StuckChartProps) {
   const copy = getMessages("en").teacherOverview;
   const headingId = useId();
   const max = Math.max(0, ...stuckByMinute);
@@ -26,9 +26,12 @@ export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
-      <h2 id={headingId} className="text-17 font-semibold">
-        {copy.stuckHeading}
-      </h2>
+      <div className="flex flex-col gap-1">
+        <h2 id={headingId} className="text-17 font-semibold">
+          {copy.asksChartHeading}
+        </h2>
+        <p className="text-14 leading-normal text-ink-soft">{copy.asksChartNote}</p>
+      </div>
       {stuckByMinute.length > 0 && (
         <div aria-hidden="true" className="flex flex-col gap-2.5">
           <div className="flex h-24 items-end gap-0.75 border-b border-line pb-1">
@@ -53,15 +56,15 @@ export function StuckChart({ stuckByMinute, durationMs }: StuckChartProps) {
       <table aria-labelledby={headingId} className="sr-only">
         <thead>
           <tr>
-            <th scope="col">{copy.stuckTableMinute}</th>
-            <th scope="col">{copy.stuckTableQuestionsAsked}</th>
+            <th scope="col">{copy.asksTableMinute}</th>
+            <th scope="col">{copy.asksTableCount}</th>
           </tr>
         </thead>
         <tbody>
-          {stuckByMinute.map((value, minute) => (
+          {asksByMinute.map((count, minute) => (
             <tr key={minute}>
               <th scope="row">{copy.minuteRange(minute)}</th>
-              <td>{Math.round(value * 10) / 10}</td>
+              <td>{count}</td>
             </tr>
           ))}
         </tbody>
