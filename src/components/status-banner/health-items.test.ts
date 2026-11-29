@@ -22,6 +22,24 @@ describe("healthItems", () => {
     ]);
   });
 
+  it("flags a connected database whose migrations are behind this build", () => {
+    const health: HealthResponse = {
+      ok: false,
+      database: { status: "connected", host: "db", schema: "behind" },
+      storage: { active: "local", warning: null },
+      adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
+      session: { secret: "configured" },
+    };
+
+    expect(healthItems(health).filter((item) => item.needsAttention)).toEqual([
+      {
+        label: "Database",
+        detail: "connected to db, but its migrations are behind this build",
+        needsAttention: true,
+      },
+    ]);
+  });
+
   it("shows the database error and the storage warning", () => {
     const health: HealthResponse = {
       ok: false,

@@ -11,7 +11,7 @@ describe("StatusBanner", () => {
       <StatusBanner
         health={{
           ok: true,
-          database: { status: "connected", host: "db" },
+          database: { status: "connected", host: "db", schema: "current" },
           storage: { active: "local", warning: null },
           adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
           session: { secret: "configured" },
@@ -27,7 +27,7 @@ describe("StatusBanner", () => {
       <StatusBanner
         health={{
           ok: false,
-          database: { status: "connected", host: "db" },
+          database: { status: "connected", host: "db", schema: "current" },
           storage: { active: "local", warning: null },
           adapters: { speechToText: "key_not_set", languageModel: "configured", embeddings: "configured" },
           session: { secret: "configured" },

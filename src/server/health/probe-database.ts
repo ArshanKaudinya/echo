@@ -1,5 +1,11 @@
 import type { DatabaseHealth } from "@/contracts/health";
 
+/** Whether the database answers; the schema check is added on top of a connected result. */
+export type DatabaseReachability =
+  | { status: "connected"; host: string }
+  | Exclude<DatabaseHealth, { status: "connected" }>;
+import { withTimeout } from "./with-timeout";
+
 export const DATABASE_PROBE_TIMEOUT_MS = 3_000;
 
 const MAX_ERROR_LENGTH = 200;
@@ -10,7 +16,7 @@ export async function probeDatabase(
   connectionString: string | undefined,
   selectOne: () => Promise<unknown>,
   timeoutMs: number = DATABASE_PROBE_TIMEOUT_MS,
-): Promise<DatabaseHealth> {
+): Promise<DatabaseReachability> {
   if (!connectionString) return { status: "not_configured" };
   const host = hostnameOf(connectionString);
   try {
@@ -26,18 +32,6 @@ function hostnameOf(connectionString: string): string {
     return new URL(connectionString).hostname || UNKNOWN_HOST;
   } catch {
     return UNKNOWN_HOST;
-  }
-}
-
-async function withTimeout(run: () => Promise<unknown>, timeoutMs: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`no response within ${timeoutMs} ms`)), timeoutMs);
-  });
-  try {
-    await Promise.race([run(), timeout]);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

@@ -11,5 +11,8 @@ if [ -z "${SESSION_SECRET:-}" ]; then
   export SESSION_SECRET
 fi
 
-node ./migrate.cjs || echo "[entrypoint] migrations failed; starting the app anyway. /api/health reports the database status."
+if ! node ./migrate.cjs; then
+  echo "[entrypoint] migrations failed; exiting so the app never serves a schema older than its code." >&2
+  exit 1
+fi
 exec node ./server.js

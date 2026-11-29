@@ -33,7 +33,7 @@ export function healthItems(health: HealthResponse): HealthItem[] {
     {
       label: "Database",
       detail: databaseDetail(health.database),
-      needsAttention: health.database.status !== "connected",
+      needsAttention: health.database.status !== "connected" || health.database.schema !== "current",
     },
     {
       label: "Audio storage",
@@ -52,7 +52,11 @@ export function healthItems(health: HealthResponse): HealthItem[] {
 function databaseDetail(database: DatabaseHealth): string {
   switch (database.status) {
     case "connected":
-      return `connected to ${database.host}`;
+      return {
+        current: `connected to ${database.host}`,
+        behind: `connected to ${database.host}, but its migrations are behind this build`,
+        unknown: `connected to ${database.host}, but its migrations couldn't be checked`,
+      }[database.schema];
     case "down":
       return `cannot reach ${database.host}: ${database.error}`;
     case "not_configured":

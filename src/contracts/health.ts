@@ -5,8 +5,13 @@ export const ADAPTER_STATUSES = ["configured", "key_not_set"] as const;
 export const AdapterStatus = z.enum(ADAPTER_STATUSES);
 export type AdapterStatus = z.infer<typeof AdapterStatus>;
 
+/** Whether the database has every migration this build ships */
+export const SCHEMA_STATUSES = ["current", "behind", "unknown"] as const;
+export const SchemaStatus = z.enum(SCHEMA_STATUSES);
+export type SchemaStatus = z.infer<typeof SchemaStatus>;
+
 export const DatabaseHealth = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("connected"), host: z.string() }),
+  z.object({ status: z.literal("connected"), host: z.string(), schema: SchemaStatus }),
   z.object({ status: z.literal("down"), host: z.string(), error: z.string() }),
   z.object({ status: z.literal("not_configured") }),
 ]);

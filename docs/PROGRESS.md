@@ -34,6 +34,14 @@ The gaps a real product needs and the Lecture Replay design left out.
 - **A stale or invalid cookie loses the join code:** the proxy only checks that the cookie exists, so an expired or wrongly signed cookie passes it; the page then redirects to sign-in without `next`, and the student must type the code.
 - **Re-sharing resets `published_at`:** a lecture unshared and shared again shows under This week, and sorts as new, even if it was recorded weeks ago.
 
+## Build and ops (review-fix wave, 2026-11-29)
+
+- **Fonts:** Literata, Mukta and IBM Plex Mono are self-hosted woff2 files with their OFL licences in `src/app/fonts/`, loaded through `next/font/local`, so `npm run build` needs no network. Mukta is one latin + devanagari file per weight.
+- **Migrations:** the container exits when migrations fail while a database URL is set, and compose restarts it (`restart: on-failure`). With no database URL, migrations are skipped and the app starts.
+- **Health:** `/api/health` compares the newest migration bundled in `drizzle/meta/_journal.json` with the newest `created_at` in `drizzle.__drizzle_migrations`; a database that is behind or unreadable makes `ok` false.
+- **CI:** `.github/workflows/ci.yml` migrates a pgvector service, then runs the typecheck, lint, every test and a build with Google Fonts unreachable.
+- **JavaScript:** `experimental.turbopackChunking.minChunkSize` is 15 kB, which stops shared modules being copied into several chunks: the student lecture route went from 218.7 to 205.7 KB gzipped.
+
 ## Done
 
 ### Platform
@@ -91,7 +99,7 @@ Never point it at Neon: the suites create and delete rows.
 
 ## Known gaps
 
-- **JavaScript budget:** the student lecture route ships 206 KB gzipped against a 170 KB target. The fix (per-feature catalogs from the server, `zod/mini` in `callApi`) is deferred until after the demo; see [DECISIONS.md](DECISIONS.md#the-lecture-route-is-over-its-javascript-budget-knowingly).
+- **JavaScript budget:** the student lecture route ships 205.7 KB gzipped (sum of its first-load chunks) against a 170 KB target. The fix (per-feature catalogs from the server, `zod/mini` in `callApi`) is deferred until after the demo; see [DECISIONS.md](DECISIONS.md#the-lecture-route-is-over-its-javascript-budget-knowingly).
 - **Needs a phone:** seeking across chunks on Android Chrome and iPhone Safari, the mic and vibration, the Hindi UI and text sizes, IndexedDB resend after a reload, airplane mode while recording, the wake lock, and recording a real 5-minute class.
 - **Background tabs:** browsers throttle timers, so a chunk recorded while the tab is hidden can run longer than 30 s, and some phones suspend recording. The teacher should keep the record screen open.
 - **Untranscribed segments:** a segment whose transcription failed or had no key is transcribed again only if the same chunk is uploaded again. Its audio plays but it has no lines.

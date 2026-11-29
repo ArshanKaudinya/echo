@@ -7,6 +7,7 @@ const keyNotSet = { isConfigured: () => false };
 function allConfiguredSources(): HealthSources {
   return {
     probeDatabase: async () => ({ status: "connected", host: "db" }),
+    probeSchema: async () => "current",
     activeStorage: () => ({ kind: "s3", warning: null }),
     speechToText: () => configured,
     languageModel: () => configured,
@@ -25,7 +26,7 @@ describe("buildHealth", () => {
 
     expect(health).toEqual({
       ok: true,
-      database: { status: "connected", host: "db" },
+      database: { status: "connected", host: "db", schema: "current" },
       storage: { active: "s3", warning: null },
       adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
       session: { secret: "configured" },
@@ -45,6 +46,32 @@ describe("buildHealth", () => {
       languageModel: "configured",
       embeddings: "key_not_set",
     });
+  });
+
+  it("is not ok when the database's migrations are behind this build", async () => {
+    const health = await buildHealth({ ...allConfiguredSources(), probeSchema: async () => "behind" });
+
+    expect(health.ok).toBe(false);
+    expect(health.database).toEqual({ status: "connected", host: "db", schema: "behind" });
+  });
+
+  it("is not ok when the database's migrations cannot be read", async () => {
+    const health = await buildHealth({ ...allConfiguredSources(), probeSchema: async () => "unknown" });
+
+    expect(health.ok).toBe(false);
+  });
+
+  it("is not ok when the schema probe throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const health = await buildHealth({
+      ...allConfiguredSources(),
+      probeSchema: async () => {
+        throw new Error("permission denied for schema drizzle");
+      },
+    });
+
+    expect(health.ok).toBe(false);
+    expect(health.database).toEqual({ status: "connected", host: "db", schema: "unknown" });
   });
 
   it("is not ok when the database is not configured", async () => {
@@ -103,6 +130,7 @@ describe("buildHealth", () => {
 
     const health = await buildHealth({
       probeDatabase: explode,
+      probeSchema: explode,
       activeStorage: explode,
       speechToText: explode,
       languageModel: () => ({ isConfigured: explode }),
