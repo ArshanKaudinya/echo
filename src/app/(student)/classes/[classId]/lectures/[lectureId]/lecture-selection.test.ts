@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LineRef } from "@/contracts/lines";
 import type { ClassDoubt, MyQuestion } from "@/contracts/student";
-import {
-  selectedSubject,
-  withOutcome,
-  withoutCaughtUpOutcomes,
-} from "./lecture-selection";
+import { selectedSubject, withOutcome, withoutCaughtUpOutcomes } from "./lecture-selection";
 
 const LECTURE_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -15,9 +11,7 @@ const chlorophyllLine: LineRef = {
   text: "Chlorophyll traps sunlight.",
 };
 
-function question(
-  overrides: Partial<MyQuestion> & Pick<MyQuestion, "id">,
-): MyQuestion {
+function question(overrides: Partial<MyQuestion> & Pick<MyQuestion, "id">): MyQuestion {
   return {
     lectureId: LECTURE_ID,
     followUpOf: null,
@@ -34,9 +28,7 @@ function question(
   };
 }
 
-function classDoubt(
-  overrides: Partial<ClassDoubt> & Pick<ClassDoubt, "id">,
-): ClassDoubt {
+function classDoubt(overrides: Partial<ClassDoubt> & Pick<ClassDoubt, "id">): ClassDoubt {
   return {
     text: "What is an autotroph?",
     teacherReply: null,
@@ -89,9 +81,7 @@ describe("withOutcome", () => {
       sharedWithClass: true,
     });
 
-    expect(
-      withOutcome(privatelyUnclear, { [privatelyUnclear.id]: shared }),
-    ).toBe(shared);
+    expect(withOutcome(privatelyUnclear, { [privatelyUnclear.id]: shared })).toBe(shared);
   });
 
   it("keeps the server copy when nothing was recorded for it", () => {
@@ -293,10 +283,7 @@ describe("selectedSubject", () => {
   });
 
   it("is null for an ask selection when the flow has nothing", () => {
-    const subject = selectedSubject(
-      { kind: "ask" },
-      { active: null, myQuestions: [], classDoubts: [], outcomes: {} },
-    );
+    const subject = selectedSubject({ kind: "ask" }, { active: null, myQuestions: [], classDoubts: [], outcomes: {} });
 
     expect(subject).toBeNull();
   });
@@ -358,9 +345,7 @@ describe("selectedSubject", () => {
       {
         active: null,
         myQuestions: [],
-        classDoubts: [
-          classDoubt({ id: "00000000-0000-4000-8000-0000000000c1" }),
-        ],
+        classDoubts: [classDoubt({ id: "00000000-0000-4000-8000-0000000000c1" })],
         outcomes: {},
       },
     );

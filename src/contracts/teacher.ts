@@ -146,8 +146,6 @@ export type LectureOverview = z.infer<typeof LectureOverview>;
 
 /** PUT (take up) and DELETE (undo) /api/doubts/[doubtId]/cleared (teacher of the class) */
 export const TeacherClassDoubtResponse = z.object({ doubt: TeacherClassDoubt });
-export type TeacherClassDoubtResponse = z.infer<
-  typeof TeacherClassDoubtResponse
->;
+export type TeacherClassDoubtResponse = z.infer<typeof TeacherClassDoubtResponse>;
 
 /** DELETE /api/lectures/[lectureId] (teacher) → 204; discards a lecture that is not published, with its audio. */

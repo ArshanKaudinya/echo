@@ -13,10 +13,7 @@ const DRAIN_BATCH_SIZE = 25;
  * Queues stored objects for deletion. Called inside the transaction that removes the rows pointing at them, so an
  * object is queued exactly when nothing can reach it any more; storage itself is never called here.
  */
-export async function enqueueStorageDeletions(
-  db: Database | Transaction,
-  paths: readonly string[],
-): Promise<void> {
+export async function enqueueStorageDeletions(db: Database | Transaction, paths: readonly string[]): Promise<void> {
   if (paths.length === 0) return;
   await db
     .insert(storageDeletions)
@@ -39,9 +36,7 @@ export async function drainStorageDeletions(
     .from(storageDeletions)
     .orderBy(asc(storageDeletions.attempts), asc(storageDeletions.createdAt))
     .limit(batchSize);
-  const results = await Promise.allSettled(
-    queued.map(({ path }) => storage.delete(path)),
-  );
+  const results = await Promise.allSettled(queued.map(({ path }) => storage.delete(path)));
 
   const deleted: string[] = [];
   const failed: string[] = [];
@@ -50,17 +45,11 @@ export async function drainStorageDeletions(
     if (result.status === "fulfilled") deleted.push(path);
     else {
       failed.push(path);
-      console.error(
-        `[storage] couldn't delete queued audio ${path}`,
-        result.reason,
-      );
+      console.error(`[storage] couldn't delete queued audio ${path}`, result.reason);
     }
   });
 
-  if (deleted.length > 0)
-    await getDb()
-      .delete(storageDeletions)
-      .where(inArray(storageDeletions.path, deleted));
+  if (deleted.length > 0) await getDb().delete(storageDeletions).where(inArray(storageDeletions.path, deleted));
   if (failed.length > 0) {
     await getDb()
       .update(storageDeletions)
@@ -81,9 +70,7 @@ export async function drainStorageDeletionsInBackground(): Promise<void> {
 export async function oldestQueuedDeletionSeconds(): Promise<number | null> {
   const [oldest] = await getDb()
     .select({
-      seconds: sql<
-        number | null
-      >`floor(extract(epoch from now() - min(${storageDeletions.createdAt})))::int`,
+      seconds: sql<number | null>`floor(extract(epoch from now() - min(${storageDeletions.createdAt})))::int`,
     })
     .from(storageDeletions);
   return oldest?.seconds ?? null;

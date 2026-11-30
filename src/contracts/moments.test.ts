@@ -58,9 +58,10 @@ describe("keyMomentClip", () => {
       title: null,
     };
 
-    expect(
-      keyMomentClip(markedWhileRecording, [markedWhileRecording, light]),
-    ).toEqual({ startMs: 10_000, endMs: 30_000 });
+    expect(keyMomentClip(markedWhileRecording, [markedWhileRecording, light])).toEqual({
+      startMs: 10_000,
+      endMs: 30_000,
+    });
   });
 
   it("skips a later moment marked at the same instant", () => {

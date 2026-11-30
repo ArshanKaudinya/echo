@@ -24,8 +24,6 @@ const deepgramWordSchema = z.object({
   punctuated_word: z.string().optional(),
   start: z.number(),
   end: z.number(),
-  confidence: z.number(),
-  language: z.string().optional(),
 });
 
 const deepgramResponseSchema = z.object({
@@ -83,8 +81,6 @@ async function transcribe(
       text: word.punctuated_word ?? word.word,
       startMs: Math.round(word.start * 1000),
       endMs: Math.round(word.end * 1000),
-      confidence: word.confidence,
-      language: word.language ?? null,
     }),
   );
 
@@ -100,7 +96,10 @@ async function requestTranscript(
   try {
     return await fetch(listenUrl(options), {
       method: "POST",
-      headers: { Authorization: `Token ${apiKey}`, "Content-Type": audio.contentType },
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": audio.contentType,
+      },
       // Copying narrows a possibly SharedArrayBuffer-backed view to one fetch accepts.
       body: new Uint8Array(audio.bytes),
       signal: deadline.signal(REQUEST_TIMEOUT_MS),

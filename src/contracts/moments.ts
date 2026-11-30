@@ -45,10 +45,7 @@ export type MomentClip = { startMs: number; endMs: number };
  * What a moment plays: from it to the next later titled moment, or KEY_MOMENT_CLIP_MS at most. Students only ever see
  * titled moments, so an untitled one never ends a clip, and the teacher's preview plays what students will hear.
  */
-export function keyMomentClip(
-  moment: KeyMoment,
-  moments: readonly KeyMoment[],
-): MomentClip {
+export function keyMomentClip(moment: KeyMoment, moments: readonly KeyMoment[]): MomentClip {
   const capMs = moment.atMs + KEY_MOMENT_CLIP_MS;
   const nextTitledMs = moments
     .filter((other) => other.title !== null && other.atMs > moment.atMs)

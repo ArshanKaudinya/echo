@@ -9,10 +9,7 @@ describe("UnbrokenLabel", () => {
   it("keeps the class label together and each of its words unbroken", () => {
     render(
       <h1>
-        <UnbrokenLabel
-          text="Join Chemistry · Class 11-B"
-          label="Chemistry · Class 11-B"
-        />
+        <UnbrokenLabel text="Join Chemistry · Class 11-B" label="Chemistry · Class 11-B" />
       </h1>,
     );
 
@@ -20,11 +17,12 @@ describe("UnbrokenLabel", () => {
     expect(heading.textContent).toBe("Join Chemistry · Class 11-B");
     const label = heading.querySelector(".inline-block");
     expect(label?.textContent).toBe("Chemistry · Class 11-B");
-    expect(
-      [...label!.querySelectorAll(".whitespace-nowrap")].map(
-        (word) => word.textContent,
-      ),
-    ).toEqual(["Chemistry", "·", "Class", "11-B"]);
+    expect([...label!.querySelectorAll(".whitespace-nowrap")].map((word) => word.textContent)).toEqual([
+      "Chemistry",
+      "·",
+      "Class",
+      "11-B",
+    ]);
   });
 
   it("keeps the label together where the Hindi sentence puts it first", () => {
@@ -36,8 +34,6 @@ describe("UnbrokenLabel", () => {
 
     const heading = screen.getByRole("heading");
     expect(heading.textContent).toBe("Class 11-B जॉइन करें");
-    expect(heading.querySelector(".inline-block")?.textContent).toBe(
-      "Class 11-B",
-    );
+    expect(heading.querySelector(".inline-block")?.textContent).toBe("Class 11-B");
   });
 });

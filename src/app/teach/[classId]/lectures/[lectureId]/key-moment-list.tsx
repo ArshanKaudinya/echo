@@ -7,11 +7,7 @@ import { callApi, jsonRequest } from "@/app/call-api";
 import { formatClock } from "@/app/_shared/format";
 import { MAX_KEY_MOMENTS } from "@/contracts/enums";
 import type { AudioChunk } from "@/contracts/lines";
-import {
-  type KeyMoment,
-  KeyMomentResponse,
-  keyMomentClip,
-} from "@/contracts/moments";
+import { type KeyMoment, KeyMomentResponse, keyMomentClip } from "@/contracts/moments";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/toast";
@@ -28,11 +24,7 @@ type KeyMomentListProps = {
 };
 
 /** The moments students start from: title the ones marked while recording, rename, listen or delete. */
-export function KeyMomentList({
-  lectureId,
-  moments,
-  audio,
-}: KeyMomentListProps) {
+export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps) {
   const copy = useMessages().teacherOverview;
   const router = useRouter();
   const showToast = useToast();
@@ -48,11 +40,7 @@ export function KeyMomentList({
     setError(null);
     setDeletingId(momentId);
     startTransition(async () => {
-      const result = await callApi(
-        `/api/lectures/${lectureId}/moments/${momentId}`,
-        { method: "DELETE" },
-        z.null(),
-      );
+      const result = await callApi(`/api/lectures/${lectureId}/moments/${momentId}`, { method: "DELETE" }, z.null());
       setDeletingId(null);
       if (!result.ok) {
         setError(result.failure.message);
@@ -66,9 +54,7 @@ export function KeyMomentList({
   return (
     <div className="flex max-w-160 flex-col gap-3">
       {moments.length === 0 ? (
-        <p className="text-15 leading-normal text-ink-soft">
-          {copy.keyMomentsEmpty(MAX_KEY_MOMENTS)}
-        </p>
+        <p className="text-15 leading-normal text-ink-soft">{copy.keyMomentsEmpty(MAX_KEY_MOMENTS)}</p>
       ) : (
         <>
           <p className="text-14 leading-normal text-ink-soft">
@@ -85,24 +71,15 @@ export function KeyMomentList({
             {moments.map((moment) => {
               const clock = formatClock(moment.atMs);
               const clip = keyMomentClip(moment, moments);
-              const canTitle =
-                moment.title !== null || titledCount < MAX_KEY_MOMENTS;
+              const canTitle = moment.title !== null || titledCount < MAX_KEY_MOMENTS;
               const labelId = `${rowIdPrefix}-${moment.id}`;
               return (
-                <li
-                  key={moment.id}
-                  className="flex flex-col gap-2.5 border-t border-row-line py-3.5"
-                >
+                <li key={moment.id} className="flex flex-col gap-2.5 border-t border-row-line py-3.5">
                   <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-3">
-                    <span className="font-mono text-12 font-semibold">
-                      {clock}
-                    </span>
+                    <span className="font-mono text-12 font-semibold">{clock}</span>
                     <span
                       id={labelId}
-                      className={cx(
-                        "text-15 leading-5.5",
-                        moment.title ? "font-semibold" : "text-ink-soft",
-                      )}
+                      className={cx("text-15 leading-5.5", moment.title ? "font-semibold" : "text-ink-soft")}
                     >
                       {moment.title ?? copy.markedWhileRecording(clock)}
                     </span>

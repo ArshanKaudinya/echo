@@ -1,4 +1,4 @@
-/** Deepgram keyterm prompting degrades past a few hundred tokens; this stays well inside it. */
+/** Within Sarvam's 50 key terms and Deepgram's keyterm prompting, which degrades past a few hundred tokens. */
 export const KEY_TERM_BUDGET = { maxTerms: 50, maxChars: 1000 } as const;
 
 export type KeyTermBudget = { maxTerms: number; maxChars: number };
@@ -63,7 +63,7 @@ export function correctTranscript(heard: string, terms: readonly string[]): stri
   return applyReplacements(heard, tokens, claimed);
 }
 
-/** The terms to send Deepgram, in the order given (newest first), without repeats, within the budget. */
+/** The terms to send speech-to-text, in the order given (newest first), without repeats, within the budget. */
 export function selectKeyTerms(terms: readonly string[], budget: KeyTermBudget = KEY_TERM_BUDGET): string[] {
   const seen = new Set<string>();
   const selected: string[] = [];

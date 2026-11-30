@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { JoinClassRequest } from "./classes";
-import {
-  AskAboutLectureRequest,
-  ClassDoubt,
-  PracticeAttemptRequest,
-} from "./student";
-import {
-  PracticePutRequest,
-  TeacherClassDoubt,
-  TeacherPracticeSummary,
-} from "./teacher";
+import { AskAboutLectureRequest, ClassDoubt, PracticeAttemptRequest } from "./student";
+import { PracticePutRequest, TeacherClassDoubt, TeacherPracticeSummary } from "./teacher";
 
 describe("JoinClassRequest", () => {
   it("normalises a typed code to upper case", () => {
@@ -111,22 +103,15 @@ describe("PracticeAttemptRequest", () => {
       revision: 2,
       response: "It shifts right",
     });
-    expect(
-      PracticeAttemptRequest.parse({ revision: 2, selfAssessment: "partly" }),
-    ).toEqual({
+    expect(PracticeAttemptRequest.parse({ revision: 2, selfAssessment: "partly" })).toEqual({
       revision: 2,
       selfAssessment: "partly",
     });
-    expect(
-      PracticeAttemptRequest.safeParse({ revision: 2, response: "   " })
-        .success,
-    ).toBe(false);
+    expect(PracticeAttemptRequest.safeParse({ revision: 2, response: "   " }).success).toBe(false);
   });
 
   it("refuses a try that doesn't say which revision of the question it answers", () => {
-    expect(
-      PracticeAttemptRequest.safeParse({ response: "It shifts right" }).success,
-    ).toBe(false);
+    expect(PracticeAttemptRequest.safeParse({ response: "It shifts right" }).success).toBe(false);
   });
 });
 
@@ -137,9 +122,7 @@ describe("PracticePutRequest", () => {
       answer: "Yes: fewer moles on the left.",
     };
     expect(PracticePutRequest.safeParse(practice).success).toBe(false);
-    expect(
-      PracticePutRequest.parse({ ...practice, change: "new_question" }).change,
-    ).toBe("new_question");
+    expect(PracticePutRequest.parse({ ...practice, change: "new_question" }).change).toBe("new_question");
   });
 });
 

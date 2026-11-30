@@ -23,13 +23,21 @@ function jsonResponse(body: unknown, status = 200): Response {
 async function requestOf(fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>, call = 0) {
   const [input, init] = fetchSpy.mock.calls[call]!;
   if (input instanceof Request) {
-    return { url: input.url, body: JSON.parse(await input.clone().text()) as Record<string, unknown> };
+    return {
+      url: input.url,
+      body: JSON.parse(await input.clone().text()) as Record<string, unknown>,
+    };
   }
-  return { url: String(input), body: JSON.parse(String(init?.body)) as Record<string, unknown> };
+  return {
+    url: String(input),
+    body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+  };
 }
 
 function embeddingResponse(firstValue: number, dimensions = EMBEDDING_DIMENSIONS) {
-  return jsonResponse({ embeddings: [{ values: [firstValue, ...new Array(dimensions - 1).fill(0)] }] });
+  return jsonResponse({
+    embeddings: [{ values: [firstValue, ...new Array(dimensions - 1).fill(0)] }],
+  });
 }
 
 describe("Gemini language model", () => {
@@ -42,8 +50,16 @@ describe("Gemini language model", () => {
 
     expect(languageModel.isConfigured()).toBe(false);
     await expect(
-      languageModel.complete({ instructions: "Be brief.", messages: [{ role: "user", content: "Hi" }], maxOutputTokens: 100 }),
-    ).resolves.toEqual({ ok: false, reason: "key_not_set", missing: ["GEMINI_API_KEY"] });
+      languageModel.complete({
+        instructions: "Be brief.",
+        messages: [{ role: "user", content: "Hi" }],
+        maxOutputTokens: 100,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: "key_not_set",
+      missing: ["GEMINI_API_KEY"],
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -51,13 +67,19 @@ describe("Gemini language model", () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
     vi.stubEnv("GEMINI_CHAT_MODEL", "");
     vi.stubEnv("GEMINI_THINKING_LEVEL", "");
-    const fetchSpy = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        jsonResponse({ id: "int_1", status: "completed", output_text: '{"answer":"Leaves make food."}' }),
-      );
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        id: "int_1",
+        status: "completed",
+        output_text: '{"answer":"Leaves make food."}',
+      }),
+    );
     vi.stubGlobal("fetch", fetchSpy);
-    const answerSchema = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] };
+    const answerSchema = {
+      type: "object",
+      properties: { answer: { type: "string" } },
+      required: ["answer"],
+    };
 
     const result = await getLanguageModel().complete({
       instructions: "Answer from the lecture.",
@@ -70,19 +92,35 @@ describe("Gemini language model", () => {
       jsonSchema: answerSchema,
     });
 
-    expect(result).toEqual({ ok: true, value: { text: '{"answer":"Leaves make food."}' } });
+    expect(result).toEqual({
+      ok: true,
+      value: { text: '{"answer":"Leaves make food."}' },
+    });
     const { url, body } = await requestOf(fetchSpy);
     expect(url).toContain("/interactions");
     expect(body).toMatchObject({
       model: "gemini-3.5-flash-lite",
       system_instruction: "Answer from the lecture.",
       input: [
-        { type: "user_input", content: [{ type: "text", text: "What is photosynthesis?" }] },
-        { type: "model_output", content: [{ type: "text", text: "Plants making food from light." }] },
-        { type: "user_input", content: [{ type: "text", text: "Simpler please." }] },
+        {
+          type: "user_input",
+          content: [{ type: "text", text: "What is photosynthesis?" }],
+        },
+        {
+          type: "model_output",
+          content: [{ type: "text", text: "Plants making food from light." }],
+        },
+        {
+          type: "user_input",
+          content: [{ type: "text", text: "Simpler please." }],
+        },
       ],
       generation_config: { max_output_tokens: 400, thinking_level: "low" },
-      response_format: { type: "text", mime_type: "application/json", schema: answerSchema },
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: answerSchema,
+      },
       store: false,
     });
   });
@@ -113,7 +151,11 @@ describe("Gemini language model", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>().mockResolvedValue(
-        jsonResponse({ id: "int_1", status: "incomplete", errors: [{ code: "MAX_TOKENS", message: "Output limit reached" }] }),
+        jsonResponse({
+          id: "int_1",
+          status: "incomplete",
+          errors: [{ code: "MAX_TOKENS", message: "Output limit reached" }],
+        }),
       ),
     );
 
@@ -137,7 +179,13 @@ describe("Gemini language model", () => {
       "fetch",
       vi.fn<typeof fetch>().mockResolvedValue(
         jsonResponse(
-          { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } },
+          {
+            error: {
+              code: 400,
+              message: "API key not valid. Please pass a valid API key.",
+              status: "INVALID_ARGUMENT",
+            },
+          },
           400,
         ),
       ),
@@ -177,8 +225,21 @@ describe("Gemini language model", () => {
     vi.stubEnv("GEMINI_THINKING_LEVEL", "");
     const fetchSpy = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
-      .mockResolvedValueOnce(jsonResponse({ id: "int_1", status: "completed", output_text: "Hello." }));
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: { code: 503, message: "High demand", status: "UNAVAILABLE" },
+          },
+          503,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: "int_1",
+          status: "completed",
+          output_text: "Hello.",
+        }),
+      );
     vi.stubGlobal("fetch", fetchSpy);
 
     const result = await getLanguageModel(Deadline.after(3_000)).complete({
@@ -214,7 +275,10 @@ describe("Gemini embeddings", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
-    await expect(getEmbeddings().embed([], "document")).resolves.toEqual({ ok: true, value: [] });
+    await expect(getEmbeddings().embed([], "document")).resolves.toEqual({
+      ok: true,
+      value: [],
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -234,7 +298,9 @@ describe("Gemini embeddings", () => {
     expect(result.value.map((vector) => vector[0])).toEqual([1, 2]);
     expect(result.value.every((vector) => vector.length === EMBEDDING_DIMENSIONS)).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    const bodies = await Promise.all([0, 1].map(async (call) => JSON.stringify((await requestOf(fetchSpy, call)).body)));
+    const bodies = await Promise.all(
+      [0, 1].map(async (call) => JSON.stringify((await requestOf(fetchSpy, call)).body)),
+    );
     expect(bodies.some((body) => body.includes("title: none | text: Plants need light."))).toBe(true);
     expect(bodies.every((body) => body.includes("gemini-embedding-2"))).toBe(true);
     expect(bodies.every((body) => body.includes(String(EMBEDDING_DIMENSIONS)))).toBe(true);
@@ -254,7 +320,10 @@ describe("Gemini embeddings", () => {
 
   it("reports a vector of the wrong size instead of returning it", async () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => embeddingResponse(1, 3072)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => embeddingResponse(1, 3072)),
+    );
 
     const result = await getEmbeddings().embed(["Plants need light."], "document");
 
@@ -269,7 +338,14 @@ describe("Gemini embeddings", () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
     const fetchSpy = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: { code: 503, message: "High demand", status: "UNAVAILABLE" },
+          },
+          503,
+        ),
+      )
       .mockResolvedValueOnce(embeddingResponse(1));
     vi.stubGlobal("fetch", fetchSpy);
 
@@ -281,9 +357,18 @@ describe("Gemini embeddings", () => {
 
   it("does not retry a request Gemini rejects as invalid", async () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
-    const fetchSpy = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(jsonResponse({ error: { code: 400, message: "Bad input", status: "INVALID_ARGUMENT" } }, 400));
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse(
+        {
+          error: {
+            code: 400,
+            message: "Bad input",
+            status: "INVALID_ARGUMENT",
+          },
+        },
+        400,
+      ),
+    );
     vi.stubGlobal("fetch", fetchSpy);
 
     const result = await getEmbeddings().embed(["Plants need light."], "document");
@@ -295,7 +380,16 @@ describe("Gemini embeddings", () => {
   it("stops starting new requests after one fails", async () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
     const fetchSpy = vi.fn<typeof fetch>(async () =>
-      jsonResponse({ error: { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED" } }, 429),
+      jsonResponse(
+        {
+          error: {
+            code: 429,
+            message: "Quota exceeded",
+            status: "RESOURCE_EXHAUSTED",
+          },
+        },
+        429,
+      ),
     );
     vi.stubGlobal("fetch", fetchSpy);
     const texts = Array.from({ length: 20 }, (_, index) => `Segment ${index}`);
@@ -323,7 +417,14 @@ describe("Gemini embeddings", () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
     const fetchSpy = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: { code: 503, message: "High demand", status: "UNAVAILABLE" },
+          },
+          503,
+        ),
+      )
       .mockResolvedValueOnce(embeddingResponse(1));
     vi.stubGlobal("fetch", fetchSpy);
 

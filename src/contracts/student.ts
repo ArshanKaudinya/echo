@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  ABSTAIN_REASONS,
-  PRACTICE_SELF_ASSESSMENTS,
-  QUESTION_STATUSES,
-} from "./enums";
+import { ABSTAIN_REASONS, PRACTICE_SELF_ASSESSMENTS, QUESTION_STATUSES } from "./enums";
 import { Id, IsoDateTime } from "./common";
 import { TeacherReply } from "./doubts";
 import { AudioChunk, LineAskCount, LineRef, TranscriptLine } from "./lines";

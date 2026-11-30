@@ -4,13 +4,7 @@ import { Fragment } from "react";
  * `text` with `label` kept on one line when it fits, so "Class 11-B" never breaks at its hyphen.
  * A label longer than the line wraps between its words only.
  */
-export function UnbrokenLabel({
-  text,
-  label,
-}: {
-  text: string;
-  label: string;
-}) {
+export function UnbrokenLabel({ text, label }: { text: string; label: string }) {
   const at = text.indexOf(label);
   if (at === -1) return text;
 

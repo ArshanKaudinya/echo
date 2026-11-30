@@ -2,6 +2,12 @@
 
 Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-30. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
 
+## Sarvam speech-to-text (2026-11-30)
+
+- **Shipped:** Sarvam Saaras v4 (`codemix`) transcribes lecture parts and spoken questions, with Deepgram Nova-3 as the fallback (`src/server/adapters/sarvam.ts`, `speech-to-text.ts`). Recording parts are 25 s, under Sarvam's 30 s limit. `SARVAM_API_KEY`, `SARVAM_STT_MODEL` and `SARVAM_STT_MODE` in `.env.example` and compose.
+- **Verified:** a 29.9 s clip transcribes and a 30.3 s clip is refused by Sarvam; adapter and fallback unit tests; `npm run e2e:all` passes (64 checks) on a local build with the Sarvam key, with no fallback to Deepgram in the server log; a spoken question through `/api/classes/[classId]/questions/transcribe` took 0.56 s of speech-to-text.
+- **Not yet:** Hindi and Hinglish audio checked by ear on a real phone; `SARVAM_API_KEY` in Vercel production.
+
 ## Second review (2026-11-30)
 
 A second external review found a private answer reaching classmates, practice tries outliving their question, recordings shareable with unseen gaps, seeks counted as listening, and flow problems. This wave fixes them and closes the loop after a student is stuck: teachers reply in Echo and mark where to start. Commits f3427a6 to ffb515a; the reasons are in [DECISIONS.md](DECISIONS.md#second-review-2026-11-30).

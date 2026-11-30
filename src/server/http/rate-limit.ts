@@ -17,7 +17,7 @@ export const RATE_LIMITS = {
   classJoin: { limit: 10, windowMs: MINUTE_MS },
   question: { limit: 30, windowMs: MINUTE_MS },
   transcription: { limit: 30, windowMs: MINUTE_MS },
-  /** Per teacher and lecture: a chunk every 30 s, plus retries and a resent backlog. */
+  /** Per teacher and lecture: a chunk every 25 s, plus retries and a resent backlog. */
   segmentUpload: { limit: 20, windowMs: MINUTE_MS },
   /** Per teacher: publishing, which embeds the lecture and then builds its glossary. */
   teacherModelCall: { limit: 10, windowMs: HOUR_MS },
@@ -31,35 +31,21 @@ const EXPIRED_WINDOW_SWEEP_CHANCE = 0.01;
  * Counts one request against a fixed window. Resolves a 429 response when the subject is over the limit, otherwise
  * null. Fails open: a database problem never blocks a request here, the route reports it instead.
  */
-export async function enforceRateLimit(
-  name: RateLimitName,
-  subject: string,
-): Promise<Response | null> {
+export async function enforceRateLimit(name: RateLimitName, subject: string): Promise<Response | null> {
   return (await isWithinRateLimit(name, subject))
     ? null
-    : apiError(
-        429,
-        "rate_limited",
-        "Too many requests. Wait a minute and try again.",
-      );
+    : apiError(429, "rate_limited", "Too many requests. Wait a minute and try again.");
 }
 
 /** Counts one request, as `enforceRateLimit` does, for pages that answer an over-limit visitor with a page, not a 429. */
-export async function isWithinRateLimit(
-  name: RateLimitName,
-  subject: string,
-): Promise<boolean> {
+export async function isWithinRateLimit(name: RateLimitName, subject: string): Promise<boolean> {
   const { limit, windowMs } = RATE_LIMITS[name];
   try {
     const count = await countRequest(`${name}:${subject}`, windowMs);
-    if (Math.random() < EXPIRED_WINDOW_SWEEP_CHANCE)
-      await sweepExpiredWindows();
+    if (Math.random() < EXPIRED_WINDOW_SWEEP_CHANCE) await sweepExpiredWindows();
     return count <= limit;
   } catch (error) {
-    console.error(
-      `[rate-limit] couldn't count ${name}; allowing the request`,
-      error,
-    );
+    console.error(`[rate-limit] couldn't count ${name}; allowing the request`, error);
     return true;
   }
 }
@@ -75,7 +61,5 @@ async function countRequest(key: string, windowMs: number): Promise<number> {
 }
 
 async function sweepExpiredWindows(): Promise<void> {
-  await getDb().execute(
-    sql`delete from rate_limits where window_start < now() - interval '1 day'`,
-  );
+  await getDb().execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
 }

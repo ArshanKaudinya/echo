@@ -4,7 +4,10 @@ export type Role = (typeof ROLES)[number];
 export const LECTURE_STATUSES = ["recording", "draft", "published"] as const;
 export type LectureStatus = (typeof LECTURE_STATUSES)[number];
 
-/** Languages passed to Deepgram Nova-3 as speech-to-text hints beside English; only Hindi follows from an answer language. */
+/**
+ * Languages passed to Deepgram Nova-3 (the fallback) as speech-to-text hints beside English; only Hindi follows from an
+ * answer language. Sarvam detects the language itself.
+ */
 export const SPEECH_HINT_LANGUAGES = ["hi"] as const;
 export type SpeechHintLanguage = (typeof SPEECH_HINT_LANGUAGES)[number];
 
@@ -23,15 +26,14 @@ export const CLASS_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 /** Fixed by the `segments.embedding` column; changing it requires a migration. */
 export const EMBEDDING_DIMENSIONS = 1536;
 
-export const TRANSCRIPTION_OUTCOMES = [
-  "transcribed",
-  "key_not_set",
-  "failed",
-] as const;
+export const TRANSCRIPTION_OUTCOMES = ["transcribed", "key_not_set", "failed"] as const;
 export type TranscriptionOutcome = (typeof TRANSCRIPTION_OUTCOMES)[number];
 
-/** The recorder stops and restarts on this interval so every chunk is a complete, playable file. */
-export const RECORDING_CHUNK_MS = 30_000;
+/**
+ * The recorder stops and restarts on this interval so every chunk is a complete, playable file. Sarvam transcribes at
+ * most 30 s per request and refuses 30.3 s, so chunks stay well under it.
+ */
+export const RECORDING_CHUNK_MS = 25_000;
 
 /** Segments retrieved from the lecture for each question. */
 export const RETRIEVAL_TOP_K = 3;
@@ -60,11 +62,7 @@ export type AbstainReason = (typeof ABSTAIN_REASONS)[number];
 export const PRACTICE_CHANGES = ["wording", "new_question"] as const;
 export type PracticeChange = (typeof PRACTICE_CHANGES)[number];
 
-export const PRACTICE_SELF_ASSESSMENTS = [
-  "got_it",
-  "partly",
-  "not_yet",
-] as const;
+export const PRACTICE_SELF_ASSESSMENTS = ["got_it", "partly", "not_yet"] as const;
 export type PracticeSelfAssessment = (typeof PRACTICE_SELF_ASSESSMENTS)[number];
 
 export const TEXT_SIZES = ["S", "M", "L"] as const;

@@ -10,6 +10,4 @@ export const TranscribeQuestionResponse = z.object({
   heardText: z.string(),
   correctedText: z.string(),
 });
-export type TranscribeQuestionResponse = z.infer<
-  typeof TranscribeQuestionResponse
->;
+export type TranscribeQuestionResponse = z.infer<typeof TranscribeQuestionResponse>;

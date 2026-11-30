@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clas
   const sttMs = performance.now() - sttStartedAt;
   if (!transcript.ok) {
     if (transcript.reason === "key_not_set") {
-      return apiError(503, "key_not_set", `Speech-to-text key not set (${transcript.missing.join(", ")}).`);
+      return apiError(503, "key_not_set", `Speech-to-text key not set (${transcript.missing.join(" or ")}).`);
     }
     console.error(`[questions] speech-to-text failed: ${transcript.message}`);
     return apiError(502, "provider_error", "Echo couldn't process that recording. Please try again.");

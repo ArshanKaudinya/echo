@@ -39,7 +39,7 @@ Speak naturally and say the named terms clearly.
 
 | Problem | What you see | Fallback |
 | --- | --- | --- |
-| `DEEPGRAM_API_KEY` missing | The mic says "Speech-to-text key not set, so type your doubt instead." | Type the Hinglish question. |
+| `SARVAM_API_KEY` and `DEEPGRAM_API_KEY` both missing | The mic says "Speech-to-text key not set, so type your doubt instead." | Type the Hinglish question. |
 | `GEMINI_API_KEY` missing | "AI key not set, so Echo can't answer doubts yet." Sharing the lecture also failed beforehand. | Fix the key and redeploy before the demo; there is no way round it live. |
 | Gemini busy or rate-limited | "Echo couldn't answer just now. Please ask again." | Tap **Try again**: it resends the same question, so nothing is saved twice. |
 | The pressure question says "Not found in the lecture's lines" | No quoted line. | Tap the line → **Ask about this** → the quick ask **Explain this simply**. |

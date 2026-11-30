@@ -6,13 +6,7 @@ import { useMessages } from "@/i18n/i18n-provider";
 import { useJoinClass } from "../use-join-class";
 
 /** The one confirmation a join link asks for; it takes focus so Enter joins, then opens `destination`. */
-export function JoinInvitedClassButton({
-  code,
-  destination,
-}: {
-  code: string;
-  destination: string;
-}) {
+export function JoinInvitedClassButton({ code, destination }: { code: string; destination: string }) {
   const { settings } = useMessages();
   const errorId = useId();
   const { join, error, isPending } = useJoinClass(destination);

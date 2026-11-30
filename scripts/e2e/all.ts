@@ -6,11 +6,4 @@ import { runScenarios } from "./harness";
 import { manageClass } from "./manage-class";
 import { secondReview } from "./second-review";
 
-void runScenarios([
-  accounts,
-  coreJourney,
-  discardDraft,
-  accessControl,
-  manageClass,
-  secondReview,
-]);
+void runScenarios([accounts, coreJourney, discardDraft, accessControl, manageClass, secondReview]);

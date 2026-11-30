@@ -3,11 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
 import { z } from "zod";
-import {
-  CreateClassResponse,
-  JoinClassResponse,
-  type ClassSummary,
-} from "../../src/contracts/classes";
+import { CreateClassResponse, JoinClassResponse, type ClassSummary } from "../../src/contracts/classes";
 import type { Role } from "../../src/contracts/enums";
 import { LectureResponse, type Lecture } from "../../src/contracts/lectures";
 import type { TranscriptLine } from "../../src/contracts/lines";
@@ -47,11 +43,7 @@ export type Client = {
   ip: string;
   request: (route: string, init?: RequestInit) => Promise<Reply>;
   /** Resolves with the parsed body of a 2xx reply; any other status throws. */
-  call: <T>(
-    schema: z.ZodType<T>,
-    route: string,
-    init?: RequestInit,
-  ) => Promise<T>;
+  call: <T>(schema: z.ZodType<T>, route: string, init?: RequestInit) => Promise<T>;
 };
 
 export type Credentials = { email: string; password: string };
@@ -68,27 +60,11 @@ export type Run = {
   requestSignIn: (member: Member, password: string) => Promise<Reply>;
   /** A new session for the member, on the same device. */
   signIn: (member: Member) => Promise<Member>;
-  createClass: (
-    teacher: Member,
-    name: string,
-    subject: string,
-  ) => Promise<ClassSummary>;
+  createClass: (teacher: Member, name: string, subject: string) => Promise<ClassSummary>;
   join: (student: Member, code: string) => Promise<ClassSummary>;
-  startLecture: (
-    teacher: Member,
-    classId: string,
-    topic: string,
-  ) => Promise<Lecture>;
-  uploadFixture: (
-    teacher: Member,
-    lectureId: string,
-    position: number,
-  ) => Promise<UploadSegmentResponse>;
-  publishFixtureLecture: (
-    teacher: Member,
-    classId: string,
-    topic: string,
-  ) => Promise<Lecture>;
+  startLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
+  uploadFixture: (teacher: Member, lectureId: string, position: number) => Promise<UploadSegmentResponse>;
+  publishFixtureLecture: (teacher: Member, classId: string, topic: string) => Promise<Lecture>;
   /** Every reply but the auth routes' (which return the caller's own account) must be free of student ids. */
   assertNoStudentIdLeaks: () => readonly Reply[];
   cleanUp: () => Promise<void>;
@@ -108,12 +84,7 @@ export function createRun(): Run {
     deviceIps.add(ip);
     return ip;
   };
-  const memberFrom = (
-    reply: Reply,
-    ip: string,
-    credentials: Credentials,
-    role: Role,
-  ): Member => {
+  const memberFrom = (reply: Reply, ip: string, credentials: Credentials, role: Role): Member => {
     const { user } = AuthReply.parse(okBody(reply));
     return {
       ...createClient(cookieOf(reply), ip, journal),
@@ -148,53 +119,33 @@ export function createRun(): Run {
       return member;
     },
     requestSignIn(member, password) {
-      return createClient(null, member.ip, journal).request(
-        `${AUTH_ROUTES}sign-in/email`,
-        {
-          method: "POST",
-          body: JSON.stringify({ email: member.email, password }),
-        },
-      );
+      return createClient(null, member.ip, journal).request(`${AUTH_ROUTES}sign-in/email`, {
+        method: "POST",
+        body: JSON.stringify({ email: member.email, password }),
+      });
     },
     async signIn(member) {
-      return memberFrom(
-        await run.requestSignIn(member, member.password),
-        member.ip,
-        member,
-        member.role,
-      );
+      return memberFrom(await run.requestSignIn(member, member.password), member.ip, member, member.role);
     },
     async createClass(teacher, name, subject) {
-      const { class: created } = await teacher.call(
-        CreateClassResponse,
-        "/api/classes",
-        {
-          method: "POST",
-          body: JSON.stringify({ name: `${id} ${name}`, subject }),
-        },
-      );
+      const { class: created } = await teacher.call(CreateClassResponse, "/api/classes", {
+        method: "POST",
+        body: JSON.stringify({ name: `${id} ${name}`, subject }),
+      });
       return created;
     },
     async join(student, code) {
-      const { class: joined } = await student.call(
-        JoinClassResponse,
-        "/api/classes/join",
-        {
-          method: "POST",
-          body: JSON.stringify({ code }),
-        },
-      );
+      const { class: joined } = await student.call(JoinClassResponse, "/api/classes/join", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
       return joined;
     },
     async startLecture(teacher, classId, topic) {
-      const { lecture } = await teacher.call(
-        LectureResponse,
-        `/api/classes/${classId}/lectures`,
-        {
-          method: "POST",
-          body: JSON.stringify({ topic }),
-        },
-      );
+      const { lecture } = await teacher.call(LectureResponse, `/api/classes/${classId}/lectures`, {
+        method: "POST",
+        body: JSON.stringify({ topic }),
+      });
       lectureTeachers.set(lecture.id, teacher);
       return lecture;
     },
@@ -204,14 +155,10 @@ export function createRun(): Run {
       form.set("position", String(position));
       form.set("startMs", String(position * FIXTURE_DURATION_MS));
       form.set("endMs", String((position + 1) * FIXTURE_DURATION_MS));
-      return teacher.call(
-        UploadSegmentResponse,
-        `/api/lectures/${lectureId}/segments`,
-        {
-          method: "POST",
-          body: form,
-        },
-      );
+      return teacher.call(UploadSegmentResponse, `/api/lectures/${lectureId}/segments`, {
+        method: "POST",
+        body: form,
+      });
     },
     async publishFixtureLecture(teacher, classId, topic) {
       const lecture = await run.startLecture(teacher, classId, topic);
@@ -220,31 +167,18 @@ export function createRun(): Run {
         method: "POST",
         body: JSON.stringify({ recordedParts: 1 }),
       });
-      const published = await teacher.call(
-        LectureResponse,
-        `/api/lectures/${lecture.id}/publish`,
-        {
-          method: "POST",
-          body: JSON.stringify({ acceptGaps: false }),
-        },
-      );
+      const published = await teacher.call(LectureResponse, `/api/lectures/${lecture.id}/publish`, {
+        method: "POST",
+        body: JSON.stringify({ acceptGaps: false }),
+      });
       return published.lecture;
     },
     assertNoStudentIdLeaks() {
-      const studentIds = members
-        .filter((member) => member.role === "student")
-        .map((member) => member.userId);
-      const checked = journal.filter(
-        (reply) => !reply.route.startsWith(AUTH_ROUTES),
-      );
+      const studentIds = members.filter((member) => member.role === "student").map((member) => member.userId);
+      const checked = journal.filter((reply) => !reply.route.startsWith(AUTH_ROUTES));
       for (const reply of checked) {
-        const leaked = studentIds.find((studentId) =>
-          reply.text.includes(studentId),
-        );
-        expect(
-          leaked === undefined,
-          `${reply.label} → ${reply.status} contains student id ${leaked}`,
-        );
+        const leaked = studentIds.find((studentId) => reply.text.includes(studentId));
+        expect(leaked === undefined, `${reply.label} → ${reply.status} contains student id ${leaked}`);
       }
       return checked;
     },
@@ -252,27 +186,16 @@ export function createRun(): Run {
       const lectureIds = [...lectureTeachers.keys()];
       let discarded = 0;
       for (const [lectureId, teacher] of lectureTeachers) {
-        const unpublished = await teacher.request(
-          `/api/lectures/${lectureId}/unpublish`,
-          { method: "POST" },
-        );
-        if (
-          unpublished.status !== 200 &&
-          unpublished.status !== 409 &&
-          unpublished.status !== 404
-        ) {
-          console.error(
-            `  could not unpublish lecture ${lectureId}: ${describe(unpublished)}`,
-          );
+        const unpublished = await teacher.request(`/api/lectures/${lectureId}/unpublish`, { method: "POST" });
+        if (unpublished.status !== 200 && unpublished.status !== 409 && unpublished.status !== 404) {
+          console.error(`  could not unpublish lecture ${lectureId}: ${describe(unpublished)}`);
         }
         const deleted = await teacher.request(`/api/lectures/${lectureId}`, {
           method: "DELETE",
         });
         if (deleted.status === 204) discarded++;
         else if (deleted.status !== 404)
-          console.error(
-            `  could not discard lecture ${lectureId}: ${describe(deleted)}`,
-          );
+          console.error(`  could not discard lecture ${lectureId}: ${describe(deleted)}`);
       }
       const userIds = [...new Set(members.map((member) => member.userId))];
       const runEmails = `${id}-%@example.com`;
@@ -289,10 +212,10 @@ export function createRun(): Run {
           "delete from auth_rate_limits where split_part(key, '|', 1) = any($1::text[]) or last_request >= $2",
           [[...deviceIps], startedAt],
         );
-        const { rowCount } = await pool.query(
-          "delete from users where id = any($1::uuid[]) or email like $2",
-          [userIds, runEmails],
-        );
+        const { rowCount } = await pool.query("delete from users where id = any($1::uuid[]) or email like $2", [
+          userIds,
+          runEmails,
+        ]);
         const { rows } = await pool.query<{
           users: number;
           sessions: number;
@@ -321,15 +244,10 @@ export function createRun(): Run {
             `${left?.questions} question(s), ${left?.doubts} doubt(s), ${left?.practice} practice question(s), ${left?.moments} key moment(s)`,
         );
         if (audioLeft > 0) {
-          console.error(
-            `✗ ${audioLeft} segment(s) kept their audio: discarding through the API failed`,
-          );
+          console.error(`✗ ${audioLeft} segment(s) kept their audio: discarding through the API failed`);
           process.exitCode = 1;
         }
-        const rowsLeft = Object.values(left ?? {}).reduce(
-          (sum, count) => sum + count,
-          0,
-        );
+        const rowsLeft = Object.values(left ?? {}).reduce((sum, count) => sum + count, 0);
         if (rowsLeft > 0) {
           console.error(`✗ ${rowsLeft} row(s) from this run were left behind`);
           process.exitCode = 1;
@@ -340,21 +258,13 @@ export function createRun(): Run {
   return run;
 }
 
-function createClient(
-  cookie: string | null,
-  ip: string,
-  journal: Reply[],
-): Client {
-  async function request(
-    route: string,
-    init: RequestInit = {},
-  ): Promise<Reply> {
+function createClient(cookie: string | null, ip: string, journal: Reply[]): Client {
+  async function request(route: string, init: RequestInit = {}): Promise<Reply> {
     const headers = new Headers(init.headers);
     headers.set("x-forwarded-for", ip);
     if (init.method && init.method !== "GET") headers.set("origin", BASE_URL);
     if (cookie) headers.set("cookie", cookie);
-    if (typeof init.body === "string")
-      headers.set("content-type", "application/json");
+    if (typeof init.body === "string") headers.set("content-type", "application/json");
     const response = await fetchWaitingOutAuthLimit(route, {
       ...init,
       headers,
@@ -374,8 +284,7 @@ function createClient(
   return {
     ip,
     request,
-    call: async (schema, route, init) =>
-      schema.parse(okBody(await request(route, init))),
+    call: async (schema, route, init) => schema.parse(okBody(await request(route, init))),
   };
 }
 
@@ -393,23 +302,13 @@ const MAX_AUTH_LIMIT_WAITS = 5;
  * A proxy that overwrites `x-forwarded-for` (Vercel does) makes the whole run one client to Better Auth's sign-in
  * limits, so an auth request that is limited waits out the window the server names and goes again.
  */
-async function fetchWaitingOutAuthLimit(
-  route: string,
-  init: RequestInit,
-): Promise<Response> {
+async function fetchWaitingOutAuthLimit(route: string, init: RequestInit): Promise<Response> {
   for (let waits = 0; ; waits++) {
     const response = await fetch(`${BASE_URL}${route}`, init);
     const retryAfterSeconds = Number(response.headers.get("x-retry-after"));
-    if (
-      response.status !== 429 ||
-      !route.startsWith(AUTH_ROUTES) ||
-      waits === MAX_AUTH_LIMIT_WAITS
-    )
-      return response;
+    if (response.status !== 429 || !route.startsWith(AUTH_ROUTES) || waits === MAX_AUTH_LIMIT_WAITS) return response;
     await response.body?.cancel();
-    await new Promise((resolve) =>
-      setTimeout(resolve, (Math.max(retryAfterSeconds, 1) + 1) * 1000),
-    );
+    await new Promise((resolve) => setTimeout(resolve, (Math.max(retryAfterSeconds, 1) + 1) * 1000));
   }
 }
 
@@ -427,11 +326,7 @@ function slug(name: string): string {
 }
 
 /** A new ask; sending the same init again is a retry of it. */
-export function askRequest(
-  text: string,
-  contextLineId: string | null,
-  followUpOf: string | null = null,
-): RequestInit {
+export function askRequest(text: string, contextLineId: string | null, followUpOf: string | null = null): RequestInit {
   return {
     method: "POST",
     body: JSON.stringify({
@@ -479,20 +374,13 @@ export function expectStatus(reply: Reply, expected: number): Reply {
 /** Reads and clean-up go straight to DATABASE_URL, so it must be the server's database. */
 async function expectSameDatabase(userId: string): Promise<void> {
   const found = await withDatabase(async (pool) => {
-    const { rowCount } = await pool.query("select 1 from users where id = $1", [
-      userId,
-    ]);
+    const { rowCount } = await pool.query("select 1 from users where id = $1", [userId]);
     return rowCount === 1;
   });
-  expect(
-    found,
-    "DATABASE_URL is not the database the server at E2E_BASE_URL uses",
-  );
+  expect(found, "DATABASE_URL is not the database the server at E2E_BASE_URL uses");
 }
 
-export async function withDatabase<T>(
-  query: (pool: Pool) => Promise<T>,
-): Promise<T> {
+export async function withDatabase<T>(query: (pool: Pool) => Promise<T>): Promise<T> {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   try {
     return await query(pool);
@@ -516,16 +404,10 @@ export async function readLines(lectureId: string): Promise<TranscriptLine[]> {
 /** A doubt's id reaches students only through the server-rendered lecture screen. */
 export async function findDoubtId(questionId: string): Promise<string> {
   const id = await withDatabase(async (pool) => {
-    const { rows } = await pool.query<{ id: string }>(
-      "select id from doubts where question_id = $1",
-      [questionId],
-    );
+    const { rows } = await pool.query<{ id: string }>("select id from doubts where question_id = $1", [questionId]);
     return rows[0]?.id;
   });
-  expect(
-    id !== undefined,
-    `no class doubt was created for question ${questionId}`,
-  );
+  expect(id !== undefined, `no class doubt was created for question ${questionId}`);
   return id;
 }
 
@@ -538,20 +420,13 @@ export function expect(condition: boolean, message: string): asserts condition {
 }
 
 /** Runs scenarios against one shared run, checks anonymity across every reply, and always deletes what they created. */
-export async function runScenarios(
-  scenarios: readonly ((run: Run) => Promise<void>)[],
-): Promise<void> {
+export async function runScenarios(scenarios: readonly ((run: Run) => Promise<void>)[]): Promise<void> {
   const run = createRun();
   try {
     for (const scenario of scenarios) await scenario(run);
     const checked = run.assertNoStudentIdLeaks();
-    const votesAndClears = checked.filter((reply) =>
-      /\/(vote|cleared)$/.test(reply.label),
-    ).length;
-    step(
-      "no reply leaks a student id",
-      `${checked.length} replies checked, ${votesAndClears} of them vote or cleared`,
-    );
+    const votesAndClears = checked.filter((reply) => /\/(vote|cleared)$/.test(reply.label)).length;
+    step("no reply leaks a student id", `${checked.length} replies checked, ${votesAndClears} of them vote or cleared`);
   } catch (error) {
     console.error("✗", error instanceof Error ? error.message : error);
     process.exitCode = 1;

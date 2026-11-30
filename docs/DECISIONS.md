@@ -392,7 +392,16 @@ A second external review found a private answer reaching classmates, practice tr
 
 ## Providers
 
+### Sarvam Saaras first, Deepgram as the fallback
+
+- **Date:** 2026-11-30
+- **Context:** Echo's classrooms speak Hinglish and Hindi. Sarvam's Saaras models are trained for Indian languages and code-mixed speech, and the owner added a Sarvam key.
+- **Decision:** `getSpeechToText` tries Sarvam (`saaras:v4`, `codemix` mode, language detected per request, word timings, the class glossary as `keyterms`) and falls back to Deepgram Nova-3 on any provider error (`adapters/speech-to-text.ts`). Either key alone is enough. `RECORDING_CHUNK_MS` went from 30 s to 25 s, because Sarvam refuses audio over 30 s. The unused per-word `confidence` and `language` were dropped from `TranscriptWord`, since Sarvam returns neither.
+- **Consequences:** `codemix` writes Hindi in Devanagari and English terms in English, so glossary matching on English science terms still works. A chunk over 30 s (a backgrounded tab's slow timer, or a lecture recorded before the change being retranscribed) goes to Deepgram when that key is set, and fails visibly otherwise. On the fixture clip, Sarvam answered in about 0.6 s. Production needs `SARVAM_API_KEY` in Vercel to use Sarvam; until then it keeps using Deepgram.
+
 ### Deepgram Nova-3 `multi` for speech-to-text
+
+- **Status:** Since 2026-11-30 the fallback; see [Sarvam Saaras first, Deepgram as the fallback](#sarvam-saaras-first-deepgram-as-the-fallback).
 
 - **Context:** The product brief named a different speech-to-text provider. Echo needs a server-side API for pre-recorded audio (30 s lecture chunks and short questions) that handles English code-mixed with Indian languages, accepts domain terms, and returns word timings.
 - **Decision:** Deepgram's pre-recorded endpoint with `model=nova-3`, `language=multi` and `smart_format`, plus `language_hint` and `keyterm` (the class glossary). `adapters/deepgram.ts`.
@@ -426,10 +435,10 @@ A second external review found a private answer reaching classmates, practice tr
 
 ## Recording and storage
 
-### 30-second stop-and-restart chunks
+### Stop-and-restart chunks (25 s since 2026-11-30, 30 s before)
 
 - **Context:** `MediaRecorder` timeslices produce fragments that aren't playable or transcribable on their own, and a whole lecture in one upload is lost if anything fails.
-- **Decision:** `src/app/teach/[classId]/record/chunked-recorder.ts` stops and restarts the recorder every `RECORDING_CHUNK_MS` (30 s). Each chunk is a complete file at 64 kbps, stored as one segment at its start time.
+- **Decision:** `src/app/teach/[classId]/record/chunked-recorder.ts` stops and restarts the recorder every `RECORDING_CHUNK_MS`. It was 30 s; it is 25 s since Sarvam became the first speech-to-text provider, because Sarvam refuses anything over 30 s (30.3 s was refused in testing) and a 30 s timer produces chunks a little over. Each chunk is a complete file at 64 kbps, stored as one segment at its start time.
 - **Consequences:** A word can be split across two chunks. Browsers throttle timers in background tabs, so a chunk recorded while hidden can run longer, and some phones suspend recording; the teacher should keep the record screen open.
 
 ### Embed at upload; publish fills gaps

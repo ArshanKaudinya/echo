@@ -12,18 +12,17 @@ export interface AudioInput {
 }
 
 export interface TranscribeOptions {
-  /** Languages Deepgram listens for alongside English. */
+  /** Languages Deepgram listens for alongside English; Sarvam detects the language itself. */
   languageHints?: readonly SpeechHintLanguage[];
   /** Domain terms to boost, e.g. the class glossary. */
   keyTerms?: readonly string[];
 }
 
+/** A word with its time in the audio; transcript lines take their start and end from these. */
 export interface TranscriptWord {
   text: string;
   startMs: number;
   endMs: number;
-  confidence: number;
-  language: string | null;
 }
 
 export interface Transcript {
@@ -33,10 +32,7 @@ export interface Transcript {
 
 export interface SpeechToText {
   isConfigured(): boolean;
-  transcribe(
-    audio: AudioInput,
-    options?: TranscribeOptions,
-  ): Promise<AdapterResult<Transcript>>;
+  transcribe(audio: AudioInput, options?: TranscribeOptions): Promise<AdapterResult<Transcript>>;
 }
 
 export interface ChatMessage {
@@ -68,10 +64,7 @@ export type EmbeddingPurpose = "query" | "document";
 export interface Embeddings {
   isConfigured(): boolean;
   /** Every vector has exactly EMBEDDING_DIMENSIONS entries, in the order of `texts`. */
-  embed(
-    texts: readonly string[],
-    purpose: EmbeddingPurpose,
-  ): Promise<AdapterResult<number[][]>>;
+  embed(texts: readonly string[], purpose: EmbeddingPurpose): Promise<AdapterResult<number[][]>>;
 }
 
 export interface ByteRange {

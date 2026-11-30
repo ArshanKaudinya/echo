@@ -18,12 +18,7 @@ type RemoveSharedDoubtProps = {
 };
 
 /** The author takes their doubt back out of the class doubts, after confirming; its votes go with it. */
-export function RemoveSharedDoubt({
-  doubtId,
-  hasTeacherReply,
-  variant,
-  onRemoved,
-}: RemoveSharedDoubtProps) {
+export function RemoveSharedDoubt({ doubtId, hasTeacherReply, variant, onRemoved }: RemoveSharedDoubtProps) {
   const { doubts } = useMessages();
   const router = useRouter();
   const showToast = useToast();
@@ -35,11 +30,7 @@ export function RemoveSharedDoubt({
   function remove() {
     setFailed(false);
     startTransition(async () => {
-      const result = await callApi(
-        `/api/doubts/${doubtId}`,
-        { method: "DELETE" },
-        NoContent,
-      );
+      const result = await callApi(`/api/doubts/${doubtId}`, { method: "DELETE" }, NoContent);
       if (!result.ok && result.failure.status !== 404) {
         setFailed(true);
         return;
@@ -52,12 +43,7 @@ export function RemoveSharedDoubt({
 
   if (!confirming) {
     return (
-      <Button
-        variant="quiet"
-        size={buttonSize}
-        className="self-start"
-        onClick={() => setConfirming(true)}
-      >
+      <Button variant="quiet" size={buttonSize} className="self-start" onClick={() => setConfirming(true)}>
         {doubts.removeFromClass}
       </Button>
     );
@@ -81,12 +67,7 @@ export function RemoveSharedDoubt({
         <Button variant="primary" size={44} pending={pending} onClick={remove}>
           {doubts.confirmRemove}
         </Button>
-        <Button
-          variant="quiet"
-          size={44}
-          disabled={pending}
-          onClick={() => setConfirming(false)}
-        >
+        <Button variant="quiet" size={44} disabled={pending} onClick={() => setConfirming(false)}>
           {doubts.keepShared}
         </Button>
       </div>

@@ -44,7 +44,10 @@ export function createGeminiEmbeddings(deadline: Deadline): Embeddings {
 }
 
 function createClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { timeout: REQUEST_TIMEOUT_MS },
+  });
 }
 
 async function complete(request: CompletionRequest, deadline: Deadline): Promise<AdapterResult<Completion>> {
@@ -65,7 +68,10 @@ async function complete(request: CompletionRequest, deadline: Deadline): Promise
             model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
             system_instruction: request.instructions,
             input: request.messages.map(toStep),
-            generation_config: { max_output_tokens: request.maxOutputTokens, thinking_level: thinkingLevel },
+            generation_config: {
+              max_output_tokens: request.maxOutputTokens,
+              thinking_level: thinkingLevel,
+            },
             response_format: request.jsonSchema && {
               type: "text",
               mime_type: "application/json",
@@ -79,7 +85,10 @@ async function complete(request: CompletionRequest, deadline: Deadline): Promise
     );
 
     if (interaction.status !== "completed") {
-      const detail = interaction.errors?.map((error) => error.message).filter(Boolean).join("; ");
+      const detail = interaction.errors
+        ?.map((error) => error.message)
+        .filter(Boolean)
+        .join("; ");
       return providerError(`Gemini interaction ${interaction.status}: ${detail || "no detail"}`);
     }
     if (!interaction.output_text) return providerError("Gemini returned no text.");
@@ -108,7 +117,10 @@ async function embed(
           client.models.embedContent({
             model,
             contents: formatForRetrieval(text, purpose),
-            config: { outputDimensionality: EMBEDDING_DIMENSIONS, abortSignal },
+            config: {
+              outputDimensionality: EMBEDDING_DIMENSIONS,
+              abortSignal,
+            },
           }),
         deadline,
       );
