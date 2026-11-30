@@ -34,7 +34,7 @@ export function LectureRow({ lecture, selected }: { lecture: StudentLectureSumma
         {progress === "done" && <span className="shrink-0 text-13 font-medium text-ink-soft">{t.done}</span>}
       </span>
       {progress === "partlyPlayed" && (
-        <ProgressBar value={(lecture.positionMs ?? 0) / lecture.durationMs} label={t.played} className="w-full" />
+        <ProgressBar value={lecture.listenedMs / lecture.durationMs} label={t.played} className="w-full" />
       )}
     </Link>
   );

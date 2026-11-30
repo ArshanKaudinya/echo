@@ -36,7 +36,7 @@ export function ClassCard({ card, messages }: ClassCardProps) {
               {continueAction(candidate) === "resume" ? home.continueOn(candidate.title) : home.startOn(candidate.title)}
             </span>
             {continueAction(candidate) === "resume" && (
-              <ProgressBar value={(candidate.positionMs ?? 0) / candidate.durationMs} label={lectures.played} />
+              <ProgressBar value={candidate.listenedMs / candidate.durationMs} label={lectures.played} />
             )}
           </span>
         )}
