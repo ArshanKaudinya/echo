@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ClassDoubt, MyQuestion } from "@/contracts/student";
 import type { DoubtSubject } from "./doubt-subject";
-import { DoubtsPanel } from "./doubts-panel";
+import { DoubtsPanel, type DoubtsPanelTab } from "./doubts-panel";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => vi.fn() }));
@@ -82,7 +83,12 @@ const sharedUnclearQuestion: MyQuestion = {
 
 function renderPanel(
   subject: DoubtSubject | null,
-  overrides: { classDoubts?: ClassDoubt[]; myQuestions?: MyQuestion[] } = {},
+  overrides: {
+    classDoubts?: ClassDoubt[];
+    myQuestions?: MyQuestion[];
+    practice?: ReactNode;
+    tab?: DoubtsPanelTab;
+  } = {},
 ) {
   const handlers = {
     onSelectMine: vi.fn(),
@@ -93,67 +99,107 @@ function renderPanel(
     onAskSimpler: vi.fn(),
     onRetry: vi.fn(),
   };
-  render(
-    <DoubtsPanel
-      teacherName="Ms. Verma"
-      textSize="M"
-      practice={null}
-      subject={subject}
-      myQuestions={overrides.myQuestions ?? [sunlightQuestion, stomataQuestion]}
-      classDoubts={overrides.classDoubts ?? [autotrophDoubt]}
-      footer={<input aria-label="Ask a doubt" />}
-      {...handlers}
-    />,
-  );
+  function Harness() {
+    const [tab, setTab] = useState<DoubtsPanelTab>(overrides.tab ?? "ask");
+    return (
+      <DoubtsPanel
+        tab={tab}
+        onTabChange={setTab}
+        teacherName="Ms. Verma"
+        textSize="M"
+        practice={overrides.practice ?? null}
+        subject={subject}
+        myQuestions={overrides.myQuestions ?? [sunlightQuestion, stomataQuestion]}
+        classDoubts={overrides.classDoubts ?? [autotrophDoubt]}
+        footer={<input aria-label="Ask a doubt" />}
+        {...handlers}
+      />
+    );
+  }
+  render(<Harness />);
   return handlers;
 }
 
-function yourDoubts() {
-  const section = screen.getByRole("heading", { name: "Your doubts here" }).closest("section");
-  if (!section) throw new Error("no Your doubts section");
-  return within(section);
-}
-
 describe("DoubtsPanel", () => {
-  it("shows the empty hint when no doubt is open, and every question below it", () => {
+  it("opens on Ask, with the hint, the ask box and counts on the other tabs", () => {
     renderPanel(null);
 
+    expect(screen.getByRole("tab", { name: "Ask" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Yours 2" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Class 1" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Practice" })).toBeNull();
     expect(screen.getByText("Tap any line in the lecture to ask about it, or type your doubt below.")).toBeTruthy();
-    expect(yourDoubts().getByRole("button", { name: "Why do leaves need sunlight? Answered" })).toBeTruthy();
-    expect(yourDoubts().getByRole("button", { name: "Why are stomata so small? Taken up in class" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Ask a doubt" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Why do leaves need sunlight/ })).toBeNull();
   });
 
-  it("leaves the question shown in the card out of Your doubts", () => {
+  it("lists every question on Yours, marking the one open on Ask, and hides the ask box there", async () => {
+    const user = userEvent.setup();
     renderPanel({ kind: "mine", question: sunlightQuestion });
 
-    expect(screen.getByRole("heading", { name: "Why do leaves need sunlight?" })).toBeTruthy();
-    expect(yourDoubts().queryByRole("button", { name: /Why do leaves need sunlight/ })).toBeNull();
-    expect(yourDoubts().getByRole("button", { name: /Why are stomata so small/ })).toBeTruthy();
-    expect(screen.queryByText("Tap any line in the lecture to ask about it, or type your doubt below.")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Yours 2" }));
+
+    const open = screen.getByRole("button", { name: "Why do leaves need sunlight? Answered" });
+    expect(open.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("button", { name: "Why are stomata so small? Taken up in class" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Ask a doubt" })).toBeNull();
+    expect(screen.getByRole("tabpanel", { name: "Yours 2" })).toBeTruthy();
   });
 
   it("opens a question or a class doubt by its id", async () => {
     const user = userEvent.setup();
     const { onSelectMine, onSelectClassmate } = renderPanel(null);
 
-    await user.click(yourDoubts().getByRole("button", { name: /Why are stomata so small/ }));
+    await user.click(screen.getByRole("tab", { name: "Yours 2" }));
+    await user.click(screen.getByRole("button", { name: /Why are stomata so small/ }));
+    await user.click(screen.getByRole("tab", { name: "Class 1" }));
     await user.click(screen.getByRole("button", { name: "What is an autotroph? 4:10 · taken up in class" }));
 
     expect(onSelectMine).toHaveBeenCalledWith(stomataQuestion.id);
     expect(onSelectClassmate).toHaveBeenCalledWith(autotrophDoubt.id);
   });
 
-  it("hides the vote button on the student's own class doubt", () => {
-    renderPanel(null, { classDoubts: [autotrophDoubt, { ...autotrophDoubt, id: "3a9f4f4b-8e1c-4d88-8c3e-9d4c5e6f7081", postedByMe: true }] });
+  it("explains anonymous votes on Class and hides the vote button on the student's own doubt", () => {
+    renderPanel(null, {
+      tab: "class",
+      classDoubts: [autotrophDoubt, { ...autotrophDoubt, id: "3a9f4f4b-8e1c-4d88-8c3e-9d4c5e6f7081", postedByMe: true }],
+    });
 
     expect(screen.getAllByRole("button", { name: "Vote for this doubt" })).toHaveLength(1);
+    expect(screen.getByText("Votes are anonymous. The most-voted doubts get taken up in class.")).toBeTruthy();
+  });
+
+  it("says so when there are no questions or class doubts yet", async () => {
+    const user = userEvent.setup();
+    renderPanel(null, { myQuestions: [], classDoubts: [] });
+
+    await user.click(screen.getByRole("tab", { name: "Yours" }));
+    expect(screen.getByText("Doubts you ask about this lecture show up here.")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Class" }));
+    expect(screen.getByText("No class doubts on this lecture yet.")).toBeTruthy();
   });
 
   it("tells a private still-unclear doubt from one shared with the class", () => {
-    renderPanel(null, { myQuestions: [privateUnclearQuestion, sharedUnclearQuestion] });
+    renderPanel(null, { tab: "yours", myQuestions: [privateUnclearQuestion, sharedUnclearQuestion] });
 
-    expect(yourDoubts().getByRole("button", { name: "What does chlorophyll absorb? Still unclear" })).toBeTruthy();
-    expect(yourDoubts().getByRole("button", { name: "Where is glucose stored? In class doubts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "What does chlorophyll absorb? Still unclear" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Where is glucose stored? In class doubts" })).toBeTruthy();
+  });
+
+  it("gives the practice question its own tab when the lecture has one", async () => {
+    const user = userEvent.setup();
+    renderPanel(null, { practice: <p>Which way does the reaction shift?</p> });
+
+    expect(screen.queryByText("Which way does the reaction shift?")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Practice" }));
+
+    expect(screen.getByText("Which way does the reaction shift?")).toBeTruthy();
+  });
+
+  it("falls back to Ask when asked for a Practice tab the lecture doesn't have", () => {
+    renderPanel(null, { tab: "practice" });
+
+    expect(screen.getByRole("tab", { name: "Ask" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("opens the share sheet for the doubt in the card, prefilled with its words", async () => {
@@ -165,11 +211,5 @@ describe("DoubtsPanel", () => {
     expect(screen.getByRole("dialog", { name: "Ask your class without your name" })).toBeTruthy();
     const field = screen.getByRole("textbox", { name: "Your doubt, as your class will read it" });
     expect((field as HTMLInputElement).value).toBe("What does chlorophyll absorb?");
-  });
-
-  it("renders the footer it is given", () => {
-    renderPanel(null);
-
-    expect(screen.getByRole("textbox", { name: "Ask a doubt" })).toBeTruthy();
   });
 });

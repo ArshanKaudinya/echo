@@ -10,7 +10,7 @@ export function ClassDoubtRow({ doubt, onOpen }: { doubt: ClassDoubt; onOpen: ()
     .join(" · ");
 
   return (
-    <li className="flex items-center gap-2.5 border-t border-row-line py-2.5">
+    <li className="flex items-center gap-2.5 border-t border-row-line py-2.5 first:border-t-0">
       <button
         type="button"
         onClick={onOpen}

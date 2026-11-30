@@ -12,7 +12,7 @@ import { AskBar, AskContextRow, AskOptionsRow } from "./ask-bar";
 import { AskForm } from "./ask-form";
 import { ClassDoubtsSheet } from "./class-doubts-sheet";
 import { DoubtSheet } from "./doubt-sheet";
-import { DoubtsPanel } from "./doubts-panel";
+import { DoubtsPanel, type DoubtsPanelTab } from "./doubts-panel";
 import { LectureHeader } from "./lecture-header";
 import { selectedSubject, withOutcome, type DoubtSelection, type RecordedOutcomes } from "./lecture-selection";
 import { PracticeCard } from "./practice-card";
@@ -80,6 +80,7 @@ export function LectureScreen({
   );
   const [doubtSheetOpen, setDoubtSheetOpen] = useState(initialDoubtId !== null);
   const [classDoubtsSheetOpen, setClassDoubtsSheetOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<DoubtsPanelTab>("ask");
   const [outcomes, setOutcomes] = useState<RecordedOutcomes>({});
   const usesSheets = useSyncExternalStore(subscribeToLayout, readUsesSheets, serverUsesSheets);
 
@@ -111,6 +112,7 @@ export function LectureScreen({
   function askAbout(lineId: string) {
     setContextLine(lineRef(lineId));
     setFocusedLineId(null);
+    setPanelTab("ask");
   }
 
   function ask(text: string, heardText: string) {
@@ -135,6 +137,7 @@ export function LectureScreen({
   function showAsk() {
     setSelection({ kind: "ask" });
     setDoubtSheetOpen(true);
+    setPanelTab("ask");
   }
 
   function hear(line: LineRef) {
@@ -146,6 +149,7 @@ export function LectureScreen({
   function select(next: DoubtSelection) {
     setSelection(next);
     setDoubtSheetOpen(true);
+    setPanelTab("ask");
   }
 
   function selectFromClassDoubts(doubtId: string) {
@@ -230,6 +234,8 @@ export function LectureScreen({
         />
       </div>
       <DoubtsPanel
+        tab={panelTab}
+        onTabChange={setPanelTab}
         teacherName={lecture.teacherName}
         textSize={textSize}
         subject={subject}

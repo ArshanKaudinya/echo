@@ -8,13 +8,13 @@ import { formatClock } from "@/app/_shared/format";
 import { Card } from "@/components/ui/card";
 import { EmptyHint } from "@/components/ui/empty-hint";
 import { Pill, type PillVariant } from "@/components/ui/pill";
-import { SectionLabel } from "@/components/ui/section-label";
 import { getMessages, type Messages } from "@/i18n/messages";
 import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
 import { listMyQuestions } from "@/server/questions/my-questions";
 import { listJoinedClasses } from "@/server/student/student-classes";
 import { groupMyDoubts, type MyDoubtGroup } from "./my-doubt-groups";
+import { MyDoubtsTabs } from "./my-doubts-tabs";
 import { questionStanding, standingLabel, type QuestionStanding } from "./question-standing";
 
 const pillOfStanding: Record<QuestionStanding, PillVariant> = {
@@ -56,31 +56,45 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
         {groups.length === 0 ? (
           <EmptyHint size={16}>{myDoubts.empty(classLabel(joined))}</EmptyHint>
         ) : (
-          groups.map(({ group, questions: grouped }) => (
-            <section key={group} className="flex flex-col gap-2">
-              <SectionLabel level={2} size={12} className="px-1">
-                {groupLabel[group]}
-              </SectionLabel>
-              <Card padding={0}>
-                <ul>
-                  {grouped.map((question) => (
-                    <li key={question.id} className="border-t border-row-line first:border-t-0">
-                      <MyDoubtRow classId={classId} question={question} messages={doubts} />
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            </section>
-          ))
+          <MyDoubtsTabs
+            label={myDoubts.tabsLabel}
+            tabs={groups.map(({ group, questions: grouped }) => ({
+              group,
+              label: groupLabel[group],
+              count: grouped.length,
+              list: (
+                <Card padding={0}>
+                  <ul>
+                    {grouped.map((question) => (
+                      <li key={question.id} className="border-t border-row-line first:border-t-0">
+                        <MyDoubtRow
+                          classId={classId}
+                          question={question}
+                          messages={doubts}
+                          showStanding={group === "done"}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              ),
+            }))}
+          />
         )}
       </div>
     </div>
   );
 }
 
-type MyDoubtRowProps = { classId: string; question: MyQuestionListItem; messages: Messages["doubts"] };
+type MyDoubtRowProps = {
+  classId: string;
+  question: MyQuestionListItem;
+  messages: Messages["doubts"];
+  /** Only where a tab mixes standings (Done: understood or taken up); elsewhere the tab already says it. */
+  showStanding: boolean;
+};
 
-function MyDoubtRow({ classId, question, messages }: MyDoubtRowProps) {
+function MyDoubtRow({ classId, question, messages, showStanding }: MyDoubtRowProps) {
   const standing = questionStanding(question);
   const lineQuery = question.citedLine ? `&line=${question.citedLine.id}` : "";
   const meta = question.citedLine
@@ -94,7 +108,7 @@ function MyDoubtRow({ classId, question, messages }: MyDoubtRowProps) {
     >
       <span className="text-16 leading-snug font-semibold">{question.text}</span>
       <span className="flex flex-wrap items-center gap-2">
-        <Pill variant={pillOfStanding[standing]}>{messages[standingLabel[standing]]}</Pill>
+        {showStanding && <Pill variant={pillOfStanding[standing]}>{messages[standingLabel[standing]]}</Pill>}
         <span className="text-13 text-ink-soft">{meta}</span>
       </span>
     </Link>

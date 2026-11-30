@@ -128,9 +128,9 @@ The gaps a real product needs and the Lecture Replay design left out.
 - **Asking:** type, or tap the mic and speak (Deepgram, glossary-corrected, editable). Quick asks "Explain this simply" and "Give me an example". Answers in English, Hinglish or Hindi, citing one line, with **Hear it from class**.
 - **Outcome:** **Got it** or **Still unclear**, both private; **Ask my class without my name** adds the doubt to the lecture's class doubts anonymously.
 - **Class doubts:** classmates' doubts with Echo's answer and a vote button; the student's own doubts are left out.
-- **My doubts:** every question in the class, grouped by status, linking back to the line and the doubt.
+- **My doubts:** every question in the class, one tab per status (In class, Still unclear, Answered, Done), linking back to the line and the doubt.
 - **Settings:** account, app language (English or Hindi), answer language (English, Hinglish, Hindi), text size (S, M, L), classes.
-- **Layouts:** phone (full-screen lecture, bottom sheets), tablet and small laptop up to 1279 px (list + transcript), desktop from 1280 px (list + transcript + doubts panel).
+- **Layouts:** phone (full-screen lecture, bottom sheets), tablet and small laptop up to 1279 px (list + transcript), desktop from 1280 px (list + transcript + doubts panel, with Ask, Yours, Class and Practice tabs).
 
 ## Verification
 

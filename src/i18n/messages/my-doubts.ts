@@ -2,7 +2,8 @@ import type { Catalog } from "../catalog";
 
 const en = {
   title: "My doubts",
-  groupInClass: "In class doubts",
+  tabsLabel: "My doubts by where they stand",
+  groupInClass: "In class",
   groupStillUnclear: "Still unclear",
   groupAnswered: "Answered",
   groupDone: "Done",
@@ -13,8 +14,9 @@ export const myDoubtsMessages: Catalog<typeof en> = {
   en,
   hi: {
     title: "मेरे डाउट",
-    groupInClass: "क्लास के डाउट",
-    groupStillUnclear: "अभी भी समझ नहीं आया",
+    tabsLabel: "मेरे डाउट, उनकी स्थिति के हिसाब से",
+    groupInClass: "क्लास में",
+    groupStillUnclear: "समझ नहीं आया",
     groupAnswered: "जवाब मिले",
     groupDone: "पूरे हुए",
     empty: (className: string) =>
