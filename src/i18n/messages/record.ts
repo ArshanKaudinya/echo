@@ -40,7 +40,7 @@ const en = {
   momentMarked: "Moment marked",
   momentNotMarked: "Couldn't mark that moment.",
   uploadsPaused:
-    "Uploads paused because you were signed out. Echo accounts live only in this browser's session, so signing in again starts a new account that can't open this lecture. Every recorded part is still saved on this device.",
+    "Uploads paused because you were signed out. Every recorded part is still saved on this device: sign in again with the same account to send them.",
   liveTranscript: "Live transcript",
   reviewTitle: "Check the transcript, then share",
   reviewBody: (classLabel: string) =>
@@ -134,7 +134,7 @@ export const recordMessages: Catalog<typeof en> = {
     momentMarked: "पल मार्क हो गया",
     momentNotMarked: "यह पल मार्क नहीं हो सका।",
     uploadsPaused:
-      "आप साइन आउट हो गए, इसलिए अपलोड रुक गए हैं। Echo अकाउंट सिर्फ़ इसी ब्राउज़र के सेशन में रहता है, इसलिए दोबारा साइन इन करने पर नया अकाउंट बनेगा जो यह लेक्चर नहीं खोल पाएगा। रिकॉर्ड किया हर हिस्सा इस डिवाइस पर अभी भी सेव है।",
+      "आप साइन आउट हो गए, इसलिए अपलोड रुक गए हैं। रिकॉर्ड किया हर हिस्सा इस डिवाइस पर सेव है: उन्हें भेजने के लिए उसी अकाउंट से दोबारा साइन इन करें।",
     liveTranscript: "लाइव ट्रांसक्रिप्ट",
     reviewTitle: "ट्रांसक्रिप्ट जाँचें, फिर शेयर करें",
     reviewBody: (classLabel: string) =>

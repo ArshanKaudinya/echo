@@ -1,10 +1,10 @@
 # Echo
 
-Echo turns every class into something an Indian school student can replay and question. The teacher records the lesson on a phone or laptop; Echo transcribes it in 30-second parts while the class goes on, and the teacher shares it when it's done. Students replay it as a notebook-style transcript that follows the audio, tap any line, and ask about it by typing or speaking. Echo answers in two or three sentences, only from that teacher's lecture, cites the line it used, and plays the teacher saying it. When the lecture doesn't cover the question, Echo says so instead of answering.
+Echo turns every class into something an Indian school student can replay and question. The teacher records the lesson on a phone or laptop; Echo transcribes it in 30-second parts while the class goes on, and the teacher shares it when it's done. Students replay it as a notebook-style transcript that follows the audio, tap any line, and ask about it by typing or speaking. Echo answers in two or three sentences, only from that teacher's lecture, cites the line it used, and plays the teacher saying it. When it can't find the answer in the lecture's lines, Echo says so, and why, instead of answering. The teacher can mark up to three key moments, which students see as **Start here**.
 
-**Still unclear** stays private; the student can try a simpler explanation or **Ask my class without my name**, which adds the doubt to the lecture's class doubts. Classmates vote on the doubts they share. The teacher sees how many questions each minute of the lecture drew and which doubts most of the class has, with the moment each is about, as counts and never names, and ticks them off once they're taken up in class. A teacher can add one practice question per lecture; students try it before they see the teacher's answer. Students can use the whole app in Hindi and get answers in English, Hinglish or Hindi.
+**Still unclear** stays private; the student can try a simpler explanation or **Ask my class without my name**, which adds the doubt's wording to the lecture's class doubts; Echo's answer to them stays private. Classmates vote on the doubts they share. The teacher sees which doubts need a reply first, with the moment each is about, as counts and never names, and replies in Echo or marks them discussed in class; the reply reaches the student who asked and everyone who sees the doubt. A teacher can add one practice question per lecture; students try it before they see the teacher's answer. Students can use the whole app in Hindi and get answers in English, Hinglish or Hindi.
 
-Live: https://echo-pi-eight.vercel.app
+Live: https://echo.arshankaudinya.com
 
 ## Screens
 
@@ -13,11 +13,11 @@ Live: https://echo-pi-eight.vercel.app
 | Screen | Path | What it does |
 | --- | --- | --- |
 | Sign in | `/` | What Echo does, an English/हिंदी toggle, then Sign in or Create account with email and password (name and Teacher or Student when creating). Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
-| Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) names the class and its teacher and asks for one tap, through sign-in if needed. |
+| Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`, optionally `&next=` a lecture of that class) names the class and its teacher and asks for one tap, through sign-in if needed, then opens the class or that lecture. A student already in the class sees **Open class**. |
 | Your classes | `/classes` | Home: one card per joined class with its lecture count, new lectures and a Continue link |
-| Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, progress, Done |
-| Lecture | `/classes/[classId]/lectures/[lectureId]` | Transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic and an answer-language chip, the answer with the cited line and **Hear it from class** (or "Not in this lecture"), **Got it** / **Still unclear**, **Ask my class without my name**, class doubts with votes, and **Try a new example** |
-| My doubts | `/classes/[classId]/doubts` | Every question in that class, grouped into In class doubts, Answered and Done (understood or taken up in class), linked back to its line |
+| Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, how much was played, Done |
+| Lecture | `/classes/[classId]/lectures/[lectureId]` | **Start here** (the teacher's key moments and **Try this yourself**), transcript synced to the audio, player, **Play from here** and **Ask about this** on any line, the ask bar with a mic and an answer-language chip, the answer with the cited line and **Hear it from class** (or the reason Echo couldn't find it), **Got it** / **Still unclear**, **Try a simpler explanation**, **Ask my class without my name** and **Remove from class**, class doubts with votes and the teacher's replies, and **Try a new example** |
+| My doubts | `/classes/[classId]/doubts` | Every question in that class across all lectures, grouped into In class doubts, Answered and Done (understood or taken up in class), with **Your teacher replied** where there is a reply, linked back to its line |
 | Settings | `/settings` | Account and sign out, app language, answer language, text size, your classes with **Leave**, and joining another |
 
 Inside a class, the header's class switcher moves to another class and keeps the section (Lectures or My doubts); its last option is **Join a class**. "Echo" at the top left goes home.
@@ -28,10 +28,9 @@ Inside a class, the header's class switcher moves to another class and keeps the
 | --- | --- | --- |
 | Your classes | `/teach` | Home: one card per class with its code and counts of students, lectures and open doubts, plus **New class** |
 | New class | `/teach/new` | Name and optional subject |
-| Class | `/teach/[classId]` | Lecture list with doubt counts, Record, **Edit** (rename the class or change its subject), the class code with **Share invite link**, **Copy code** and **Show to class** (large, for a projector), and doubts to take up in class |
-| Record | `/teach/[classId]/record` | Record, live transcript, then a review of parts received and captioned with **Retry captions**, and **Share**, **Save as draft** or **Discard** |
-| Lecture overview | `/teach/[classId]/lectures/[lectureId]` | How many students listened, **Questions by minute**, most-asked moments, class doubts by votes with their moment and **Taken up in class**, and the practice question with counts of tries. The ⋯ menu renames the lecture; for a shared lecture it copies the student link or unshares it, and for a draft it discards it. |
-| Lecture transcript | `…/lectures/[lectureId]?view=transcript` | Every line with how often it was asked about |
+| Class | `/teach/[classId]` | Lecture list with doubt counts, Record, **Edit** (rename the class or change its subject), the class code with **Share invite link**, **Copy code**, **Show to class** (large, for a projector) and **New code** (the old one stops working), and doubts to take up in class |
+| Record | `/teach/[classId]/record` | Record with **Mark moment**, live transcript, then a review of parts received, missing, without captions and with no speech, with **Retry captions**, and **Share** (confirming any gaps), **Save as draft** or **Discard** |
+| Lecture | `/teach/[classId]/lectures/[lectureId]` | How many students started replaying it, then tabs: **Needs a reply** (class doubts by votes with their moment, **Listen**, **Reply**, **Discussed in class** and **Hide**), **Practice** (the question and counts of tries), **Key moments** (title, rename or delete), and **Transcript** (every line with how often it was asked about, **Make a key moment**, and **Questions by minute**). The ⋯ menu renames the lecture; for a shared lecture it copies the student link or unshares it, and for a draft it discards it. |
 
 The class switcher keeps Lectures or Record when moving to another class; its last option is **+ New class**.
 
@@ -48,9 +47,9 @@ Then open http://localhost:3000. This works from a clean clone with no `.env` an
 - compose starts Postgres 17 with pgvector (`db`) and the app (`app`); the app applies migrations on start;
 - create an account on the sign-in page with any email and password; accounts are stored in that local Postgres;
 - without `SESSION_SECRET`, the entrypoint generates one once and keeps it on the `secrets` volume, so sessions survive restarts;
-- every feature that needs an API key shows "key not set" until you add it. The status banner (on sign-in and teacher screens) and `GET /api/health` show what is configured.
+- every feature that needs an API key shows "key not set" until you add it. The status banner (on teacher screens, and on sign-in when the database is down) and `GET /api/health` show what is configured.
 
-To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads provider keys and Google sign-in keys from `.env`, but always uses its own Postgres and local disk: local runs never touch Neon or Vercel Blob.
+To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads provider keys from `.env`, but always uses its own Postgres and local disk: local runs never touch Neon or Vercel Blob.
 
 ### Local development
 
@@ -130,7 +129,7 @@ Accounts persist: signing in again, on any device, finds the same classes and do
 - **Cloudflare R2 or S3:** set all five `S3_*` variables. For R2, `S3_ENDPOINT` is `https://<account-id>.r2.cloudflarestorage.com` and `S3_REGION` is `auto`. Storage is chosen in this order: complete `S3_*`, then Vercel Blob, then local disk; a partial S3 configuration shows a warning.
 - **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `BETTER_AUTH_URL`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`. Previews have no database variables, so they never migrate production.
 
-`GET /api/health` always returns 200 with JSON (`HealthResponse` in `src/contracts/health.ts`): database status, active audio storage, whether each provider key and the session secret are set, and `ok` when all are healthy. It never returns secrets. The compose healthcheck polls it.
+`GET /api/health` always returns 200 with JSON (`HealthResponse` in `src/contracts/health.ts`): database status, active audio storage and how long the oldest audio file has waited for deletion, whether each provider key and the session secret are set, and `ok` when all are healthy. It never returns secrets. The compose healthcheck polls it.
 
 ## Documentation
 

@@ -1,6 +1,45 @@
 # Progress
 
-Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-29. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
+Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-30. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
+
+## Second review (2026-11-30)
+
+A second external review found a private answer reaching classmates, practice tries outliving their question, recordings shareable with unseen gaps, seeks counted as listening, and flow problems. This wave fixes them and closes the loop after a student is stuck: teachers reply in Echo and mark where to start. Commits f3427a6 to ffb515a; the reasons are in [DECISIONS.md](DECISIONS.md#second-review-2026-11-30).
+
+### Shipped
+
+- **Schema:** migration `0010_second_review`: `key_moments`, `storage_deletions`, `practice_questions.revision` and `practice_attempts.revision` (unique per lecture, student and revision), `doubts.teacher_reply` and `teacher_replied_at`, `lectures.recorded_parts`, `lecture_progress.listened_ms` (backfilled from `position_ms`), `questions.abstain_reason` (existing uncited answers marked `no_match`) and `parent_question_id`.
+- **Private answers stay private:** `ClassDoubt` has no `answer`; classmates see the shared wording, the cited line and the teacher's reply. The share sheet previews exactly that. The author can **Remove from class**; the teacher can **Hide from class** (`DELETE /api/doubts/[doubtId]`). A student's own shared doubt shows in the Class list, marked "you shared this".
+- **Teacher replies:** `PUT`/`DELETE /api/doubts/[doubtId]/reply`, text up to 600 characters. Classmates see "From your teacher"; the author sees "Your teacher replied" on their question in the lecture and in My doubts, with **Hear it from class** and **Ask again**. The teacher's checklist separates **Replied in Echo** from **Discussed in class**.
+- **Start here:** **Mark moment** while recording; title, rename or delete moments on the lecture page (at most 3 titled). Students get a **Start here** strip above the transcript whose chips play a clip to the next moment or 60 s, plus **Try this yourself**. Routes: `POST /api/lectures/[lectureId]/moments`, `PATCH`/`DELETE …/moments/[momentId]`.
+- **Practice revisions:** editing a tried question asks **Fix the wording** (tries kept) or **New question** (students try again); tries, the answer reveal and the teacher's counts use the current revision; a stale try is 409 and the card reloads. One practice card with lifted state; the mic pauses playback, send waits for the mic, submit and reveal stop it, a late transcript is ignored; reachable in lectures without lines.
+- **Recording integrity:** `POST /end {recordedParts}` seals the part count, which only grows; server coverage reports expected, received, captioned, silent (transcribed with no speech), failed and missing parts. Publishing a draft with missing or failed parts needs `acceptGaps`; the review card and the draft banner read the same coverage and both confirm. A recorder failure or the microphone ending stops the session, saves what was recorded and says why.
+- **Audio deletions:** discard and losing upload attempts queue files in `storage_deletions` inside their transaction; `after()` drains the queue. `/api/health` reports `storage.oldestQueuedDeletionSeconds` without changing `ok`.
+- **Listening:** listened time counts only uninterrupted playback; Done is 90% listened; the resume position is separate. Lecture rows show a played bar and class cards show listened time. Teachers see "Started replay: N of M".
+- **Answers:** ask and publish run within the 55 s route deadline. Abstained answers give a reason: "I couldn't find this in the lecture's lines" or "Parts of this lecture have no captions yet". **Try a simpler explanation** follows up the student's own question from the same lines and shows as one thread.
+- **Replay:** **Hear it from class** plays the line and stops (`playRange`), with **Keep listening**; on a phone **Back to answer** reopens the sheet. Answer blocks are labelled. The phone hint sits inline above the first line.
+- **Teacher lecture page:** tabs **Needs a reply** (excerpt, **Listen**, **Reply**, **Discussed in class**, **Hide**) · **Practice** · **Key moments** · **Transcript**, with **Questions by minute** (raw counts; a sentence under 3 minutes) in a disclosure.
+- **Flows:** `classJoin` rate limit (10 a minute); **New code** rotates a class code; a member opening an invite sees **Open class**; `/join?code=&next=` lands on a lecture of that class after joining; invite titles don't break mid-word; sign-in opens on **Create account** for invite links and has show-password; the status banner is one line with **Details**, and on sign-in shows only when the database is down; the student lecture page is one column below `lg`; "Mine here" and "Across all lectures".
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` after each merge | Pending (not recorded in the commit log) |
+| `npx vitest run` with `TEST_DATABASE_URL` | Pending. New database suites: doubt privacy (a private marker in no other student's reply), remove and hide, teacher replies, class code rotation, the join limit, key moments, practice revisions, ask follow-ups and abstain reasons, the storage deletion queue, sealed coverage and discard through the queue, listened time |
+| `npm run e2e:all` against a local production build | Pending |
+| Visual checks (student at 375, 640, 1024 and 1280 in English and Hindi; teacher at 390 and 1280) | Pending |
+| Clean clone, no `.env`, `docker compose up --build` | Pending |
+
+### Known gaps
+
+- **Not built this round:** password reset (needs an email service), learner switching on a shared phone, the JavaScript budget trim, voice teacher replies, board photos, languages beyond English and Hindi.
+- **Request ids aren't claimed before the model call:** two concurrent submits with one id can both spend a model call; one question is stored.
+- **No remove-member:** a teacher can stop further joins with a new code but can't remove a student who already joined.
+- **A hide leaves no record:** the author can share the question again.
+- **Lectures recorded before 0010** have no sealed count, so their missing parts are unknown; their `listened_ms` came from the old position and may count skipped stretches.
+- **The deletion queue drains only on discard and upload:** with neither, files wait; health shows how long.
+- **Needs a phone:** the practice mic, an interrupted recording by locking the screen, Back to answer, and Hindi at large text.
 
 ## Accounts (2026-11-29)
 
@@ -105,7 +144,7 @@ The gaps a real product needs and the Lecture Replay design left out.
 ### Platform
 
 - **Scaffolding:** Next.js 16, strict TypeScript, Tailwind v4 with design tokens, ESLint, Vitest with jsdom component tests, Dockerfile and compose with bundled Postgres + pgvector, migrations on container start, a session secret kept on a Docker volume when none is set.
-- **Schema:** migrations `0000`–`0006`. `0003` added transcript lines, listening progress, the doubt lifecycle, class subjects and student preferences, with a backfill for existing rows. `0004` dropped the retired features' tables and columns. `0005` and `0006` carry the review fixes and teach-back.
+- **Schema:** migrations `0000`–`0010`. `0003` added transcript lines, listening progress, the doubt lifecycle, class subjects and student preferences, with a backfill for existing rows. `0004` dropped the retired features' tables and columns. `0005` and `0006` carry the review fixes and teach-back, `0007` rewrites old uncited answers, `0008` and `0009` add accounts, and `0010` carries the second review.
 - **Contracts:** zod schemas for every API shape and server-rendered view, closed enums and constants (`src/contracts`).
 - **Adapters:** Deepgram Nova-3 (`multi`) with language hints, glossary key terms and timed words; Gemini `gemini-3.5-flash-lite` for answers and glossaries and `gemini-embedding-2` (1536 dimensions) for embeddings. Each reports `key_not_set` without a key.
 - **Storage:** S3-compatible, Vercel Blob (private) or local disk, served only through `/api/audio` with Range support.
@@ -114,24 +153,23 @@ The gaps a real product needs and the Lecture Replay design left out.
 
 ### Teacher
 
-- **Classes:** home with class cards; create a class with an optional subject, rename it; switch classes or add one from the header's class switcher; the class code card with invite link, copy and show.
+- **Classes:** home with class cards; create a class with an optional subject, rename it; switch classes or add one from the header's class switcher; the class code card with invite link, copy, show and **New code**.
 - **Record:** topic, tap to record and stop, timer, level meter, wake lock, "Move the phone closer" after 10 s of quiet. 30 s chunks upload in the background with retry and backoff and wait in IndexedDB until the server has them. A live transcript fills in as parts are transcribed. After 4 failures on one part, "Finish without the last part(s)".
-- **Review:** the full transcript and the parts received and captioned, then **Share**, **Save as draft** or **Discard** (deletes the audio).
+- **Review:** the full transcript and the server's coverage (received out of the sealed count, missing, without captions, no speech), then **Share** (confirming any gaps), **Save as draft** or **Discard** (queues the audio for deletion). **Mark moment** while recording.
 - **Lecture list:** newest first, with draft and recording states and how many doubts each got. A draft's banner shares it; an unfinished recording's banner finishes it.
-- **Overview:** "N of M listened", the Questions by minute chart (with a visually hidden table of whole counts), most-asked moments, the class doubts checklist with each doubt's moment, sorted not-yet-taken-up first, with **Taken up in class**, and the practice question with counts.
-- **Transcript tab:** every line with its ask count; deep links to a line.
+- **Lecture page:** "Started replay: N of M" and four tabs: **Needs a reply** (each doubt's moment, **Listen**, **Reply**, **Discussed in class**, **Hide**), **Practice** (the question, revisions and counts), **Key moments**, and **Transcript** (every line with its ask count, **Make a key moment**, deep links to a line, and **Questions by minute** in a disclosure).
 
 ### Student
 
 - **Join** by code on a first-run screen, from the class switcher or in Settings, or by a teacher's invite link; leave from Settings.
 - **Home and class:** a card per joined class; each class's lectures grouped This week / Last week / Earlier, with a Continue card, New, progress and Done.
-- **Lecture screen:** notebook transcript synced to the audio (highlighted line, auto-scroll), player with play/pause, back 10 s, speed and seek. Tap a line for **Play from here** or **Ask about this**; lines show how many classmates asked.
-- **Asking:** type, or tap the mic and speak (Deepgram, glossary-corrected, editable). Quick asks "Explain this simply" and "Give me an example". Answers in English, Hinglish or Hindi, citing one line, with **Hear it from class**.
-- **Outcome:** **Got it** or **Still unclear**, both private; **Ask my class without my name** adds the doubt to the lecture's class doubts anonymously.
-- **Class doubts:** classmates' doubts with Echo's answer and a vote button; the student's own doubts are left out.
-- **My doubts:** every question in the class, one tab per status (In class, Still unclear, Answered, Done), linking back to the line and the doubt.
+- **Lecture screen:** notebook transcript synced to the audio (highlighted line, auto-scroll), player with play/pause, back 10 s, speed and seek, and a **Start here** strip of the teacher's key moments. Tap a line for **Play from here** or **Ask about this**; lines show how many classmates asked.
+- **Asking:** type, or tap the mic and speak (Deepgram, glossary-corrected, editable). Quick asks "Explain this simply" and "Give me an example". Answers in English, Hinglish or Hindi, citing one line, with **Hear it from class**, which plays the line and stops; or a stated reason when Echo can't find it.
+- **Outcome:** **Got it** or **Still unclear**, both private; **Try a simpler explanation** follows up in the same thread; **Ask my class without my name** adds the doubt to the lecture's class doubts anonymously, and **Remove from class** takes it back.
+- **Class doubts:** classmates' doubts with the shared wording, the cited line and the teacher's reply, never Echo's answer, with a vote button; the student's own is marked "you shared this".
+- **My doubts:** every question in the class across all lectures, one tab per status (In class, Still unclear, Answered, Done), with **Your teacher replied** where there is a reply, linking back to the line and the doubt.
 - **Settings:** account, app language (English or Hindi), answer language (English, Hinglish, Hindi), text size (S, M, L), classes.
-- **Layouts:** phone (full-screen lecture, bottom sheets), tablet and small laptop up to 1279 px (list + transcript), desktop from 1280 px (list + transcript + doubts panel, with Ask, Yours, Class and Practice tabs).
+- **Layouts:** phone and tablet below 1024 px (one column, full-screen lecture on a phone, bottom sheets), small laptop up to 1279 px (list + transcript), desktop from 1280 px (list + transcript + doubts panel, with Ask, Mine here, Class and Practice tabs).
 
 ## Verification
 
@@ -161,7 +199,7 @@ Never point it at Neon: the suites create and delete rows.
 - **Needs a phone:** seeking across chunks on Android Chrome and iPhone Safari, the mic and vibration, the Hindi UI and text sizes, IndexedDB resend after a reload, airplane mode while recording, the wake lock, and recording a real 5-minute class.
 - **Background tabs:** browsers throttle timers, so a chunk recorded while the tab is hidden can run longer than 30 s, and some phones suspend recording. The teacher should keep the record screen open.
 - **Untranscribed segments:** a segment whose transcription failed or had no key is transcribed again when the same chunk is uploaded again, or by **Retry captions** before sharing. Otherwise its audio plays but it has no lines.
-- **Thresholds need calibration** on real classes: the glossary matcher's scores (0.82, 0.88), the speech detector (level 0.08 for 150 ms), and the stuck chart's spill (0.35).
+- **Thresholds need calibration** on real classes: the glossary matcher's scores (0.82, 0.88), the speech detector (level 0.08 for 150 ms), and what counts as listening (a step at most 1.5× the playback speed).
 - **Gemini free tier:** rate limits apply per Google project, and free-tier content may be used by Google; a real pilot needs the paid tier.
 - **Only Hindi:** the UI and answers support English and Hindi (and Hinglish). Other Indian languages are still detected by speech-to-text but get no hint, UI or answer language.
 - **Lockfile on macOS:** npm sometimes drops optional wasm packages from `package-lock.json`, which breaks `npm ci` in Docker. Regenerate the lock inside `node:24-alpine` (`npm install --package-lock-only`).

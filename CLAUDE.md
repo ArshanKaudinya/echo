@@ -40,31 +40,32 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | Path | Contents |
 | --- | --- |
 | `src/app` | Pages, layouts and route handlers (`src/app/api/**/route.ts`, with `*.db.test.ts` beside them); `page.tsx` is sign-in (`?next=` via `safe-next-path.ts`, `?expired=1`) and redirects by role; `manifest.ts`, `icon.svg`, `apple-icon.png` |
-| `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player, notebook transcript, ask bar, doubts, practice card), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` prefills); `student-chrome.tsx`, `class-switcher.tsx` |
-| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, questions-by-minute chart, class doubts, practice question, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, coverage review, wake lock) |
+| `src/app/(student)` | Student screens: `/classes` (home), `/classes/[classId]` (lectures), `/classes/[classId]/lectures/[lectureId]` (player with clips, Start here strip, notebook transcript, ask bar, doubts panel with Ask · Mine here · Class · Practice, one practice card), `/classes/[classId]/doubts`, `/settings` (account, preferences, leave or join a class), `/join` (`?code=` names the class, or offers **Open class** to a member; `&next=` a class or lecture path of that class to land on after joining); `student-chrome.tsx`, `class-switcher.tsx` |
+| `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card and **New code**, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (tabs in `?view=`: Needs a reply, Practice, Key moments, Transcript with Questions by minute in a disclosure; draft banner with coverage; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, Mark moment, upload queue, IndexedDB pending chunks, sealed coverage review, wake lock) |
 | `src/app/_shared` | Helpers both roles use: `class-label.ts` (`classLabel`, the one way to name a class), `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
 | `src/app/call-api.ts` | `callApi`, the browser's fetch helper for Echo's routes; a 401 sends the browser to `/?expired=1` unless `onSessionExpiry` is `"report"` (the recorder) |
 | `src/app/auth-api.ts` | The browser's calls to Better Auth (`/api/auth/*`): email sign-up and sign-in, sign-out |
 | `src/proxy.ts` | Matches `/join` and `/classes/:path*`: sends a visitor without a session cookie to `/?next=<path>`, else passes the path on for `requireSession()`; never verifies the cookie |
 | `src/components/ui` | Design-system building blocks (button, dropdown, menu, sheet, toast, segmented control, nav tabs, …); restyle only here |
-| `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, `sign-out-button.tsx` (`useSignOut`), status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
+| `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, `sign-out-button.tsx` (`useSignOut`), status banner ("Needs setup: …" in one line with a Details disclosure; every teacher screen, and sign-in only when the database isn't connected), notices (key not set, database unavailable) |
 | `src/i18n` | `messages/<feature>.ts` copy catalogs (`{ en, hi }`), `useMessages()` for client components, `getMessages()` and `viewerLanguage()` for server ones |
 | `src/contracts` | zod schemas for API shapes, closed enums and spec-visible constants (`enums.ts`), adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
 | `src/server/adapters` | Deepgram and Gemini behind the contract interfaces |
 | `src/server/auth` | Better Auth config (`auth.ts`, Drizzle adapter, email and password only), `getSession`/`requireSession`, session secret |
-| `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes, `findAccessibleClass` |
-| `src/server/doubts` | Class doubts on a lecture and votes |
+| `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes and rotating them (`rotateClassCode`), `findAccessibleClass` |
+| `src/server/doubts` | Class doubts on a lecture (no author answer), votes, removal by the author or hiding by the teacher (`remove-doubt.ts`), teacher replies (`teacher-reply.ts`), `taught-by.ts` |
 | `src/server/glossary` | Glossary extraction (after publish) and store, phonetic matcher (`match-glossary.ts`) that corrects question transcripts |
 | `src/server/health` | Builds the `/api/health` response and the status banner data |
 | `src/server/http` | `apiError`, `failureResponse`, `enforceRateLimit`, upload size checks, byte ranges, `Server-Timing` |
-| `src/server/lectures` | Lecture queries, segment upload (per-attempt audio keys) and transcript lines, retranscribing failed parts, publish, unpublish, rename, discard, ask counts per line, coverage |
-| `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing, not-covered answers), the student's own questions, their outcomes and sharing them with the class |
-| `src/server/practice` | Teach-back: the lecture's practice question, students' tries, teacher counts |
-| `src/server/student` | Joined classes and class previews, student lecture lists, lecture view, audio chunks, listening progress |
-| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), open class doubts, lecture list, lecture overview, questions by minute, class doubts for teachers |
-| `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk |
-| `src/server/deadline.ts` | The 55 s provider deadline the upload and retranscribe routes pass to the adapters |
+| `src/server/lectures` | Lecture queries, segment upload (per-attempt audio keys) and transcript lines, ending and sealing a recording, coverage against the sealed count, retranscribing failed parts, publish (gaps need `acceptGaps`), unpublish, rename, discard, ask counts per line |
+| `src/server/questions` | Asking about a lecture (retrieval, prompt, parsing, abstain reasons, follow-ups limited to the parent's lines), the student's own questions with teacher replies, their outcomes and sharing them with the class |
+| `src/server/practice` | Teach-back: the lecture's practice question and its revisions, students' tries per revision, teacher counts |
+| `src/server/moments` | Key moments: mark, title (at most 3 titled), delete, list |
+| `src/server/student` | Joined classes and class previews, student lecture lists, lecture view, audio chunks, listening progress (listened time apart from the resume position) |
+| `src/server/teacher` | Teacher class cards (`listTeacherClassCards`, counts only), open class doubts, lecture list, lecture overview (started replays, audio, key moments), questions by minute, class doubts for teachers |
+| `src/server/storage` | Lecture audio storage: S3-compatible, Vercel Blob or local disk; `deletion-queue.ts` queues files in the transaction that deletes their rows and drains them after the response |
+| `src/server/deadline.ts` | The 55 s provider deadline the upload, retranscribe, ask and publish routes pass to the adapters |
 | `src/server/users` | Preferences, speech-to-text language hints |
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |
 | `scripts/` | `migrate.ts` (also bundled into the image) and `db-smoke.ts` |
@@ -85,6 +86,8 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - Route handlers: session, role, `Id.safeParse` (an invalid id is 404), zod body, then work inside one `try` whose catch-all returns `failureResponse(scope, error)`.
 - Routes that spend provider quota call `enforceRateLimit(name, subject)` after validation and access checks, before the work. It fails open.
 - Work after the response uses `after()` from `next/server`. DB tests that import such a route stub it: `vi.mock("next/server", …, after: vi.fn())`.
+- An expected conflict is 409 `conflict` with a message that says what to do; don't add finer error codes to `API_ERROR_CODES`.
+- Stored audio is deleted only through `enqueueStorageDeletions`, called in the transaction that removes the rows pointing at it; never call storage's `delete` inside a transaction.
 - A doubt's author is never selected out of the database; queries compare `author_id` with the viewer and return `postedByMe`.
 - Teachers never see student names or ids: no teacher-facing contract has a student field.
 - `cacheComponents` is intentionally off. Cache Components forces a Suspense boundary around every session read and fails the build otherwise. Revisit when Next makes it the default.
