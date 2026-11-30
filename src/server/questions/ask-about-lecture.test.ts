@@ -13,7 +13,7 @@ const LECTURE = {
 const STUDENT_ID = "33333333-3333-4333-8333-333333333333";
 const SAVED_QUESTION = { kind: "saved", id: "44444444-4444-4444-8444-444444444444", createdAt: "2026-11-28T10:00:00.000Z" } as const;
 const QUERY_EMBEDDING = [0.1, 0.2];
-const NOT_IN_THIS_LECTURE_EN = "This isn't in this lecture. You can ask your class about it without your name.";
+const NO_MATCH_EN = "I couldn't find this in the lecture's lines.";
 
 function line(n: number, startMs: number, text: string): TranscriptLine {
   return { id: `aaaaaaaa-0000-4000-8000-00000000000${n}`, startMs, endMs: startMs + 5_000, text };
@@ -37,8 +37,10 @@ function fakeDependencies() {
     completion({ answer: "", line: null }),
   );
   const lectureHasLines = vi.fn<AskAboutLectureDependencies["lectureHasLines"]>(async () => true);
+  const lectureHasUncaptionedParts = vi.fn<AskAboutLectureDependencies["lectureHasUncaptionedParts"]>(async () => false);
   const findNearestLectureLines = vi.fn<AskAboutLectureDependencies["findNearestLectureLines"]>(async () => []);
   const findLinesAround = vi.fn<AskAboutLectureDependencies["findLinesAround"]>(async () => []);
+  const findParentQuestion = vi.fn<AskAboutLectureDependencies["findParentQuestion"]>(async () => null);
   const saveLectureQuestion = vi.fn<(entry: LectureQuestionEntry) => Promise<SaveLectureQuestionResult>>(
     async () => SAVED_QUESTION,
   );
@@ -47,8 +49,10 @@ function fakeDependencies() {
     embeddings: { embed },
     languageModel: { complete },
     lectureHasLines,
+    lectureHasUncaptionedParts,
     findNearestLectureLines,
     findLinesAround,
+    findParentQuestion,
     saveLectureQuestion,
     findMyQuestionByRequest,
   };
@@ -57,8 +61,10 @@ function fakeDependencies() {
     embed,
     complete,
     lectureHasLines,
+    lectureHasUncaptionedParts,
     findNearestLectureLines,
     findLinesAround,
+    findParentQuestion,
     saveLectureQuestion,
     findMyQuestionByRequest,
   };
@@ -72,6 +78,7 @@ function question(fields: Partial<AskAboutLectureInput> = {}): AskAboutLectureIn
     heardText: "what are stomata",
     finalText: "What are stomata?",
     contextLineId: null,
+    followUpOf: null,
     answerLanguage: "en",
     ...fields,
   };
@@ -123,7 +130,9 @@ describe("askAboutLecture", () => {
       abstainReason: null,
       contextLineId: null,
       citedLineId: pores.id,
+      parentQuestionId: null,
     });
+    expect(fake.lectureHasUncaptionedParts).not.toHaveBeenCalled();
   });
 
   it("adds the lines around the context line, without repeats, in time order", async () => {
@@ -194,17 +203,60 @@ describe("askAboutLecture", () => {
     expect(fake.saveLectureQuestion).not.toHaveBeenCalled();
   });
 
-  it("saves the fixed not-covered message, never the model's text, when the model cites no line", async () => {
+  it("saves the fixed no-match message, never the model's text, when the model cites no line", async () => {
     const fake = fakeDependencies();
     fake.findNearestLectureLines.mockResolvedValue([line(1, 40_000, "Leaves have tiny pores called stomata.")]);
     fake.complete.mockResolvedValue(completion({ answer: "A black hole is a collapsed star.", line: null }));
 
     const outcome = await askAboutLecture(fake.deps, question({ finalText: "What is a black hole?" }));
 
-    expect(outcome).toMatchObject({ ok: true, question: { citedLine: null, answer: NOT_IN_THIS_LECTURE_EN } });
+    expect(outcome).toMatchObject({
+      ok: true,
+      question: { citedLine: null, answer: NO_MATCH_EN, abstainReason: "no_match" },
+    });
     expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
-      expect.objectContaining({ answer: NOT_IN_THIS_LECTURE_EN, citedLineId: null }),
+      expect.objectContaining({ answer: NO_MATCH_EN, abstainReason: "no_match", citedLineId: null }),
     );
+  });
+
+  it("says parts have no captions yet when the lecture has uncaptioned parts", async () => {
+    const fake = fakeDependencies();
+    fake.findNearestLectureLines.mockResolvedValue([line(1, 40_000, "Leaves have tiny pores called stomata.")]);
+    fake.complete.mockResolvedValue(completion({ answer: "A black hole is a collapsed star.", line: null }));
+    fake.lectureHasUncaptionedParts.mockResolvedValue(true);
+
+    const outcome = await askAboutLecture(fake.deps, question({ finalText: "What is a black hole?" }));
+
+    const expectedAnswer = "Parts of this lecture have no captions yet, so I couldn't check those.";
+    expect(fake.lectureHasUncaptionedParts).toHaveBeenCalledWith(LECTURE.id);
+    expect(outcome).toMatchObject({
+      ok: true,
+      question: { citedLine: null, answer: expectedAnswer, abstainReason: "captions_incomplete" },
+    });
+    expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ answer: expectedAnswer, abstainReason: "captions_incomplete", citedLineId: null }),
+    );
+  });
+
+  it("says parts have no captions yet in Hindi and in Hinglish", async () => {
+    const hindi = fakeDependencies();
+    hindi.lectureHasLines.mockResolvedValue(false);
+    hindi.lectureHasUncaptionedParts.mockResolvedValue(true);
+    const hinglish = fakeDependencies();
+    hinglish.lectureHasLines.mockResolvedValue(false);
+    hinglish.lectureHasUncaptionedParts.mockResolvedValue(true);
+
+    const inHindi = await askAboutLecture(hindi.deps, question({ answerLanguage: "hi" }));
+    const inHinglish = await askAboutLecture(hinglish.deps, question({ answerLanguage: "hinglish" }));
+
+    expect(inHindi).toMatchObject({
+      ok: true,
+      question: { answer: "इस लेक्चर के कुछ हिस्सों के कैप्शन अभी नहीं हैं, इसलिए उन्हें चेक नहीं किया जा सका।" },
+    });
+    expect(inHinglish).toMatchObject({
+      ok: true,
+      question: { answer: "Is lecture ke kuch hisson ke captions abhi nahi hain, isliye unhe check nahi kiya ja saka." },
+    });
   });
 
   it("treats a label that names none of the lines as not covered, never as a citation", async () => {
@@ -214,7 +266,7 @@ describe("askAboutLecture", () => {
 
     const outcome = await askAboutLecture(fake.deps, question({ finalText: "What is a black hole?", answerLanguage: "hi" }));
 
-    const expectedAnswer = "यह इस लेक्चर में नहीं है। तुम अपनी क्लास से बिना नाम बताए पूछ सकते हो।";
+    const expectedAnswer = "मुझे यह लेक्चर की लाइनों में नहीं मिला।";
     expect(outcome).toMatchObject({ ok: true, question: { citedLine: null, answer: expectedAnswer } });
     expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
       expect.objectContaining({ answer: expectedAnswer, citedLineId: null }),
@@ -230,12 +282,12 @@ describe("askAboutLecture", () => {
 
     const outcome = await askAboutLecture(fake.deps, question());
 
-    expect(outcome).toMatchObject({ ok: true, question: { citedLine: null, answer: NOT_IN_THIS_LECTURE_EN } });
+    expect(outcome).toMatchObject({ ok: true, question: { citedLine: null, answer: NO_MATCH_EN } });
     expect(fake.saveLectureQuestion).toHaveBeenCalledTimes(2);
     expect(fake.saveLectureQuestion).toHaveBeenNthCalledWith(1, expect.objectContaining({ citedLineId: pores.id }));
     expect(fake.saveLectureQuestion).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ answer: NOT_IN_THIS_LECTURE_EN, citedLineId: null }),
+      expect.objectContaining({ answer: NO_MATCH_EN, citedLineId: null }),
     );
   });
 
@@ -257,7 +309,7 @@ describe("askAboutLecture", () => {
 
     const outcome = await askAboutLecture(fake.deps, question({ answerLanguage: "hinglish" }));
 
-    const expectedAnswer = "Yeh is lecture mein nahi hai. Tum apni class se bina naam bataye pooch sakte ho.";
+    const expectedAnswer = "Mujhe yeh lecture ki lines mein nahi mila.";
     expect(fake.lectureHasLines).toHaveBeenCalledWith(LECTURE.id);
     expect(fake.embed).not.toHaveBeenCalled();
     expect(fake.complete).not.toHaveBeenCalled();
@@ -320,7 +372,7 @@ describe("askAboutLecture", () => {
       text: "What are stomata?",
       contextLine: null,
       citedLine: null,
-      answer: NOT_IN_THIS_LECTURE_EN,
+      answer: NO_MATCH_EN,
       abstainReason: "no_match",
       status: "answered",
       sharedWithClass: false,
@@ -380,5 +432,134 @@ describe("askAboutLecture", () => {
 
     expect(outcome).toMatchObject({ ok: false, failure: { reason: "provider_error", service: "language_model" } });
     expect(fake.saveLectureQuestion).not.toHaveBeenCalled();
+  });
+});
+
+describe("askAboutLecture, explaining an earlier question more simply", () => {
+  const PARENT_ID = "66666666-6666-4666-8666-666666666666";
+
+  it("answers only from the lines around the parent's context and cited lines, with the parent's answer in the prompt", async () => {
+    const fake = fakeDependencies();
+    const pores = line(1, 40_000, "Leaves have tiny pores called stomata.");
+    const gases = line(2, 45_000, "Air goes in and out through them.");
+    const sunlight = line(3, 90_000, "Sunlight gives plants energy.");
+    const chlorophyll = line(4, 95_000, "Chlorophyll catches the sunlight.");
+    fake.findParentQuestion.mockResolvedValue({
+      id: PARENT_ID,
+      text: "Why do leaves need pores?",
+      answer: "Stomata regulate gas exchange.",
+      contextLineId: gases.id,
+      citedLineId: sunlight.id,
+    });
+    fake.findLinesAround.mockImplementation(async (_lectureId, lineId) =>
+      lineId === gases.id ? [pores, gases] : [sunlight, chlorophyll],
+    );
+    fake.complete.mockResolvedValue(completion({ answer: "Leaves breathe through tiny holes.", line: "L2" }));
+
+    const outcome = await askAboutLecture(
+      fake.deps,
+      question({ finalText: "Explain it more simply", followUpOf: PARENT_ID }),
+    );
+
+    expect(fake.findParentQuestion).toHaveBeenCalledWith(PARENT_ID, STUDENT_ID, LECTURE.id);
+    expect(fake.findLinesAround).toHaveBeenCalledWith(LECTURE.id, gases.id);
+    expect(fake.findLinesAround).toHaveBeenCalledWith(LECTURE.id, sunlight.id);
+    expect(fake.embed).not.toHaveBeenCalled();
+    expect(fake.findNearestLectureLines).not.toHaveBeenCalled();
+    expect(JSON.parse(fake.complete.mock.calls[0]![0].messages[0]!.content)).toEqual({
+      lecture: "Nutrition in Plants",
+      lines: [
+        { label: "L1", text: "Leaves have tiny pores called stomata." },
+        { label: "L2", text: "Air goes in and out through them." },
+        { label: "L3", text: "Sunlight gives plants energy." },
+        { label: "L4", text: "Chlorophyll catches the sunlight." },
+      ],
+      askingAbout: "L2",
+      question: "Explain it more simply",
+      earlier: { question: "Why do leaves need pores?", answer: "Stomata regulate gas exchange." },
+    });
+    expect(fake.complete.mock.calls[0]![0].instructions).toContain("different example");
+    expect(outcome).toMatchObject({
+      ok: true,
+      question: {
+        followUpOf: PARENT_ID,
+        contextLine: { id: gases.id },
+        citedLine: { id: gases.id },
+        answer: "Leaves breathe through tiny holes.",
+      },
+    });
+    expect(fake.saveLectureQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ parentQuestionId: PARENT_ID, contextLineId: gases.id, citedLineId: gases.id }),
+    );
+  });
+
+  it("accepts the parent's own context line in the request", async () => {
+    const fake = fakeDependencies();
+    const gases = line(2, 45_000, "Air goes in and out through them.");
+    fake.findParentQuestion.mockResolvedValue({
+      id: PARENT_ID,
+      text: "Through what?",
+      answer: "Through the stomata.",
+      contextLineId: gases.id,
+      citedLineId: gases.id,
+    });
+    fake.findLinesAround.mockResolvedValue([gases]);
+    fake.complete.mockResolvedValue(completion({ answer: "Air moves through tiny holes.", line: "L1" }));
+
+    const outcome = await askAboutLecture(fake.deps, question({ followUpOf: PARENT_ID, contextLineId: gases.id }));
+
+    expect(outcome).toMatchObject({ ok: true, question: { followUpOf: PARENT_ID, contextLine: { id: gases.id } } });
+  });
+
+  it("refuses a context line other than the parent's before spending any quota", async () => {
+    const fake = fakeDependencies();
+    fake.findParentQuestion.mockResolvedValue({
+      id: PARENT_ID,
+      text: "Through what?",
+      answer: "Through the stomata.",
+      contextLineId: "aaaaaaaa-0000-4000-8000-000000000002",
+      citedLineId: null,
+    });
+
+    const outcome = await askAboutLecture(
+      fake.deps,
+      question({ followUpOf: PARENT_ID, contextLineId: "aaaaaaaa-0000-4000-8000-000000000009" }),
+    );
+
+    expect(outcome).toEqual({ ok: false, failure: { reason: "follow_up_context_changed" } });
+    expect(fake.complete).not.toHaveBeenCalled();
+    expect(fake.saveLectureQuestion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a parent that is not the student's own question on this lecture before spending any quota", async () => {
+    const fake = fakeDependencies();
+    fake.findParentQuestion.mockResolvedValue(null);
+
+    const outcome = await askAboutLecture(fake.deps, question({ followUpOf: PARENT_ID }));
+
+    expect(outcome).toEqual({ ok: false, failure: { reason: "parent_question_not_found" } });
+    expect(fake.embed).not.toHaveBeenCalled();
+    expect(fake.complete).not.toHaveBeenCalled();
+    expect(fake.saveLectureQuestion).not.toHaveBeenCalled();
+  });
+
+  it("abstains without asking the model when the parent has no lines to explain from", async () => {
+    const fake = fakeDependencies();
+    fake.findParentQuestion.mockResolvedValue({
+      id: PARENT_ID,
+      text: "What is a black hole?",
+      answer: null,
+      contextLineId: null,
+      citedLineId: null,
+    });
+
+    const outcome = await askAboutLecture(fake.deps, question({ followUpOf: PARENT_ID }));
+
+    expect(fake.embed).not.toHaveBeenCalled();
+    expect(fake.complete).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({
+      ok: true,
+      question: { followUpOf: PARENT_ID, citedLine: null, abstainReason: "no_match", answer: NO_MATCH_EN },
+    });
   });
 });

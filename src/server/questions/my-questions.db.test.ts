@@ -2,7 +2,13 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, getPool } from "@/db/client";
 import { classes, doubts, lectures, memberships, questions, segments, transcriptLines, users } from "@/db/schema";
-import { findMyQuestion, findMyQuestionByRequest, listMyQuestions, saveLectureQuestion } from "./my-questions";
+import {
+  findMyQuestion,
+  findMyQuestionByRequest,
+  findParentQuestion,
+  listMyQuestions,
+  saveLectureQuestion,
+} from "./my-questions";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -247,7 +253,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       expect(await findMyQuestion(question.id, classmate.id)).toBeNull();
     });
 
-    it("keeps a question whose cited line was deleted, without the line", async () => {
+    it("keeps a question whose cited line was deleted, without the line and as no match", async () => {
       const student = await createUser("Aarav", "student");
       const plants = await createLecture("Nutrition in Plants", [student]);
       const pores = await createLine(plants.id, 40_000, "Leaves have tiny pores called stomata.");
@@ -256,10 +262,72 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         studentId: student.id,
         lectureId: plants.id,
         citedLineId: pores.id,
+        abstainReason: null,
       });
       await getDb().delete(transcriptLines).where(eq(transcriptLines.id, pores.id));
 
-      expect(await findMyQuestion(question.id, student.id)).toMatchObject({ citedLine: null });
+      expect(await findMyQuestion(question.id, student.id)).toMatchObject({ citedLine: null, abstainReason: "no_match" });
+    });
+
+    it("keeps the stored reason of a question that abstained", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        abstainReason: "captions_incomplete",
+      });
+
+      expect(await findMyQuestion(question.id, student.id)).toMatchObject({
+        citedLine: null,
+        abstainReason: "captions_incomplete",
+      });
+    });
+
+    it("names the question a follow-up asked to explain more simply", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const parent = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+      const followUp = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        finalText: "Explain it more simply",
+        parentQuestionId: parent.id,
+      });
+
+      expect(await findMyQuestion(followUp.id, student.id)).toMatchObject({ followUpOf: parent.id });
+      expect(await findMyQuestion(parent.id, student.id)).toMatchObject({ followUpOf: null });
+    });
+
+    it("shows the teacher's reply to the class doubt the question was shared as", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        finalText: "Why are leaves green?",
+        status: "unclear",
+      });
+      await getDb().insert(doubts).values({
+        classId: plants.classId,
+        lectureId: plants.id,
+        questionId: question.id,
+        authorId: student.id,
+        text: "Why are leaves green?",
+        teacherReply: "Chlorophyll reflects green light; we'll see it again on Friday.",
+        teacherRepliedAt: new Date("2026-11-29T08:30:00.000Z"),
+      });
+
+      expect(await findMyQuestion(question.id, student.id)).toMatchObject({
+        sharedWithClass: true,
+        teacherReply: {
+          text: "Chlorophyll reflects green light; we'll see it again on Friday.",
+          repliedAt: "2026-11-29T08:30:00.000Z",
+        },
+      });
     });
 
     it("does not find a question in a class the student left, and finds it again once they rejoin", async () => {
@@ -290,6 +358,58 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
     });
   });
 
+  describe("findParentQuestion", () => {
+    it("finds the student's own question on the lecture with its lines and Echo's answer", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const pores = await createLine(plants.id, 40_000, "Leaves have tiny pores called stomata.");
+      const gases = await createLine(plants.id, 45_000, "Air goes in and out through them.");
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        finalText: "What are stomata?",
+        answer: "Tiny pores on leaves.",
+        contextLineId: pores.id,
+        citedLineId: gases.id,
+      });
+
+      expect(await findParentQuestion(question.id, student.id, plants.id)).toEqual({
+        id: question.id,
+        text: "What are stomata?",
+        answer: "Tiny pores on leaves.",
+        contextLineId: pores.id,
+        citedLineId: gases.id,
+      });
+    });
+
+    it("gives no answer for a question Echo abstained on", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const question = await createQuestion({
+        classId: plants.classId,
+        studentId: student.id,
+        lectureId: plants.id,
+        answer: "I couldn't find this in the lecture's lines.",
+        abstainReason: "no_match",
+      });
+
+      expect(await findParentQuestion(question.id, student.id, plants.id)).toMatchObject({ answer: null });
+    });
+
+    it("does not find a classmate's question or the student's question on another lecture", async () => {
+      const student = await createUser("Aarav", "student");
+      const classmate = await createUser("Diya", "student");
+      const plants = await createLecture("Nutrition in Plants", [student, classmate]);
+      const animals = await createLecture("Nutrition in Animals", [student]);
+      const classmates = await createQuestion({ classId: plants.classId, studentId: classmate.id, lectureId: plants.id });
+      const aboutAnimals = await createQuestion({ classId: animals.classId, studentId: student.id, lectureId: animals.id });
+
+      expect(await findParentQuestion(classmates.id, student.id, plants.id)).toBeNull();
+      expect(await findParentQuestion(aboutAnimals.id, student.id, plants.id)).toBeNull();
+    });
+  });
+
   describe("saveLectureQuestion", () => {
     function entry(fields: { classId: string; lectureId: string; studentId: string; requestId: string }) {
       return {
@@ -300,6 +420,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         abstainReason: "no_match" as const,
         contextLineId: null,
         citedLineId: null,
+        parentQuestionId: null,
       };
     }
 
@@ -323,6 +444,22 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       const saved = await getDb().select().from(questions).where(eq(questions.studentId, student.id));
       expect(saved).toHaveLength(1);
       expect(saved[0]).toMatchObject({ requestId, contextLineId: pores.id, citedLineId: pores.id, status: "answered" });
+    });
+
+    it("stores the question a follow-up explains more simply", async () => {
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture("Nutrition in Plants", [student]);
+      const parent = await createQuestion({ classId: plants.classId, studentId: student.id, lectureId: plants.id });
+
+      const result = await saveLectureQuestion({
+        ...entry({ classId: plants.classId, lectureId: plants.id, studentId: student.id, requestId: crypto.randomUUID() }),
+        finalText: "Explain it more simply",
+        parentQuestionId: parent.id,
+      });
+
+      if (result.kind !== "saved") throw new Error(`Expected a save, got ${result.kind}`);
+      const [saved] = await getDb().select().from(questions).where(eq(questions.id, result.id));
+      expect(saved).toMatchObject({ parentQuestionId: parent.id, finalText: "Explain it more simply" });
     });
 
     it("reports a cited line deleted before the save instead of saving a citation to nothing", async () => {

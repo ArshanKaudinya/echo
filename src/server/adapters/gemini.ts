@@ -10,7 +10,7 @@ import type {
   LanguageModel,
 } from "@/contracts/adapters";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
-import { NO_DEADLINE, type Deadline } from "@/server/deadline";
+import type { Deadline } from "@/server/deadline";
 import { readEnv } from "@/server/env";
 import { describeError, keyNotSet, providerError } from "./failures";
 
@@ -29,10 +29,12 @@ const RETRY_MIN_REMAINING_MS = 5_000;
 /** Gemini Embedding 2 merges a multi-input request into one vector, so each text is its own request. */
 const EMBEDDING_CONCURRENCY = 4;
 
-export const geminiLanguageModel: LanguageModel = {
-  isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
-  complete,
-};
+export function createGeminiLanguageModel(deadline: Deadline): LanguageModel {
+  return {
+    isConfigured: () => readEnv(API_KEY_ENV) !== undefined,
+    complete: (request) => complete(request, deadline),
+  };
+}
 
 export function createGeminiEmbeddings(deadline: Deadline): Embeddings {
   return {
@@ -45,7 +47,7 @@ function createClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
 }
 
-async function complete(request: CompletionRequest): Promise<AdapterResult<Completion>> {
+async function complete(request: CompletionRequest, deadline: Deadline): Promise<AdapterResult<Completion>> {
   const apiKey = readEnv(API_KEY_ENV);
   if (!apiKey) return keyNotSet(API_KEY_ENV);
 
@@ -57,20 +59,23 @@ async function complete(request: CompletionRequest): Promise<AdapterResult<Compl
   try {
     const client = createClient(apiKey);
     const interaction = await withRetry(
-      () =>
-        client.interactions.create({
-          model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
-          system_instruction: request.instructions,
-          input: request.messages.map(toStep),
-          generation_config: { max_output_tokens: request.maxOutputTokens, thinking_level: thinkingLevel },
-          response_format: request.jsonSchema && {
-            type: "text",
-            mime_type: "application/json",
-            schema: request.jsonSchema,
+      (signal) =>
+        client.interactions.create(
+          {
+            model: readEnv("GEMINI_CHAT_MODEL") ?? DEFAULT_CHAT_MODEL,
+            system_instruction: request.instructions,
+            input: request.messages.map(toStep),
+            generation_config: { max_output_tokens: request.maxOutputTokens, thinking_level: thinkingLevel },
+            response_format: request.jsonSchema && {
+              type: "text",
+              mime_type: "application/json",
+              schema: request.jsonSchema,
+            },
+            store: false,
           },
-          store: false,
-        }),
-      NO_DEADLINE,
+          { signal, maxRetries: 0 },
+        ),
+      deadline,
     );
 
     if (interaction.status !== "completed") {

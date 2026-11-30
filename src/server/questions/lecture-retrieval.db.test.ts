@@ -1,9 +1,9 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
 import { getDb, getPool } from "@/db/client";
 import { classes, lectures, segments, transcriptLines, users } from "@/db/schema";
-import { findLinesAround, findNearestLectureLines } from "./lecture-retrieval";
+import { findLinesAround, findNearestLectureLines, lectureHasUncaptionedParts } from "./lecture-retrieval";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -140,6 +140,53 @@ describe.skipIf(!TEST_DATABASE_URL)("lecture retrieval", () => {
       const [animalLine] = await createSegment(animals.id, 0, null, ["Animals eat plants."]);
 
       expect(await findLinesAround(plants.id, animalLine!.id)).toEqual([]);
+    });
+  });
+
+  describe("lectureHasUncaptionedParts", () => {
+    it("is false when every recorded part is captioned or silent", async () => {
+      const klass = await createClass();
+      const plants = await createLecture(klass.id, "Nutrition in Plants");
+      await getDb().update(lectures).set({ recordedParts: 2 }).where(eq(lectures.id, plants.id));
+      await createSegment(plants.id, 0, null, ["Leaves have stomata."]);
+      await getDb().insert(segments).values({
+        lectureId: plants.id,
+        position: 1,
+        startMs: 30_000,
+        endMs: 60_000,
+        text: "",
+        transcription: "transcribed",
+        audioPath: `lectures/${plants.id}/1.webm`,
+      });
+
+      expect(await lectureHasUncaptionedParts(plants.id)).toBe(false);
+    });
+
+    it("is true when a part failed transcription", async () => {
+      const klass = await createClass();
+      const plants = await createLecture(klass.id, "Nutrition in Plants");
+      await createSegment(plants.id, 0, null, ["Leaves have stomata."]);
+      await getDb().insert(segments).values({
+        lectureId: plants.id,
+        position: 1,
+        startMs: 30_000,
+        endMs: 60_000,
+        text: "",
+        transcription: "failed",
+        audioPath: `lectures/${plants.id}/1.webm`,
+      });
+
+      expect(await lectureHasUncaptionedParts(plants.id)).toBe(true);
+    });
+
+    it("is true when a recorded part never arrived", async () => {
+      const klass = await createClass();
+      const plants = await createLecture(klass.id, "Nutrition in Plants");
+      await getDb().update(lectures).set({ recordedParts: 3 }).where(eq(lectures.id, plants.id));
+      await createSegment(plants.id, 0, null, ["Leaves have stomata."]);
+      await createSegment(plants.id, 2, null, ["Air goes in and out."]);
+
+      expect(await lectureHasUncaptionedParts(plants.id)).toBe(true);
     });
   });
 });

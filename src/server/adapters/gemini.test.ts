@@ -5,9 +5,10 @@ import { Deadline } from "@/server/deadline";
 
 function hangUntilAborted(): ReturnType<typeof vi.fn<typeof fetch>> {
   return vi.fn<typeof fetch>(
-    (_input, init) =>
+    (input, init) =>
       new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+        signal?.addEventListener("abort", () => reject(signal.reason));
       }),
   );
 }
@@ -153,6 +154,41 @@ describe("Gemini language model", () => {
       reason: "provider_error",
       message: "Gemini rejected GEMINI_API_KEY (HTTP 400).",
     });
+  });
+
+  it("gives up when the deadline passes before Gemini answers", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    vi.stubEnv("GEMINI_THINKING_LEVEL", "");
+    vi.stubGlobal("fetch", hangUntilAborted());
+    const startedAt = Date.now();
+
+    const result = await getLanguageModel(Deadline.after(100)).complete({
+      instructions: "Be brief.",
+      messages: [{ role: "user", content: "Hi" }],
+      maxOutputTokens: 100,
+    });
+
+    expect(result).toMatchObject({ ok: false, reason: "provider_error" });
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("skips a retry the deadline leaves no room for", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-test-key");
+    vi.stubEnv("GEMINI_THINKING_LEVEL", "");
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 503, message: "High demand", status: "UNAVAILABLE" } }, 503))
+      .mockResolvedValueOnce(jsonResponse({ id: "int_1", status: "completed", output_text: "Hello." }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await getLanguageModel(Deadline.after(3_000)).complete({
+      instructions: "Be brief.",
+      messages: [{ role: "user", content: "Hi" }],
+      maxOutputTokens: 100,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledOnce();
   });
 });
 

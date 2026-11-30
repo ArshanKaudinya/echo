@@ -5,6 +5,7 @@ import type { LineRef } from "@/contracts/lines";
 import type { AbstainReason, MyQuestion, MyQuestionListItem } from "@/contracts/student";
 import { getDb } from "@/db/client";
 import { doubts, lectures, memberships, questions, transcriptLines } from "@/db/schema";
+import { ownQuestionInJoinedClass } from "./own-question";
 
 export interface LectureQuestionEntry {
   classId: string;
@@ -17,6 +18,7 @@ export interface LectureQuestionEntry {
   abstainReason: AbstainReason | null;
   contextLineId: string | null;
   citedLineId: string | null;
+  parentQuestionId: string | null;
 }
 
 export type SaveLectureQuestionResult =
@@ -75,6 +77,35 @@ export async function findMyQuestionByRequest(studentId: string, requestId: stri
   return row ? toMyQuestion(row) : null;
 }
 
+/** A question of the student's that a follow-up asks Echo to explain more simply. */
+export interface ParentQuestion {
+  id: string;
+  text: string;
+  /** Echo's answer from a cited line; null when Echo found none. */
+  answer: string | null;
+  contextLineId: string | null;
+  citedLineId: string | null;
+}
+
+export async function findParentQuestion(
+  questionId: string,
+  studentId: string,
+  lectureId: string,
+): Promise<ParentQuestion | null> {
+  const [row] = await getDb()
+    .select({
+      id: questions.id,
+      text: questions.finalText,
+      answer: questions.answer,
+      contextLineId: questions.contextLineId,
+      citedLineId: questions.citedLineId,
+    })
+    .from(questions)
+    .where(and(ownQuestionInJoinedClass(questionId, studentId), eq(questions.lectureId, lectureId)));
+  if (!row) return null;
+  return { ...row, answer: row.citedLineId === null ? null : row.answer };
+}
+
 const contextLines = alias(transcriptLines, "context_line");
 const citedLines = alias(transcriptLines, "cited_line");
 
@@ -119,15 +150,16 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
 type MyQuestionRow = Awaited<ReturnType<typeof selectMyQuestions>>[number];
 
 function toMyQuestion(row: MyQuestionRow): MyQuestion {
+  const citedLine = lineRef(row.citedLineId, row.citedLineStartMs, row.citedLineText);
   return {
     id: row.id,
     lectureId: row.lectureId,
     followUpOf: row.followUpOf,
     text: row.text,
     contextLine: lineRef(row.contextLineId, row.contextLineStartMs, row.contextLineText),
-    citedLine: lineRef(row.citedLineId, row.citedLineStartMs, row.citedLineText),
+    citedLine,
     answer: row.answer ?? "",
-    abstainReason: row.abstainReason,
+    abstainReason: citedLine === null ? (row.abstainReason ?? "no_match") : null,
     status: row.clearedAt ? "cleared" : row.status,
     sharedWithClass: row.doubtId !== null,
     teacherReply:

@@ -6,19 +6,32 @@ import { MyQuestionResponse } from "@/contracts/student";
 import { getDb, getPool } from "@/db/client";
 import { classes, lectures, memberships, questions, rateLimits, segments, transcriptLines, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
+import { Deadline, routeDeadline } from "@/server/deadline";
 import { POST as askAboutLecture } from "./route";
 
 const adapters = vi.hoisted(() => ({
   embeddings: { isConfigured: vi.fn(() => true), embed: vi.fn() },
   languageModel: { isConfigured: vi.fn(() => true), complete: vi.fn() },
+  embeddingsDeadline: null as unknown,
+  languageModelDeadline: null as unknown,
 }));
 
 vi.mock("@/server/auth/session", () => ({ getSession: vi.fn(), endSession: vi.fn() }));
 vi.mock("@/server/adapters", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/adapters")>()),
-  getEmbeddings: () => adapters.embeddings,
-  getLanguageModel: () => adapters.languageModel,
+  getEmbeddings: (deadline: unknown) => {
+    adapters.embeddingsDeadline = deadline;
+    return adapters.embeddings;
+  },
+  getLanguageModel: (deadline: unknown) => {
+    adapters.languageModelDeadline = deadline;
+    return adapters.languageModel;
+  },
 }));
+vi.mock("@/server/deadline", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/deadline")>();
+  return { ...actual, routeDeadline: vi.fn(actual.routeDeadline) };
+});
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -33,6 +46,8 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     vi.stubEnv("DATABASE_URL", testDatabaseUrl);
     adapters.embeddings.embed.mockReset();
     adapters.languageModel.complete.mockReset();
+    adapters.embeddingsDeadline = null;
+    adapters.languageModelDeadline = null;
   });
 
   afterEach(async () => {
@@ -270,7 +285,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     expect(returnedIds).toEqual([saved[0]!.id, saved[0]!.id]);
   });
 
-  it("answers a lecture with no transcript as not covered, without calling embeddings or the model", async () => {
+  it("answers a lecture with no transcript as no match, without calling embeddings or the model", async () => {
     const teacher = await createUser("Ms Verma", "teacher");
     const student = await createUser("Aarav", "student");
     const { lectureId } = await createLecture(teacher, [student]);
@@ -281,13 +296,14 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     expect(response.status).toBe(201);
     expect(MyQuestionResponse.parse(await response.json()).question).toMatchObject({
       citedLine: null,
-      answer: "This isn't in this lecture. You can ask your class about it without your name.",
+      answer: "I couldn't find this in the lecture's lines.",
+      abstainReason: "no_match",
     });
     expect(adapters.embeddings.embed).not.toHaveBeenCalled();
     expect(adapters.languageModel.complete).not.toHaveBeenCalled();
   });
 
-  it("stores the fixed not-covered message, not the model's text, for an uncited answer", async () => {
+  it("stores the fixed no-match message and reason, not the model's text, for an uncited answer", async () => {
     const teacher = await createUser("Ms Verma", "teacher");
     const student = await createUser("Aarav", "student");
     const { lectureId } = await createLecture(teacher, [student]);
@@ -304,7 +320,8 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     const { question } = MyQuestionResponse.parse(await response.json());
     const [saved] = await getDb().select().from(questions).where(eq(questions.id, question.id));
     expect(saved).toMatchObject({
-      answer: "This isn't in this lecture. You can ask your class about it without your name.",
+      answer: "I couldn't find this in the lecture's lines.",
+      abstainReason: "no_match",
       citedLineId: null,
     });
   });
@@ -342,5 +359,188 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
 
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: { code: "provider_error" } });
+  });
+
+  it("gives embeddings and the model one route deadline, and saves nothing when it runs out", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 0, "Leaves have tiny pores called stomata.");
+    const deadline = Deadline.after(50);
+    vi.mocked(routeDeadline).mockReturnValueOnce(deadline);
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.languageModel.complete.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          (adapters.languageModelDeadline as Deadline).signal(30_000).addEventListener("abort", () =>
+            resolve({ ok: false, reason: "provider_error", message: "Gemini request failed: aborted" }),
+          );
+        }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    actAs(student);
+
+    const response = await ask(lectureId, stomataQuestion);
+
+    expect(adapters.embeddingsDeadline).toBe(deadline);
+    expect(adapters.languageModelDeadline).toBe(deadline);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: { code: "provider_error" } });
+    expect(await getDb().select().from(questions).where(eq(questions.studentId, student.userId))).toEqual([]);
+  });
+
+  it("says parts have no captions yet when the lecture has a failed part and no line answers", async () => {
+    const teacher = await createUser("Ms Verma", "teacher");
+    const student = await createUser("Aarav", "student");
+    const { lectureId } = await createLecture(teacher, [student]);
+    await createLine(lectureId, 0, "Leaves have tiny pores called stomata.");
+    await getDb().insert(segments).values({
+      lectureId,
+      position: 1,
+      startMs: 30_000,
+      endMs: 60_000,
+      text: "",
+      transcription: "failed",
+      audioPath: `lectures/${lectureId}/1.webm`,
+    });
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    adapters.languageModel.complete.mockResolvedValue({
+      ok: true,
+      value: { text: JSON.stringify({ answer: "Roots drink water.", line: null }) },
+    });
+    actAs(student);
+
+    const response = await ask(lectureId, { ...stomataQuestion, text: "How do roots take in water?" });
+
+    const { question } = MyQuestionResponse.parse(await response.json());
+    expect(question).toMatchObject({
+      citedLine: null,
+      abstainReason: "captions_incomplete",
+      answer: "Parts of this lecture have no captions yet, so I couldn't check those.",
+    });
+    const [saved] = await getDb().select().from(questions).where(eq(questions.id, question.id));
+    expect(saved).toMatchObject({ abstainReason: "captions_incomplete", citedLineId: null });
+  });
+
+  describe("explaining an earlier question more simply", () => {
+    const simplerQuestion = {
+      requestId: "9b2f4c1e-3a5d-4e6f-8a7b-0c1d2e3f4a5b",
+      heardText: "",
+      text: "Explain it more simply",
+      contextLineId: null,
+    };
+
+    async function askFirst(lectureId: string, contextLineId: string) {
+      adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+      adapters.languageModel.complete.mockResolvedValueOnce({
+        ok: true,
+        value: { text: JSON.stringify({ answer: "Stomata regulate gas exchange.", line: "L1" }) },
+      });
+      const response = await ask(lectureId, { ...stomataQuestion, contextLineId });
+      return MyQuestionResponse.parse(await response.json()).question;
+    }
+
+    it("answers from the parent's lines with its answer in the prompt, and links the follow-up to it", async () => {
+      const teacher = await createUser("Ms Verma", "teacher");
+      const student = await createUser("Aarav", "student");
+      const { lectureId } = await createLecture(teacher, [student]);
+      const pores = await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+      actAs(student);
+      const parent = await askFirst(lectureId, pores.id);
+      adapters.embeddings.embed.mockClear();
+      adapters.languageModel.complete.mockResolvedValueOnce({
+        ok: true,
+        value: { text: JSON.stringify({ answer: "Leaves breathe through tiny holes.", line: "L1" }) },
+      });
+
+      const response = await ask(lectureId, { ...simplerQuestion, followUpOf: parent.id });
+
+      expect(response.status).toBe(201);
+      const { question } = MyQuestionResponse.parse(await response.json());
+      expect(question).toMatchObject({
+        followUpOf: parent.id,
+        contextLine: { id: pores.id },
+        citedLine: { id: pores.id },
+        answer: "Leaves breathe through tiny holes.",
+      });
+      expect(adapters.embeddings.embed).not.toHaveBeenCalled();
+      expect(JSON.parse(adapters.languageModel.complete.mock.calls[1]![0].messages[0]!.content)).toMatchObject({
+        earlier: { question: "What are stomata?", answer: "Stomata regulate gas exchange." },
+      });
+      const [saved] = await getDb().select().from(questions).where(eq(questions.id, question.id));
+      expect(saved).toMatchObject({ parentQuestionId: parent.id, contextLineId: pores.id });
+    });
+
+    it("returns the follow-up a retried request created with 200", async () => {
+      const teacher = await createUser("Ms Verma", "teacher");
+      const student = await createUser("Aarav", "student");
+      const { lectureId } = await createLecture(teacher, [student]);
+      const pores = await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+      actAs(student);
+      const parent = await askFirst(lectureId, pores.id);
+      adapters.languageModel.complete.mockResolvedValue({
+        ok: true,
+        value: { text: JSON.stringify({ answer: "Leaves breathe through tiny holes.", line: "L1" }) },
+      });
+
+      const first = await ask(lectureId, { ...simplerQuestion, followUpOf: parent.id });
+      const retry = await ask(lectureId, { ...simplerQuestion, followUpOf: parent.id });
+
+      expect(first.status).toBe(201);
+      expect(retry.status).toBe(200);
+      const created = MyQuestionResponse.parse(await first.json()).question;
+      expect(MyQuestionResponse.parse(await retry.json()).question).toEqual(created);
+      expect(created.followUpOf).toBe(parent.id);
+      expect(adapters.languageModel.complete).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses a classmate's question as the parent with 404, without calling the model or saving", async () => {
+      const teacher = await createUser("Ms Verma", "teacher");
+      const student = await createUser("Aarav", "student");
+      const classmate = await createUser("Diya", "student");
+      const { lectureId } = await createLecture(teacher, [student, classmate]);
+      const pores = await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+      actAs(classmate);
+      const classmates = await askFirst(lectureId, pores.id);
+      adapters.languageModel.complete.mockClear();
+      actAs(student);
+
+      const response = await ask(lectureId, { ...simplerQuestion, followUpOf: classmates.id });
+
+      expect(response.status).toBe(404);
+      expect(adapters.languageModel.complete).not.toHaveBeenCalled();
+      expect(await getDb().select().from(questions).where(eq(questions.studentId, student.userId))).toEqual([]);
+    });
+
+    it("refuses the student's own question about another lecture as the parent with 404", async () => {
+      const teacher = await createUser("Ms Verma", "teacher");
+      const student = await createUser("Aarav", "student");
+      const plants = await createLecture(teacher, [student]);
+      const animals = await createLecture(teacher, [student]);
+      const pores = await createLine(plants.lectureId, 40_000, "Leaves have tiny pores called stomata.");
+      actAs(student);
+      const aboutPlants = await askFirst(plants.lectureId, pores.id);
+
+      const response = await ask(animals.lectureId, { ...simplerQuestion, followUpOf: aboutPlants.id });
+
+      expect(response.status).toBe(404);
+    });
+
+    it("refuses a follow-up asked from a different line than its parent with 400", async () => {
+      const teacher = await createUser("Ms Verma", "teacher");
+      const student = await createUser("Aarav", "student");
+      const { lectureId } = await createLecture(teacher, [student]);
+      const pores = await createLine(lectureId, 40_000, "Leaves have tiny pores called stomata.");
+      const gases = await createLine(lectureId, 45_000, "Air goes in and out through them.");
+      actAs(student);
+      const parent = await askFirst(lectureId, pores.id);
+      adapters.languageModel.complete.mockClear();
+
+      const response = await ask(lectureId, { ...simplerQuestion, contextLineId: gases.id, followUpOf: parent.id });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "invalid_request" } });
+      expect(adapters.languageModel.complete).not.toHaveBeenCalled();
+    });
   });
 });

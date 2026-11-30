@@ -17,22 +17,22 @@ describe("parseLineAnswer", () => {
     });
   });
 
-  it("calls a null line not covered and drops the model's text", () => {
+  it("calls a null line uncited and drops the model's text", () => {
     const raw = JSON.stringify({ answer: "The lecture doesn't cover this. Ask in class!", line: null });
 
-    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
+    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "uncited" });
   });
 
-  it("calls a label that names none of the given lines not covered, never a citation", () => {
+  it("calls a label that names none of the given lines uncited, never a citation", () => {
     const raw = JSON.stringify({ answer: "Stomata are tiny pores.", line: "L9" });
 
-    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
+    expect(parseLineAnswer(raw, LINES_BY_LABEL)).toEqual({ kind: "uncited" });
   });
 
-  it("calls a missing or non-string line not covered", () => {
-    expect(parseLineAnswer(JSON.stringify({ answer: "Pores." }), LINES_BY_LABEL)).toEqual({ kind: "not_covered" });
+  it("calls a missing or non-string line uncited", () => {
+    expect(parseLineAnswer(JSON.stringify({ answer: "Pores." }), LINES_BY_LABEL)).toEqual({ kind: "uncited" });
     expect(parseLineAnswer(JSON.stringify({ answer: "Pores.", line: 1 }), LINES_BY_LABEL)).toEqual({
-      kind: "not_covered",
+      kind: "uncited",
     });
   });
 

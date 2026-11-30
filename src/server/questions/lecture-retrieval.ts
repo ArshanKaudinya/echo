@@ -4,6 +4,7 @@ import { RETRIEVAL_TOP_K } from "@/contracts/enums";
 import type { TranscriptLine } from "@/contracts/lines";
 import { getDb } from "@/db/client";
 import { segments, transcriptLines } from "@/db/schema";
+import { readLectureCoverage } from "@/server/lectures/lectures";
 
 /** Lines on each side of the line a student asked about that the model also sees. */
 const CONTEXT_LINE_RADIUS = 3;
@@ -77,4 +78,10 @@ export async function findLinesAround(lectureId: string, lineId: string): Promis
 
 function toTranscriptLine(row: LineRow): TranscriptLine {
   return { id: row.id, startMs: row.start_ms, endMs: row.end_ms, text: row.text };
+}
+
+/** True when some part of the lecture failed transcription or never arrived, so its words can't be searched. */
+export async function lectureHasUncaptionedParts(lectureId: string): Promise<boolean> {
+  const coverage = await readLectureCoverage(lectureId);
+  return coverage.failedParts > 0 || coverage.missingPositions.length > 0;
 }
