@@ -133,22 +133,6 @@ describe("PlayerBar", () => {
     expect(player.controls.toggle).toHaveBeenCalledOnce();
   });
 
-  it("hints Space to play while paused", () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1, inClip: false }, 0);
-    render(<PlayerBar player={player} />);
-
-    expect(screen.getByText("Space to play")).toBeTruthy();
-    expect(screen.queryByText("Space to pause")).toBeNull();
-  });
-
-  it("hints Space to pause while playing", () => {
-    const { player } = fakePlayer({ durationMs: 2_530_000, playing: true, audio: "ready", speed: 1, inClip: false }, 0);
-    render(<PlayerBar player={player} />);
-
-    expect(screen.getByText("Space to pause")).toBeTruthy();
-    expect(screen.queryByText("Space to play")).toBeNull();
-  });
-
   it("seeks to the slider's value in milliseconds", () => {
     const { player } = fakePlayer({ durationMs: 2_530_000, playing: false, audio: "ready", speed: 1, inClip: false }, 0);
     render(<PlayerBar player={player} />);

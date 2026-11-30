@@ -105,9 +105,6 @@ export function PlayerBar({ player }: { player: LecturePlayer }) {
       <button type="button" aria-label={m.speedLabel(state.speed)} className={cx(barButtonClass, "min-w-11 text-13 font-semibold")} onClick={controls.cycleSpeed}>
         {m.speed(state.speed)}
       </button>
-      <span className="hidden whitespace-nowrap font-mono text-12 text-ink-faint lg:inline">
-        {state.playing ? m.spaceToPause : m.spaceToPlay}
-      </span>
     </div>
   );
 }

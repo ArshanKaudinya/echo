@@ -313,15 +313,21 @@ async function ensure(label: string, present: () => Promise<boolean>, add: () =>
 async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): Promise<void> {
   const lines = await lectureLines(lectureId);
   const clips = await demoLectureClips();
-  const linesOfPart = (part: number): [TranscriptLine, ...TranscriptLine[]] => {
-    const clip = clips[part - 1];
-    const inPart = lines.filter((line) => clip && line.startMs >= clip.startMs && line.startMs < clip.endMs);
-    const [first, ...rest] = inPart;
-    if (!first) throw new Error(`Part ${part} of the demo lecture has no transcript lines.`);
-    return [first, ...rest];
+  /** Found by an English term, which both speech-to-text providers keep in English. */
+  const lineSaying = (term: string): TranscriptLine => {
+    const line = lines.find((candidate) => candidate.text.toLowerCase().includes(term));
+    if (!line) throw new Error(`No line of the demo lecture says "${term}".`);
+    return line;
   };
-  const firstLineOfPart = (part: number) => linesOfPart(part)[0];
-  const lastLineOfPart = (part: number) => linesOfPart(part).at(-1);
+  /** The first line that starts inside the part, so a moment never lands on the last words of the part before. */
+  const firstLineOfPart = (part: number): TranscriptLine => {
+    const clip = clips[part - 1];
+    const line = clip && lines.find((candidate) => candidate.startMs >= clip.startMs);
+    if (!line) throw new Error(`Part ${part} of the demo lecture has no transcript lines.`);
+    return line;
+  };
+  const pigmentLine = lineSaying("pigment");
+  const iodineLine = lineSaying("iodine");
 
   const asked = (text: string) =>
     exists("select 1 from questions where lecture_id = $1 and final_text = $2", [lectureId, text]);
@@ -332,10 +338,10 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
     "shared doubts with a vote each",
     () => exists("select 1 from doubts where lecture_id = $1 and text = $2", [lectureId, aaravText]),
     async () => {
-      const aaravQuestion = await ask(aarav, lectureId, firstLineOfPart(2), aaravText);
+      const aaravQuestion = await ask(aarav, lectureId, pigmentLine, aaravText);
       await rate(aarav, aaravQuestion.id, "still_unclear");
       await share(aarav, aaravQuestion.id, aaravText);
-      const priyaQuestion = await ask(priya, lectureId, lastLineOfPart(2), priyaText);
+      const priyaQuestion = await ask(priya, lectureId, lineSaying("stomata"), priyaText);
       await share(priya, priyaQuestion.id, priyaText);
       await priya.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(aaravQuestion.id)}/vote`, { method: "PUT" });
       await aarav.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(priyaQuestion.id)}/vote`, { method: "PUT" });
@@ -348,7 +354,7 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
     "an understood answer",
     () => asked(understoodText),
     async () => {
-      const question = await ask(aarav, lectureId, firstLineOfPart(3), understoodText);
+      const question = await ask(aarav, lectureId, iodineLine, understoodText);
       await rate(aarav, question.id, "understood");
       return `"${question.text}"`;
     },
@@ -359,9 +365,24 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
     "a private still-unclear question",
     () => asked(privateText),
     async () => {
-      const question = await ask(aarav, lectureId, lastLineOfPart(3), privateText);
+      const question = await ask(aarav, lectureId, iodineLine, privateText);
       await rate(aarav, question.id, "still_unclear");
       return `"${question.text}", not shared`;
+    },
+  );
+
+  const pigmentQuestions = [
+    { student: priya, text: "Where in the leaf is chlorophyll?" },
+    { student: aarav, text: "Why is chlorophyll green?" },
+    { student: priya, text: "Does every leaf have chlorophyll?" },
+    { student: aarav, text: "What does capture the energy mean?" },
+  ];
+  await ensure(
+    "five questions on the chlorophyll line, so the teacher transcript shades it",
+    () => asked(pigmentQuestions[0]!.text),
+    async () => {
+      for (const { student, text } of pigmentQuestions) await ask(student, lectureId, pigmentLine, text);
+      return `"${pigmentLine.text}"`;
     },
   );
 
@@ -429,17 +450,17 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
   );
 
   const moments = [
-    { line: firstLineOfPart(2), title: "What a plant needs to make food" },
-    { line: firstLineOfPart(4), title: "Plants that can't make their own food" },
+    { atMs: firstLineOfPart(2).startMs, title: "What a plant needs to make food" },
+    { atMs: firstLineOfPart(4).startMs, title: "Plants that can't make their own food" },
   ];
   await ensure(
     "two titled key moments",
     () => exists("select 1 from key_moments where lecture_id = $1 and title is not null", [lectureId]),
     async () => {
-      for (const { line, title } of moments) {
+      for (const { atMs, title } of moments) {
         await teacher.call(KeyMomentResponse, `/api/lectures/${lectureId}/moments`, {
           method: "POST",
-          body: JSON.stringify({ atMs: line.startMs, title }),
+          body: JSON.stringify({ atMs, title }),
         });
       }
       return moments.map(({ title }) => `"${title}"`).join(" and ");
