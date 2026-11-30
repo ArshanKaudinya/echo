@@ -5,7 +5,11 @@ import { VoteButton } from "./vote-button";
 
 export function ClassDoubtRow({ doubt, onOpen }: { doubt: ClassDoubt; onOpen: () => void }) {
   const { doubts } = useMessages();
-  const meta = [doubt.citedLine && formatClock(doubt.citedLine.startMs), doubt.cleared && doubts.takenUpInClass]
+  const meta = [
+    doubt.citedLine && formatClock(doubt.citedLine.startMs),
+    doubt.postedByMe && doubts.sharedByYou,
+    doubt.cleared && doubts.takenUpInClass,
+  ]
     .filter(Boolean)
     .join(" · ");
 

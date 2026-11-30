@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioChunk } from "@/contracts/lines";
@@ -30,9 +30,19 @@ afterEach(() => {
 });
 
 function Player({ initialPositionMs }: { initialPositionMs: number }) {
-  const { audioProps, controls } = useLecturePlayer({ chunks: threeChunks, initialPositionMs });
+  const { audioProps, controls, state } = useLecturePlayer({ chunks: threeChunks, initialPositionMs });
   return (
     <>
+      <p>
+        {state.playing ? "Playing" : "Paused"}
+        {state.inClip && " a clip"}
+      </p>
+      <button type="button" onClick={() => controls.playRange(5_000, 9_000)}>
+        Hear 0:05 to 0:09
+      </button>
+      <button type="button" onClick={controls.keepListening}>
+        Keep listening
+      </button>
       <button type="button" onClick={controls.play}>
         Play
       </button>
@@ -108,4 +118,43 @@ describe("useLecturePlayer", () => {
     expect(fetchedUrls()).toEqual(["/api/audio/lectures/l/2.webm"]);
     expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:chunk");
   });
+
+  it("plays a clip and stops at its end, until the student keeps listening", async () => {
+    const user = userEvent.setup();
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    renderPlayer(0);
+
+    await user.click(screen.getByRole("button", { name: "Hear 0:05 to 0:09" }));
+    await act(() => Promise.resolve());
+    const audio = document.querySelector("audio")!;
+    fireEvent.loadedMetadata(audio);
+    reachSecond(audio, 7);
+    expect(screen.getByText("Playing a clip")).toBeTruthy();
+
+    reachSecond(audio, 9.1);
+    expect(screen.getByText("Paused a clip")).toBeTruthy();
+    const playsBeforeKeepListening = play.mock.calls.length;
+
+    await user.click(screen.getByRole("button", { name: "Keep listening" }));
+    reachSecond(audio, 12);
+
+    expect(screen.getByText("Playing")).toBeTruthy();
+    expect(play.mock.calls.length).toBeGreaterThan(playsBeforeKeepListening);
+  });
+
+  it("leaves the clip when the student seeks", async () => {
+    const user = userEvent.setup();
+    renderPlayer(0);
+
+    await user.click(screen.getByRole("button", { name: "Hear 0:05 to 0:09" }));
+    await user.click(screen.getByRole("button", { name: "Tap the line at 2:30" }));
+
+    expect(screen.getByText("Playing")).toBeTruthy();
+  });
 });
+
+/** The element's playhead reaches `seconds` into its chunk and reports it, as a playing `<audio>` does. */
+function reachSecond(audio: HTMLAudioElement, seconds: number) {
+  Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: seconds });
+  fireEvent.timeUpdate(audio);
+}

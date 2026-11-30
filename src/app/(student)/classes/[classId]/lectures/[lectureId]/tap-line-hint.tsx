@@ -22,27 +22,32 @@ function rememberDismissed(): void {
   }
 }
 
-/** The server can't read storage, so it renders nothing and the hint appears after hydration, over the transcript. */
+/** The server can't read storage, so the hint first shows after hydration. */
 const serverDismissed = () => true;
 
-/** A phone-only first-open hint that floats over the top of the transcript, so showing or dismissing it shifts nothing. */
-export function TapLineHint() {
-  const t = useMessages().transcript;
+/** Whether the first-open hint shows; the Got it button and the student's first line tap both dismiss it for good. */
+export function useTapLineHint(): { shown: boolean; dismiss: () => void } {
   const dismissedBefore = useSyncExternalStore(subscribeToNothing, readDismissed, serverDismissed);
   const [dismissedNow, setDismissedNow] = useState(false);
-  if (dismissedBefore || dismissedNow) return null;
+  return {
+    shown: !dismissedBefore && !dismissedNow,
+    dismiss: () => {
+      if (dismissedBefore || dismissedNow) return;
+      setDismissedNow(true);
+      rememberDismissed();
+    },
+  };
+}
 
-  function dismiss() {
-    setDismissedNow(true);
-    rememberDismissed();
-  }
-
+/** A phone-only hint above the first line; it sits in the flow, so no line is ever hidden under it. */
+export function TapLineHint({ onDismiss }: { onDismiss: () => void }) {
+  const t = useMessages().transcript;
   return (
-    <div className="absolute inset-x-3 top-2 flex items-center gap-3 rounded-control bg-ink py-1.5 pr-1.5 pl-4 text-canvas shadow-toast sm:hidden">
+    <div className="mx-3 mt-2 flex items-center gap-3 rounded-control bg-ink py-1.5 pr-1.5 pl-4 text-canvas sm:hidden">
       <p className="min-w-0 flex-1 text-14 leading-5 font-medium">{t.tapLineHint}</p>
       <button
         type="button"
-        onClick={dismiss}
+        onClick={onDismiss}
         className="h-11 shrink-0 rounded-small px-3 text-14 font-semibold text-canvas hover:bg-ink-hover focus-visible:outline-canvas focus-visible:-outline-offset-3"
       >
         {t.tapLineHintDismiss}

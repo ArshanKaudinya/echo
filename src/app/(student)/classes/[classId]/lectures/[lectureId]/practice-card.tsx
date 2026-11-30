@@ -1,14 +1,12 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { PRACTICE_SELF_ASSESSMENTS } from "@/contracts/enums";
-import type { PracticeSelfAssessment, StudentPractice } from "@/contracts/student";
+import { PracticeResponseText, type PracticeSelfAssessment } from "@/contracts/student";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SectionLabel } from "@/components/ui/section-label";
-import { TextField } from "@/components/ui/text-field";
 import { useMessages } from "@/i18n/i18n-provider";
 import { MicButton } from "./mic-button";
-import { usePracticeAttempt } from "./use-practice-attempt";
-import { useVoiceQuestion } from "./use-voice-question";
+import type { PracticeState } from "./use-practice-state";
 
 const choiceLabel: Record<PracticeSelfAssessment, "gotIt" | "partly" | "notYet"> = {
   got_it: "gotIt",
@@ -23,69 +21,51 @@ const choiceNote: Record<PracticeSelfAssessment, "gotItNote" | "partlyNote" | "n
 };
 
 type PracticeCardProps = {
-  lectureId: string;
-  classId: string;
-  practice: StudentPractice;
+  /** Lets the lecture screen scroll to the card and focus it. */
+  id: string;
+  state: PracticeState;
   onAsk: (text: string) => void;
 };
 
 /** "Try a new example": the student answers first, then sees the teacher's answer and says how theirs compared. */
-export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk }: PracticeCardProps) {
+export function PracticeCard({ id, state, onAsk }: PracticeCardProps) {
   const { practice: t, ask: askCopy } = useMessages();
   const headingId = useId();
   const compareId = useId();
-  const { practice, pendingRequest, submitResponse, rate } = usePracticeAttempt({ lectureId, practice: practiceProp });
-  const [retrying, setRetrying] = useState(false);
-  const [draft, setDraft] = useState("");
-  const focusRevealOnMount = useRef(false);
-  const voice = useVoiceQuestion({
-    classId,
-    onTranscribed: (transcript) => setDraft(transcript.correctedText),
-    listeningToast: t.listeningForAnswer,
-  });
-
+  const { practice, voice, pendingRequest } = state;
   const attempt = practice.myAttempt;
-  const trying = attempt === null || retrying;
-  const response = draft.trim();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!response) return;
-    submitResponse(response, () => {
-      focusRevealOnMount.current = true;
-      setRetrying(false);
-      setDraft("");
-    });
+    state.submit();
   }
 
   function focusIfJustRevealed(element: HTMLElement | null) {
-    if (!element || !focusRevealOnMount.current) return;
-    focusRevealOnMount.current = false;
-    element.focus();
+    if (element && state.takeRevealJustShown()) element.focus();
   }
 
   return (
-    <Card role="region" aria-labelledby={headingId} className="flex flex-col gap-3">
+    <Card id={id} tabIndex={-1} role="region" aria-labelledby={headingId} className="flex flex-col gap-3 -outline-offset-2">
       <SectionLabel level={2} id={headingId}>
         {t.heading}
       </SectionLabel>
       <p className="text-17 leading-6 font-semibold">{practice.question}</p>
-      {trying ? (
+      {state.trying || attempt === null ? (
         <form onSubmit={submit} className="flex flex-col gap-2.5">
-          <div className="flex gap-2">
-            <TextField
-              label={t.answerLabel}
-              hideLabel
-              variant="canvas"
-              className="flex-1"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder={voice.transcribing ? askCopy.transcribingPlaceholder : t.answerPlaceholder}
-              readOnly={voice.transcribing}
-              autoFocus={retrying}
-              autoComplete="off"
-              maxLength={2000}
-            />
+          <div className="flex items-start gap-2">
+            <label className="flex min-w-0 flex-1">
+              <span className="sr-only">{t.answerLabel}</span>
+              <textarea
+                value={state.draft}
+                onChange={(event) => state.setDraft(event.target.value)}
+                placeholder={voice.transcribing ? askCopy.transcribingPlaceholder : t.answerPlaceholder}
+                readOnly={voice.transcribing}
+                autoFocus={state.retrying}
+                rows={3}
+                maxLength={PracticeResponseText.maxLength ?? undefined}
+                className="min-h-24 w-full min-w-0 resize-y rounded-control border border-control-edge bg-canvas px-3.5 py-3 text-16 leading-6 placeholder:text-ink-faint focus:border-ink focus:bg-surface focus:outline-hidden"
+              />
+            </label>
             <MicButton
               listening={voice.listening}
               disabled={voice.transcribing}
@@ -95,11 +75,11 @@ export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size={44} disabled={!response} pending={pendingRequest === "response"}>
-              {t.checkAnswer}
+            <Button type="submit" size={44} disabled={!state.canSubmit} pending={pendingRequest === "response"}>
+              {t.compareWithTeacher}
             </Button>
-            {retrying && (
-              <Button variant="quiet" size={44} onClick={() => setRetrying(false)}>
+            {state.retrying && (
+              <Button variant="quiet" size={44} onClick={state.cancelTryAgain}>
                 {t.cancelTryAgain}
               </Button>
             )}
@@ -130,7 +110,7 @@ export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk
                   aria-pressed={attempt.selfAssessment === choice}
                   pending={pendingRequest === choice}
                   disabled={pendingRequest !== null}
-                  onClick={() => rate(choice)}
+                  onClick={() => state.rate(choice)}
                 >
                   {t[choiceLabel[choice]]}
                 </Button>
@@ -148,7 +128,7 @@ export function PracticeCard({ lectureId, classId, practice: practiceProp, onAsk
                 {t.askAboutThis}
               </Button>
             )}
-            <Button variant="quiet" size={44} disabled={pendingRequest !== null} onClick={() => setRetrying(true)}>
+            <Button variant="quiet" size={44} disabled={pendingRequest !== null} onClick={state.tryAgain}>
               {t.tryAgain}
             </Button>
           </div>

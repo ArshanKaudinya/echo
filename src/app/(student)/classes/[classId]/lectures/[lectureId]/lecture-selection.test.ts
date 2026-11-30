@@ -118,7 +118,7 @@ describe("selectedSubject", () => {
       { active: { status: "answered", question: answered }, myQuestions: [], classDoubts: [], outcomes: {} },
     );
 
-    expect(subject).toEqual({ kind: "mine", question: answered });
+    expect(subject).toEqual({ kind: "mine", thread: { root: answered, followUps: [] } });
   });
 
   it("prefers the server copy of the asked question once it arrives", () => {
@@ -130,7 +130,7 @@ describe("selectedSubject", () => {
       { active: { status: "answered", question: fromFlow }, myQuestions: [fromServer], classDoubts: [], outcomes: {} },
     );
 
-    expect(subject).toEqual({ kind: "mine", question: fromServer });
+    expect(subject).toEqual({ kind: "mine", thread: { root: fromServer, followUps: [] } });
   });
 
   it("applies a recorded outcome to the asked question before the server copy arrives", () => {
@@ -147,7 +147,24 @@ describe("selectedSubject", () => {
       },
     );
 
-    expect(subject).toEqual({ kind: "mine", question: understood });
+    expect(subject).toEqual({ kind: "mine", thread: { root: understood, followUps: [] } });
+  });
+
+  it("shows a just-answered simpler explanation under the question it follows", () => {
+    const why = question({ id: "00000000-0000-4000-8000-0000000000b1", status: "unclear" });
+    const simpler = question({
+      id: "00000000-0000-4000-8000-0000000000b3",
+      followUpOf: why.id,
+      text: "Explain this more simply: Why do leaves need sunlight?",
+      createdAt: "2026-11-10T09:05:00.000Z",
+    });
+
+    const subject = selectedSubject(
+      { kind: "ask" },
+      { active: { status: "answered", question: simpler }, myQuestions: [why], classDoubts: [], outcomes: {} },
+    );
+
+    expect(subject).toEqual({ kind: "mine", thread: { root: why, followUps: [simpler] } });
   });
 
   it("is null for an ask selection when the flow has nothing", () => {
@@ -165,7 +182,7 @@ describe("selectedSubject", () => {
       { active: null, myQuestions: [saved], classDoubts: [], outcomes: { [unclear.id]: unclear } },
     );
 
-    expect(subject).toEqual({ kind: "mine", question: unclear });
+    expect(subject).toEqual({ kind: "mine", thread: { root: unclear, followUps: [] } });
   });
 
   it("is null when the selected question is not on this lecture", () => {

@@ -5,18 +5,13 @@ import { cx } from "@/components/ui/cx";
 import { TextField, type TextFieldRadius } from "@/components/ui/text-field";
 import { useMessages } from "@/i18n/i18n-provider";
 import { MicButton } from "./mic-button";
-import { useVoiceQuestion, type VoiceTranscript } from "./use-voice-question";
+import { appendTranscript, useVoiceQuestion, type VoiceTranscript } from "./use-voice-question";
 
 export type AskFormShape = "bar" | "panel";
 
 const fieldRadius: Record<AskFormShape, TextFieldRadius> = { bar: "menu", panel: "control" };
 
 const submitRadiusClass: Record<AskFormShape, string> = { bar: "rounded-menu", panel: "rounded-control" };
-
-/** Typing during a recording is kept: the transcript follows whatever the student typed. */
-function withTranscript(typed: string, transcript: string): string {
-  return typed.trim() ? `${typed.trimEnd()} ${transcript}` : transcript;
-}
 
 /**
  * Typing or speaking a doubt. While the mic records, Stop stays visible whatever the field holds.
@@ -46,7 +41,7 @@ export function AskForm({
     classId,
     onListeningStart,
     onTranscribed: (transcript: VoiceTranscript) => {
-      setText((typed) => withTranscript(typed, transcript.correctedText));
+      setText((typed) => appendTranscript(typed, transcript.correctedText));
       setHeardText(transcript.heardText);
     },
   });

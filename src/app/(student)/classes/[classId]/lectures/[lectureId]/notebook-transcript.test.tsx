@@ -5,7 +5,7 @@ import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TranscriptLine } from "@/contracts/lines";
 import { NotebookTranscript } from "./notebook-transcript";
-import type { PositionStore } from "./player-types";
+import type { PositionChange, PositionStore } from "./player-types";
 
 const scrollTo = vi.fn();
 let prefersReducedMotion = false;
@@ -29,7 +29,7 @@ afterEach(() => {
 
 function positionAt(initialMs: number): PositionStore & { moveTo: (ms: number) => void } {
   let positionMs = initialMs;
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(change: PositionChange) => void>();
   return {
     getPositionMs: () => positionMs,
     subscribe: (onChange) => {
@@ -38,7 +38,7 @@ function positionAt(initialMs: number): PositionStore & { moveTo: (ms: number) =
     },
     moveTo: (ms) => {
       positionMs = ms;
-      act(() => listeners.forEach((onChange) => onChange()));
+      act(() => listeners.forEach((onChange) => onChange("playback")));
     },
   };
 }

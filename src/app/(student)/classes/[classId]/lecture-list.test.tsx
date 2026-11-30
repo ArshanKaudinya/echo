@@ -23,7 +23,7 @@ function lecture(overrides: Partial<StudentLectureSummary> & Pick<StudentLecture
     publishedAt: "2026-11-27T04:00:00.000Z",
     durationMs: 2_520_000,
     positionMs: null,
-    listenedMs: 0,
+    listenedMs: overrides.positionMs ?? 0,
     ...overrides,
   };
 }

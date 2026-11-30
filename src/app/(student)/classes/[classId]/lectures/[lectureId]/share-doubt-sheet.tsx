@@ -1,7 +1,9 @@
-import { useId, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { QuestionText } from "@/contracts/questions";
 import type { MyQuestion } from "@/contracts/student";
+import { formatClock } from "@/app/_shared/format";
 import { Button } from "@/components/ui/button";
+import { SectionLabel } from "@/components/ui/section-label";
 import { Sheet } from "@/components/ui/sheet";
 import { TextField } from "@/components/ui/text-field";
 import { useMessages } from "@/i18n/i18n-provider";
@@ -39,6 +41,8 @@ type ShareDoubtFormProps = Omit<ShareDoubtSheetProps, "question"> & { question: 
 function ShareDoubtForm({ question, titleId, teacherName, onClose, onShared, closeDoubtSheet }: ShareDoubtFormProps) {
   const { doubts } = useMessages();
   const noteId = useId();
+  const previewId = useId();
+  const [wording, setWording] = useState(question.text);
   const { pending, failed, share } = useShareQuestion({
     teacherName,
     onShared,
@@ -63,6 +67,7 @@ function ShareDoubtForm({ question, titleId, teacherName, onClose, onShared, clo
         name="text"
         label={doubts.shareField}
         defaultValue={question.text}
+        onChange={(event) => setWording(event.target.value)}
         required
         maxLength={QuestionText.maxLength ?? undefined}
         aria-describedby={noteId}
@@ -70,6 +75,19 @@ function ShareDoubtForm({ question, titleId, teacherName, onClose, onShared, clo
       <p id={noteId} className="text-14 leading-5 text-ink-soft">
         {doubts.shareWhoSees}
       </p>
+      <section aria-labelledby={previewId} className="flex flex-col gap-2 rounded-control border border-line bg-canvas p-3">
+        <SectionLabel level={3} id={previewId}>
+          {doubts.sharePreview}
+        </SectionLabel>
+        <p className="text-16 leading-5.75 font-semibold break-words">{wording.trim()}</p>
+        {question.citedLine && (
+          <figure className="flex flex-col gap-1 rounded-control border border-paper-edge bg-paper px-3 py-2.5">
+            <figcaption className="font-mono text-11 text-ink-faint">{formatClock(question.citedLine.startMs)}</figcaption>
+            <blockquote className="text-14 leading-5.5 text-transcript-ink">{question.citedLine.text}</blockquote>
+          </figure>
+        )}
+        <p className="text-13 leading-4.5 text-ink-soft">{doubts.shareAnswerPrivate}</p>
+      </section>
       {failed && (
         <p role="alert" className="text-14 text-danger">
           {doubts.shareFailed}

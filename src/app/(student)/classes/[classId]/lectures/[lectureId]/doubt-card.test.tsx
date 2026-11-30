@@ -73,15 +73,27 @@ function classDoubt(overrides: Partial<ClassDoubt>): ClassDoubt {
   };
 }
 
+function mine(root: MyQuestion, followUps: MyQuestion[] = []): DoubtSubject {
+  return { kind: "mine", thread: { root, followUps } };
+}
+
 function handlers() {
   return {
     onHear: vi.fn(),
     onClose: vi.fn(),
     onOutcome: vi.fn(),
     onAskSimpler: vi.fn(),
+    onAskAgain: vi.fn(),
     onAskClass: vi.fn(),
     onRetry: vi.fn(),
   };
+}
+
+type Spies = ReturnType<typeof handlers>;
+
+function cardProps(spies: Spies) {
+  const { onClose, onAskClass, ...actions } = spies;
+  return { onClose, onAskClass, actions };
 }
 
 function renderCard(subject: DoubtSubject, variant: DoubtCardVariant = "sheet", textSize: TextSize = "M") {
@@ -93,7 +105,7 @@ function renderCard(subject: DoubtSubject, variant: DoubtCardVariant = "sheet", 
       titleId="doubt-title"
       teacherName="Ms. Verma"
       textSize={textSize}
-      {...spies}
+      {...cardProps(spies)}
     />,
   );
   return spies;
@@ -130,16 +142,16 @@ const variantCases: VariantCase[] = [
   },
   {
     name: "own question, answered from the line it was asked on",
-    subject: { kind: "mine", question: question({ status: "answered" }) },
+    subject: mine(question({ status: "answered" })),
     label: "You asked · 12:40",
     askedHere: false,
     hear: true,
     present: ["Sunlight joins water and carbon dioxide into food.", "Got it", "Still unclear"],
-    absent: ["✓ You understood this", "Not in this lecture"],
+    absent: ["✓ You understood this", "Not found in the lecture’s lines"],
   },
   {
     name: "own question, understood",
-    subject: { kind: "mine", question: question({ status: "resolved" }) },
+    subject: mine(question({ status: "resolved" })),
     label: "You asked · 12:40",
     askedHere: false,
     hear: true,
@@ -148,7 +160,7 @@ const variantCases: VariantCase[] = [
   },
   {
     name: "own question, still unclear and private",
-    subject: { kind: "mine", question: question({ status: "unclear", sharedWithClass: false }) },
+    subject: mine(question({ status: "unclear", sharedWithClass: false })),
     label: "You asked · 12:40",
     askedHere: false,
     hear: true,
@@ -157,7 +169,7 @@ const variantCases: VariantCase[] = [
   },
   {
     name: "own question, still unclear and shared with the class",
-    subject: { kind: "mine", question: question({ status: "unclear", sharedWithClass: true }) },
+    subject: mine(question({ status: "unclear", sharedWithClass: true })),
     label: "You asked · 12:40",
     askedHere: false,
     hear: true,
@@ -166,7 +178,7 @@ const variantCases: VariantCase[] = [
   },
   {
     name: "own question, taken up in class",
-    subject: { kind: "mine", question: question({ status: "cleared", sharedWithClass: true }) },
+    subject: mine(question({ status: "cleared", sharedWithClass: true })),
     label: "You asked · 12:40",
     askedHere: false,
     hear: true,
@@ -206,7 +218,7 @@ const variantCases: VariantCase[] = [
     label: "You asked",
     askedHere: false,
     hear: true,
-    present: ["Your doubt · 3 classmates too"],
+    present: ["Your doubt · 3 classmates too", "Remove from class"],
     absent: ["▲ Me too, take this up in class · 3"],
   },
 ];
@@ -224,10 +236,7 @@ describe("DoubtCard", () => {
 
   it("quotes the cited line, shows where the student asked, and hears the cited line", async () => {
     const user = userEvent.setup();
-    const { onHear } = renderCard({
-      kind: "mine",
-      question: question({ contextLine: stomataLine, citedLine: chlorophyllLine }),
-    });
+    const { onHear } = renderCard(mine(question({ contextLine: stomataLine, citedLine: chlorophyllLine })));
 
     expect(screen.getByRole("blockquote").textContent).toBe("Chlorophyll traps sunlight.");
     expect(screen.getByText("You asked here")).toBeTruthy();
@@ -237,17 +246,19 @@ describe("DoubtCard", () => {
     expect(onHear).toHaveBeenCalledWith(chlorophyllLine);
   });
 
-  it("shows an uncovered question as not in this lecture, offering a replay of its line and asking the class", async () => {
+  it("shows an uncovered question as not found in the lecture's lines, offering a replay of its line and asking the class", async () => {
     const user = userEvent.setup();
     const notCovered = question({
       contextLine: stomataLine,
       citedLine: null,
-      answer: "This lecture doesn’t cover that.",
+      answer: "I couldn’t find this in the lecture’s lines.",
+      abstainReason: "no_match",
     });
-    const { onHear, onAskClass } = renderCard({ kind: "mine", question: notCovered });
+    const { onHear, onAskClass } = renderCard(mine(notCovered));
 
-    expect(screen.getByText("Not in this lecture")).toBeTruthy();
-    expect(screen.getByText("This lecture doesn’t cover that.")).toBeTruthy();
+    expect(screen.getByText("Not found in the lecture’s lines")).toBeTruthy();
+    expect(screen.getByText("I couldn’t find this in the lecture’s lines.")).toBeTruthy();
+    expect(screen.queryByText("Echo’s explanation")).toBeNull();
     expect(screen.queryByRole("button", { name: /Hear it from class/ })).toBeNull();
     expect(screen.queryByRole("blockquote")).toBeNull();
     expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
@@ -259,9 +270,9 @@ describe("DoubtCard", () => {
   });
 
   it("offers no replay for an uncovered question asked without a line", () => {
-    renderCard({ kind: "mine", question: question({ contextLine: null, citedLine: null }) });
+    renderCard(mine(question({ contextLine: null, citedLine: null, abstainReason: "no_match" })));
 
-    expect(screen.getByText("Not in this lecture")).toBeTruthy();
+    expect(screen.getByText("Not found in the lecture’s lines")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Replay the line I asked about/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Ask my class without my name" })).toBeTruthy();
   });
@@ -275,17 +286,14 @@ describe("DoubtCard", () => {
       const [shown, setShown] = useState(answered);
       return (
         <DoubtCard
-          subject={{ kind: "mine", question: shown }}
+          subject={mine(shown)}
           variant="sheet"
           titleId="doubt-title"
           teacherName="Ms. Verma"
           textSize="M"
-          onHear={vi.fn()}
+          actions={{ onHear: vi.fn(), onOutcome: setShown, onAskSimpler, onAskAgain: vi.fn(), onRetry: vi.fn() }}
           onClose={vi.fn()}
-          onOutcome={setShown}
-          onAskSimpler={onAskSimpler}
           onAskClass={vi.fn()}
-          onRetry={vi.fn()}
         />
       );
     }
@@ -302,13 +310,13 @@ describe("DoubtCard", () => {
     });
     expect(screen.getByRole("button", { name: "Ask my class without my name" })).toBeTruthy();
     expect(showToast).not.toHaveBeenCalled();
-    expect(onAskSimpler).toHaveBeenCalledWith("Explain this more simply: Why do leaves need sunlight?", chlorophyllLine);
+    expect(onAskSimpler).toHaveBeenCalledWith({ root: { ...answered, status: "unclear" }, followUps: [] });
   });
 
   it("disables both outcome buttons while one is being saved", async () => {
     const user = userEvent.setup();
     callApi.mockReturnValue(new Promise(() => {}));
-    renderCard({ kind: "mine", question: question({ status: "answered" }) });
+    renderCard(mine(question({ status: "answered" })));
 
     await user.click(screen.getByRole("button", { name: "Got it" }));
 
@@ -317,20 +325,20 @@ describe("DoubtCard", () => {
   });
 
   it("enlarges the answer and the quote at text size L", () => {
-    renderCard({ kind: "mine", question: question({}) }, "sheet", "L");
+    renderCard(mine(question({})), "sheet", "L");
 
     expect(screen.getByText("Sunlight joins water and carbon dioxide into food.").className).toContain("text-19");
     expect(screen.getByText("Chlorophyll traps sunlight.").className).toContain("text-17");
   });
 
   it("sets the answer at the transcript's medium size at text size M", () => {
-    renderCard({ kind: "mine", question: question({}) }, "panel", "M");
+    renderCard(mine(question({})), "panel", "M");
 
     expect(screen.getByText("Sunlight joins water and carbon dioxide into food.").className).toContain("text-17");
   });
 
   it("names the question heading with the given id", () => {
-    renderCard({ kind: "mine", question: question({}) });
+    renderCard(mine(question({})));
 
     expect(screen.getByRole("heading", { name: "Why do leaves need sunlight?" }).id).toBe("doubt-title");
   });
@@ -367,29 +375,122 @@ describe("DoubtCard", () => {
     const spies = handlers();
     const loading: DoubtSubject = { kind: "mine-loading", text: "Why do leaves need sunlight?", contextLine: null };
     const { rerender } = render(
-      <DoubtCard subject={loading} variant="sheet" titleId="doubt-title" teacherName="Ms. Verma" textSize="M" {...spies} />,
+      <DoubtCard subject={loading} variant="sheet" titleId="doubt-title" teacherName="Ms. Verma" textSize="M" {...cardProps(spies)} />,
     );
     const region = screen.getByText("Looking through Ms. Verma’s lecture…").closest("[aria-live]");
     expect(region?.getAttribute("aria-live")).toBe("polite");
 
     rerender(
       <DoubtCard
-        subject={{ kind: "mine", question: question({}) }}
+        subject={mine(question({}))}
         variant="sheet"
         titleId="doubt-title"
         teacherName="Ms. Verma"
         textSize="M"
-        {...spies}
+        {...cardProps(spies)}
       />,
     );
 
     expect(region?.isConnected).toBe(true);
-    expect(region?.textContent).toBe("Sunlight joins water and carbon dioxide into food.");
+    expect(region?.textContent).toBe("Echo’s explanationSunlight joins water and carbon dioxide into food.");
   });
 
   it("has no close button of its own in the sheet, which brings one", () => {
     renderCard({ kind: "classmate", doubt: classDoubt({}) }, "sheet");
 
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("shows a classmate's doubt as its words, the lecture's line and the teacher's reply, with no explanation from Echo", () => {
+    renderCard({
+      kind: "classmate",
+      doubt: classDoubt({ teacherReply: { text: "Stomata close at night to save water.", repliedAt: "2026-11-11T10:00:00.000Z" } }),
+    });
+
+    expect(screen.getByText("From your teacher")).toBeTruthy();
+    expect(screen.getByText("Stomata close at night to save water.")).toBeTruthy();
+    expect(screen.getByText("From the lecture")).toBeTruthy();
+    expect(screen.queryByText("Echo’s explanation")).toBeNull();
+  });
+
+  it("labels Echo's explanation and the lecture's line on the student's own answer", () => {
+    renderCard(mine(question({})));
+
+    expect(screen.getByText("Echo’s explanation")).toBeTruthy();
+    expect(screen.getByText("From the lecture")).toBeTruthy();
+    expect(screen.queryByText("Your teacher replied")).toBeNull();
+  });
+
+  it("says when parts of the lecture have no captions, instead of that nothing matched", () => {
+    renderCard(mine(question({ citedLine: null, abstainReason: "captions_incomplete" })));
+
+    expect(screen.getByText("Some of this lecture has no captions yet")).toBeTruthy();
+    expect(screen.queryByText("Not found in the lecture’s lines")).toBeNull();
+  });
+
+  it("shows the teacher's reply on the student's own question and offers to ask again about its line", async () => {
+    const user = userEvent.setup();
+    const replied = question({
+      status: "unclear",
+      sharedWithClass: true,
+      teacherReply: { text: "Think of chlorophyll as a solar panel.", repliedAt: "2026-11-11T10:00:00.000Z" },
+    });
+    const { onAskAgain } = renderCard(mine(replied));
+
+    expect(screen.getByText("Your teacher replied")).toBeTruthy();
+    expect(screen.getByText("Think of chlorophyll as a solar panel.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Ask again" }));
+
+    expect(onAskAgain).toHaveBeenCalledWith(replied);
+  });
+
+  it("threads a simpler explanation under its question and rates the newest answer", async () => {
+    const user = userEvent.setup();
+    callApi.mockReturnValue(new Promise(() => {}));
+    const why = question({ status: "unclear" });
+    const simpler = question({
+      id: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+      followUpOf: why.id,
+      text: "Explain this more simply: Why do leaves need sunlight?",
+      answer: "Leaves use sunlight like food for cooking.",
+      status: "answered",
+      createdAt: "2026-11-10T10:05:00.000Z",
+    });
+    renderCard(mine(why, [simpler]));
+
+    expect(screen.getByRole("heading", { name: "Why do leaves need sunlight?" })).toBeTruthy();
+    expect(screen.getByText("Simpler explanation")).toBeTruthy();
+    expect(screen.getByText("Leaves use sunlight like food for cooking.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+
+    expect(callApi.mock.calls[0]![0]).toBe(`/api/questions/${simpler.id}`);
+  });
+
+  it("removes the student's own shared doubt from the class only after they confirm", async () => {
+    const user = userEvent.setup();
+    callApi.mockResolvedValue({ ok: true, data: null } as unknown as ApiCall<MyQuestionResponse>);
+    const doubt = classDoubt({ postedByMe: true, voteCount: 3 });
+    const { onClose } = renderCard({ kind: "classmate", doubt });
+
+    await user.click(screen.getByRole("button", { name: "Remove from class" }));
+    expect(callApi).not.toHaveBeenCalled();
+    expect(screen.getByText("Take your doubt out of class doubts? Its votes go too, and it becomes private again.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(callApi).toHaveBeenCalledWith(`/api/doubts/${doubt.id}`, { method: "DELETE" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(showToast).toHaveBeenCalledWith("Removed from class doubts.");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the shared doubt when the student changes their mind", async () => {
+    const user = userEvent.setup();
+    renderCard({ kind: "classmate", doubt: classDoubt({ postedByMe: true }) });
+
+    await user.click(screen.getByRole("button", { name: "Remove from class" }));
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+
+    expect(callApi).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Remove from class" })).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { LectureStatus } from "@/contracts/enums";
 import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
-import { classes, lectureProgress, lectures, memberships, users } from "@/db/schema";
+import { classes, lectureProgress, lectures, memberships, segments, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { POST as saveProgress } from "./route";
 
@@ -165,5 +165,33 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
 
     expect(response.status).toBe(204);
     expect(await storedPosition(student, lectureId)).toBe(75_250);
+  });
+
+  it("adds each save's listened time, up to the lecture's length", async () => {
+    const teacher = await createUser("Mrs Iyer", "teacher");
+    const student = await createUser("Asha", "student");
+    const { classId, lectureId } = await createLecture(teacher, "published");
+    await getDb().insert(segments).values({
+      lectureId,
+      position: 0,
+      startMs: 0,
+      endMs: 60_000,
+      text: "Pressure shifts the equilibrium.",
+      transcription: "transcribed",
+      audioPath: `lectures/${lectureId}/0000.webm`,
+    });
+    await join(student, classId);
+    actAs(student);
+
+    await post(lectureId, JSON.stringify({ positionMs: 30_000, listenedDeltaMs: 30_000 }), "application/json");
+    await post(lectureId, JSON.stringify({ positionMs: 10_000, listenedDeltaMs: 0 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 60_000, listenedDeltaMs: 50_000 }), "application/json");
+    const [row] = await getDb()
+      .select({ positionMs: lectureProgress.positionMs, listenedMs: lectureProgress.listenedMs })
+      .from(lectureProgress)
+      .where(and(eq(lectureProgress.userId, student.userId), eq(lectureProgress.lectureId, lectureId)));
+
+    expect(response.status).toBe(204);
+    expect(row).toEqual({ positionMs: 60_000, listenedMs: 60_000 });
   });
 });

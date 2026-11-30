@@ -10,7 +10,6 @@ import { LineActionRow, lineActionData } from "./line-action-row";
 import type { PositionStore } from "./player-types";
 import { useActiveLine } from "./use-active-line";
 
-
 const LINES_PER_CHUNK = 25;
 const chunkStyle = { contentVisibility: "auto", containIntrinsicSize: "auto 40rem" } satisfies CSSProperties;
 
@@ -35,6 +34,8 @@ type NotebookTranscriptProps = {
   onLineTap: (lineId: string) => void;
   onPlayFrom: (lineId: string) => void;
   onAskAbout: (lineId: string) => void;
+  /** Shown above the first line, e.g. the first-open hint */
+  beforeLines?: ReactNode;
   /** Shown below the last line, e.g. the practice question */
   afterLines?: ReactNode;
 };
@@ -48,6 +49,7 @@ export function NotebookTranscript({
   onLineTap,
   onPlayFrom,
   onAskAbout,
+  beforeLines,
   afterLines,
 }: NotebookTranscriptProps) {
   const { transcript: t } = useMessages();
@@ -77,6 +79,7 @@ export function NotebookTranscript({
       onClick={handleClick}
       className="relative flex-1 overflow-y-auto bg-paper"
     >
+      {beforeLines}
       <div className={cx(notebookClass, textSizeClass[textSize])}>
         {chunkStarts.map((start) => {
           const end = start + LINES_PER_CHUNK;

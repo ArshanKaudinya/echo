@@ -1,18 +1,18 @@
 import { useId, useState, type ReactNode } from "react";
 import type { TextSize } from "@/contracts/enums";
-import type { LineRef } from "@/contracts/lines";
 import type { ClassDoubt, MyQuestion } from "@/contracts/student";
 import { cx } from "@/components/ui/cx";
 import { EmptyHint } from "@/components/ui/empty-hint";
 import { Tabs, tabId, tabPanelId, type Tab } from "@/components/ui/tabs";
 import { useMessages } from "@/i18n/i18n-provider";
-import { questionStanding, standingLabel } from "../../doubts/question-standing";
+import { standingLabel } from "../../doubts/question-standing";
 import { ClassDoubtRow } from "./class-doubt-row";
 import { DoubtCard } from "./doubt-card";
-import type { DoubtSubject } from "./doubt-subject";
+import type { DoubtActions, DoubtSubject } from "./doubt-subject";
+import { threadOf, threadRoots, threadStanding } from "./doubt-thread";
 import { ShareDoubtSheet } from "./share-doubt-sheet";
 
-export type DoubtsPanelTab = "ask" | "yours" | "class" | "practice";
+export type DoubtsPanelTab = "ask" | "mine" | "class" | "practice";
 
 type DoubtsPanelProps = {
   tab: DoubtsPanelTab;
@@ -20,16 +20,14 @@ type DoubtsPanelProps = {
   teacherName: string;
   textSize: TextSize;
   subject: DoubtSubject | null;
+  /** With the outcomes recorded on this visit */
   myQuestions: MyQuestion[];
   classDoubts: ClassDoubt[];
   onSelectMine: (questionId: string) => void;
   onSelectClassmate: (doubtId: string) => void;
   onClose: () => void;
-  onHear: (line: LineRef) => void;
-  onOutcome: (question: MyQuestion) => void;
-  onAskSimpler: (question: string, contextLine: LineRef | null) => void;
-  onRetry: () => void;
-  /** The practice question; its tab shows only when the lecture has one. */
+  actions: DoubtActions;
+  /** The practice question; its tab shows only when there is one. */
   practice: ReactNode;
   /** The ask form, under the Ask tab. */
   footer: ReactNode;
@@ -47,10 +45,7 @@ export function DoubtsPanel({
   onSelectMine,
   onSelectClassmate,
   onClose,
-  onHear,
-  onOutcome,
-  onAskSimpler,
-  onRetry,
+  actions,
   practice,
   footer,
 }: DoubtsPanelProps) {
@@ -58,10 +53,11 @@ export function DoubtsPanel({
   const idPrefix = useId();
   const titleId = useId();
   const [sharing, setSharing] = useState<MyQuestion | null>(null);
-  const shownQuestionId = subject?.kind === "mine" ? subject.question.id : null;
+  const shownRootId = subject?.kind === "mine" ? subject.thread.root.id : null;
+  const roots = threadRoots(myQuestions);
   const tabs: Tab<DoubtsPanelTab>[] = [
     { value: "ask", label: doubts.tabAsk },
-    { value: "yours", label: doubts.tabYours, count: myQuestions.length },
+    { value: "mine", label: doubts.tabMineHere, count: roots.length },
     { value: "class", label: doubts.tabClass, count: classDoubts.length },
     ...(practice ? [{ value: "practice", label: doubts.tabPractice } as const] : []),
   ];
@@ -95,40 +91,37 @@ export function DoubtsPanel({
               titleId={titleId}
               teacherName={teacherName}
               textSize={textSize}
-              onHear={onHear}
+              actions={actions}
               onClose={onClose}
-              onOutcome={onOutcome}
-              onAskSimpler={onAskSimpler}
               onAskClass={setSharing}
-              onRetry={onRetry}
             />
           ) : (
             <EmptyHint>{doubts.emptyHint}</EmptyHint>
           ))}
-        {shownTab === "yours" &&
-          (myQuestions.length > 0 ? (
+        {shownTab === "mine" &&
+          (roots.length > 0 ? (
             <ul>
-              {myQuestions.map((question) => (
+              {roots.map((question) => (
                 <li key={question.id} className="border-t border-row-line first:border-t-0">
                   <button
                     type="button"
-                    aria-current={question.id === shownQuestionId ? "true" : undefined}
+                    aria-current={question.id === shownRootId ? "true" : undefined}
                     onClick={() => onSelectMine(question.id)}
                     className={cx(
                       "flex w-full items-start justify-between gap-3 py-3 text-left text-15 leading-5.25 hover:text-ink-deep",
-                      question.id === shownQuestionId && "font-semibold",
+                      question.id === shownRootId && "font-semibold",
                     )}
                   >
                     <span className="min-w-0">{question.text}</span>
                     <span className="shrink-0 text-12 font-medium text-ink-soft">
-                      {doubts[standingLabel[questionStanding(question)]]}
+                      {doubts[standingLabel[threadStanding(threadOf(question, myQuestions))]]}
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <EmptyHint>{doubts.yoursEmpty}</EmptyHint>
+            <EmptyHint>{doubts.mineHereEmpty}</EmptyHint>
           ))}
         {shownTab === "class" &&
           (classDoubts.length > 0 ? (
@@ -150,7 +143,7 @@ export function DoubtsPanel({
         question={sharing}
         teacherName={teacherName}
         onClose={() => setSharing(null)}
-        onShared={onOutcome}
+        onShared={actions.onOutcome}
         closeDoubtSheet={undefined}
       />
     </aside>

@@ -5,7 +5,7 @@ import { callApi, jsonPost } from "@/app/call-api";
 import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
 import { QUIET_RECORDING_WARNING_MS, RECORDING_CHUNK_MS } from "@/contracts/enums";
 import { EndLectureResponse, LectureResponse, type Lecture } from "@/contracts/lectures";
-import { LectureCoverage, RetranscribeResponse } from "@/contracts/teacher";
+import { RetranscribeResponse } from "@/contracts/teacher";
 import { useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
 import { startChunkedRecorder, type ChunkedRecorder, type Interruption, type RecordedChunk } from "./chunked-recorder";

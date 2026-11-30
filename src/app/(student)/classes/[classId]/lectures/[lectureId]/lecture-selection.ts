@@ -1,5 +1,6 @@
 import type { ClassDoubt, MyQuestion } from "@/contracts/student";
 import type { DoubtSubject } from "./doubt-subject";
+import { threadOf } from "./doubt-thread";
 import type { ActiveAsk } from "./use-ask-flow";
 
 /** Which doubt the card shows: the one just asked, one of the student's own, or a classmate's. */
@@ -23,7 +24,8 @@ export function selectedSubject(
   selection: DoubtSelection | null,
   sources: { active: ActiveAsk | null; myQuestions: MyQuestion[]; classDoubts: ClassDoubt[]; outcomes: RecordedOutcomes },
 ): DoubtSubject | null {
-  const { active, myQuestions, classDoubts, outcomes } = sources;
+  const { active, classDoubts, outcomes } = sources;
+  const myQuestions = sources.myQuestions.map((question) => withOutcome(question, outcomes));
   if (!selection) return null;
 
   if (selection.kind === "classmate") {
@@ -33,7 +35,7 @@ export function selectedSubject(
 
   if (selection.kind === "mine") {
     const question = myQuestions.find((candidate) => candidate.id === selection.id);
-    return question ? { kind: "mine", question: withOutcome(question, outcomes) } : null;
+    return question ? { kind: "mine", thread: threadOf(question, myQuestions) } : null;
   }
 
   if (!active) return null;
@@ -44,7 +46,7 @@ export function selectedSubject(
       return { kind: "mine-failed", text: active.text, contextLine: active.contextLine, message: active.message };
     case "answered": {
       const saved = myQuestions.find((candidate) => candidate.id === active.question.id);
-      return { kind: "mine", question: withOutcome(saved ?? active.question, outcomes) };
+      return { kind: "mine", thread: threadOf(saved ?? withOutcome(active.question, outcomes), myQuestions) };
     }
   }
 }

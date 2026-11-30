@@ -4,12 +4,13 @@ import type { StudentLectureSummary } from "@/contracts/student";
 /** "opened" means the student has opened the lecture but not played any of it. */
 export type LectureProgress = "new" | "opened" | "partlyPlayed" | "done";
 
-type ProgressFields = Pick<StudentLectureSummary, "positionMs" | "durationMs">;
+type ProgressFields = Pick<StudentLectureSummary, "positionMs" | "listenedMs" | "durationMs">;
 
-export function lectureProgress({ positionMs, durationMs }: ProgressFields): LectureProgress {
+/** Judged by what the student actually heard; where the playhead sits says nothing, because a seek moves it. */
+export function lectureProgress({ positionMs, listenedMs, durationMs }: ProgressFields): LectureProgress {
   if (positionMs === null) return "new";
-  if (positionMs >= durationMs * DONE_FRACTION) return "done";
-  if (positionMs > 0) return "partlyPlayed";
+  if (listenedMs >= durationMs * DONE_FRACTION) return "done";
+  if (listenedMs > 0) return "partlyPlayed";
   return "opened";
 }
 

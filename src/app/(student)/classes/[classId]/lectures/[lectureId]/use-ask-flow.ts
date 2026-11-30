@@ -15,7 +15,16 @@ export type ActiveAsk =
   | { status: "failed"; text: string; contextLine: LineRef | null; heardText: string; message: string };
 
 /** One question as sent; a retry resends it unchanged, so the server can recognise a question it already saved. */
-type Submission = { requestId: string; text: string; contextLine: LineRef | null; heardText: string };
+type Submission = {
+  requestId: string;
+  text: string;
+  contextLine: LineRef | null;
+  heardText: string;
+  followUpOf: string | null;
+};
+
+/** `followUpOf`: the student's own question this one asks to explain more simply. */
+export type AskOptions = { heardText?: string; followUpOf?: string | null };
 
 /** `onShow` runs when there is something new to show: the loader, the answer or the failure. */
 export function useAskFlow({ lectureId, onShow }: { lectureId: string; onShow: () => void }) {
@@ -27,7 +36,7 @@ export function useAskFlow({ lectureId, onShow }: { lectureId: string; onShow: (
   const failedSubmission = useRef<Submission | null>(null);
 
   async function submit(submission: Submission): Promise<void> {
-    const { requestId, text, contextLine, heardText } = submission;
+    const { requestId, text, contextLine, heardText, followUpOf } = submission;
     inFlight.current = true;
     failedSubmission.current = null;
     setAnswerPending(true);
@@ -41,7 +50,7 @@ export function useAskFlow({ lectureId, onShow }: { lectureId: string; onShow: (
       heardText,
       text,
       contextLineId: contextLine?.id ?? null,
-      followUpOf: null,
+      followUpOf,
     };
     const result = await callApi(`/api/lectures/${lectureId}/questions`, jsonPost(request), MyQuestionResponse);
     clearTimeout(loader);
@@ -59,10 +68,14 @@ export function useAskFlow({ lectureId, onShow }: { lectureId: string; onShow: (
   }
 
   /** Ignored while another question is being answered. */
-  async function ask(text: string, contextLine: LineRef | null, heardText = ""): Promise<void> {
+  async function ask(
+    text: string,
+    contextLine: LineRef | null,
+    { heardText = "", followUpOf = null }: AskOptions = {},
+  ): Promise<void> {
     const question = text.trim();
     if (!question || inFlight.current) return;
-    await submit({ requestId: crypto.randomUUID(), text: question, contextLine, heardText });
+    await submit({ requestId: crypto.randomUUID(), text: question, contextLine, heardText, followUpOf });
   }
 
   function retry() {

@@ -36,10 +36,10 @@ const NOTEBOOK_LINES = [
 /** A lecture while it loads: header bar, ruled paper, a disabled player and the ask field. On phones it is full-screen, like the lecture. */
 export function LectureSkeleton() {
   return (
-    <LoadingRegion className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 sm:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
-      <LectureListSkeleton showContinue={false} className="hidden sm:flex" />
+    <LoadingRegion className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
+      <LectureListSkeleton showContinue={false} className="hidden lg:flex" />
       <div className="flex min-h-0 flex-col">
-        <div className="flex shrink-0 items-start gap-1 border-b border-paper-edge bg-surface pt-1.5 pr-3 pb-2.5 pl-1.5 sm:bg-paper sm:pt-4.5 sm:pr-6 sm:pb-3.5 sm:pl-16.5 lg:pt-5 lg:pr-10 lg:pl-23">
+        <div className="flex shrink-0 items-start gap-1 border-b border-paper-edge bg-surface pt-1.5 pr-3 pb-2.5 pl-1.5 sm:bg-paper sm:pt-4.5 sm:pr-6 sm:pb-3.5 lg:pt-5 lg:pr-10 lg:pl-23">
           <LectureBackLink />
           <div className="flex min-w-0 flex-1 flex-col gap-px pt-0.75 sm:pt-0">
             <Skeleton className="my-0.75 h-3.5 w-48 sm:h-5.5 sm:w-72" />

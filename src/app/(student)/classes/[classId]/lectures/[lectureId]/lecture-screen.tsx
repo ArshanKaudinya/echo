@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useId, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { HEAR_LEAD_IN_MS, type AnswerLanguage, type TextSize } from "@/contracts/enums";
 import type { LineRef } from "@/contracts/lines";
+import { QuestionText } from "@/contracts/questions";
 import type { MyQuestion, StudentLectureSummary, StudentLectureView } from "@/contracts/student";
 import { cx } from "@/components/ui/cx";
 import { EmptyHint } from "@/components/ui/empty-hint";
@@ -12,15 +13,20 @@ import { AskBar, AskContextRow, AskOptionsRow } from "./ask-bar";
 import { AskForm } from "./ask-form";
 import { ClassDoubtsSheet } from "./class-doubts-sheet";
 import { DoubtSheet } from "./doubt-sheet";
+import type { DoubtActions } from "./doubt-subject";
+import { latestOf } from "./doubt-thread";
 import { DoubtsPanel, type DoubtsPanelTab } from "./doubts-panel";
 import { LectureHeader } from "./lecture-header";
 import { selectedSubject, withOutcome, type DoubtSelection, type RecordedOutcomes } from "./lecture-selection";
-import { PracticeCard } from "./practice-card";
 import { NotebookTranscript } from "./notebook-transcript";
 import { PlayerBar } from "./player-bar";
-import { TapLineHint } from "./tap-line-hint";
+import { PracticeCard } from "./practice-card";
+import { ReplayActions } from "./replay-actions";
+import { StartHere } from "./start-here";
+import { TapLineHint, useTapLineHint } from "./tap-line-hint";
 import { useAskFlow } from "./use-ask-flow";
 import { useLecturePlayer } from "./use-lecture-player";
+import { usePracticeState } from "./use-practice-state";
 import { useProgressSaver } from "./use-progress-saver";
 import { useSpaceToToggle } from "./use-space-to-toggle";
 
@@ -42,7 +48,10 @@ function skipToControls(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 const readUsesSheets = () => !window.matchMedia(PANEL_QUERY).matches;
-/** Sheets only change whether a `<dialog>` is shown, never the markup, so hydrating with them closed shifts nothing. */
+/**
+ * The server renders the panel layout: sheets stay closed and the practice card sits in the panel (hidden below `xl`).
+ * Below `xl` the card then moves under the transcript, the one place markup follows the layout, so it is mounted once.
+ */
 const serverUsesSheets = () => false;
 
 type LectureScreenProps = {
@@ -64,14 +73,21 @@ export function LectureScreen({
   initialFocusedLineId,
   initialDoubtId,
 }: LectureScreenProps) {
-  const { lecture, askCounts, audio, myQuestions } = view;
-  const classmateDoubts = view.classDoubts.filter((doubt) => !doubt.postedByMe);
-  const { lecture: t, transcript: transcriptCopy } = useMessages();
+  const { lecture, askCounts, audio, classDoubts } = view;
+  const { lecture: t, transcript: transcriptCopy, doubts: doubtsCopy } = useMessages();
   /** A published transcript never changes; keeping the first copy stops each refresh from re-rendering every line. */
   const [lines] = useState(view.lines);
   const { audioProps, ...player } = useLecturePlayer({ chunks: audio, initialPositionMs });
   const { controls } = player;
   const askFlow = useAskFlow({ lectureId: lecture.id, onShow: showAsk });
+  const practice = usePracticeState({
+    lectureId: lecture.id,
+    classId: lecture.classId,
+    practice: view.practice,
+    onListeningStart: controls.pause,
+  });
+  const tapLineHint = useTapLineHint();
+  const practiceId = useId();
 
   const [focusedLineId, setFocusedLineId] = useState(initialFocusedLineId);
   const [contextLine, setContextLine] = useState<LineRef | null>(null);
@@ -87,7 +103,8 @@ export function LectureScreen({
   useSpaceToToggle(controls);
   useProgressSaver({ lectureId: lecture.id, player });
 
-  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions, classDoubts: classmateDoubts, outcomes });
+  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions: view.myQuestions, classDoubts, outcomes });
+  const hasAudio = audio.length > 0;
 
   function lineRef(lineId: string): LineRef | null {
     const line = lines.find((candidate) => candidate.id === lineId);
@@ -97,6 +114,7 @@ export function LectureScreen({
   function tapLine(lineId: string) {
     const line = lineRef(lineId);
     if (!line) return;
+    tapLineHint.dismiss();
     setFocusedLineId((focused) => (focused === lineId ? null : lineId));
     controls.seek(line.startMs);
   }
@@ -116,34 +134,15 @@ export function LectureScreen({
   }
 
   function ask(text: string, heardText: string) {
-    void askFlow.ask(text, contextLine, heardText);
+    void askFlow.ask(text, contextLine, { heardText });
     setContextLine(null);
     setFocusedLineId(null);
   }
-
-  function askAboutLine(text: string, line: LineRef | null) {
-    void askFlow.ask(text, line);
-  }
-
-  const practiceCard = view.practice && (
-    <PracticeCard
-      lectureId={lecture.id}
-      classId={lecture.classId}
-      practice={view.practice}
-      onAsk={(text) => askAboutLine(text, null)}
-    />
-  );
 
   function showAsk() {
     setSelection({ kind: "ask" });
     setDoubtSheetOpen(true);
     setPanelTab("ask");
-  }
-
-  function hear(line: LineRef) {
-    controls.seek(Math.max(0, line.startMs - HEAR_LEAD_IN_MS));
-    controls.play();
-    setDoubtSheetOpen(false);
   }
 
   function select(next: DoubtSelection) {
@@ -154,21 +153,62 @@ export function LectureScreen({
 
   function selectFromClassDoubts(doubtId: string) {
     setClassDoubtsSheetOpen(false);
-    setSelection({ kind: "classmate", id: doubtId });
-    setDoubtSheetOpen(true);
+    select({ kind: "classmate", id: doubtId });
   }
 
-  function recordOutcome(question: MyQuestion) {
-    setOutcomes((recorded) => ({ ...recorded, [question.id]: question }));
+  /** Closing the doubt, by ✕, the scrim or an action that finishes it, also forgets it, so it can't reappear elsewhere. */
+  function closeDoubt() {
+    setSelection(null);
+    setDoubtSheetOpen(false);
   }
 
-  const hasAudio = audio.length > 0;
+  function openPractice() {
+    if (!usesSheets) {
+      setPanelTab("practice");
+      return;
+    }
+    const card = document.getElementById(practiceId);
+    card?.scrollIntoView({ block: "start" });
+    card?.focus({ preventScroll: true });
+  }
+
+  /** On phones the sheet steps aside so the line can be heard; "Back to answer" brings it back. */
+  const doubtActions: DoubtActions = {
+    onHear: (line) => {
+      const endMs = lines.find((candidate) => candidate.id === line.id)?.endMs ?? line.startMs;
+      controls.playRange(Math.max(0, line.startMs - HEAR_LEAD_IN_MS), endMs);
+      setDoubtSheetOpen(false);
+    },
+    onOutcome: (question: MyQuestion) => setOutcomes((recorded) => ({ ...recorded, [question.id]: question })),
+    onAskSimpler: (thread) => {
+      const text = doubtsCopy.simplerQuestion(thread.root.text).slice(0, QuestionText.maxLength ?? undefined);
+      void askFlow.ask(text, thread.root.contextLine, { followUpOf: latestOf(thread).id });
+    },
+    onAskAgain: (question) => {
+      setContextLine(question.contextLine ?? question.citedLine);
+      closeDoubt();
+    },
+    onRetry: askFlow.retry,
+  };
+
+  const practiceCard = practice && (
+    <PracticeCard id={practiceId} state={practice} onAsk={(text) => void askFlow.ask(text, null)} />
+  );
+  const practiceUnderTranscript = usesSheets && practiceCard && (
+    <div className="px-4 pb-10 sm:px-8">{practiceCard}</div>
+  );
 
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 sm:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
-      <LectureList lectures={lectures} selectedId={lecture.id} showContinue={false} className="hidden sm:flex" />
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
+      <LectureList lectures={lectures} selectedId={lecture.id} showContinue={false} className="hidden lg:flex" />
       <div className="flex min-h-0 flex-col">
         <LectureHeader lecture={lecture} />
+        <StartHere
+          moments={hasAudio ? view.keyMoments : []}
+          hasPractice={practice !== null}
+          onPlayClip={(clip) => controls.playRange(clip.startMs, clip.endMs)}
+          onOpenPractice={openPractice}
+        />
         {lines.length > 0 ? (
           <>
             <div className="relative z-10 h-0">
@@ -179,7 +219,6 @@ export function LectureScreen({
               >
                 {hasAudio ? transcriptCopy.skipToPlayer : transcriptCopy.skipToAsk}
               </a>
-              <TapLineHint />
             </div>
             <NotebookTranscript
               lines={lines}
@@ -190,15 +229,24 @@ export function LectureScreen({
               onLineTap={tapLine}
               onPlayFrom={playFrom}
               onAskAbout={askAbout}
-              afterLines={practiceCard && <div className="px-4 pb-10 sm:px-8 xl:hidden">{practiceCard}</div>}
+              beforeLines={tapLineHint.shown && <TapLineHint onDismiss={tapLineHint.dismiss} />}
+              afterLines={practiceUnderTranscript}
             />
           </>
         ) : (
-          <div className="flex-1 overflow-y-auto bg-paper p-4">
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto bg-paper p-4">
             <EmptyHint>{t.noTranscript}</EmptyHint>
+            {practiceUnderTranscript}
           </div>
         )}
-        <div id={LECTURE_CONTROLS_ID} tabIndex={-1} className="flex shrink-0 flex-col -outline-offset-3">
+        <div id={LECTURE_CONTROLS_ID} tabIndex={-1} className="relative flex shrink-0 flex-col -outline-offset-3">
+          <ReplayActions
+            inClip={player.state.inClip}
+            onKeepListening={controls.keepListening}
+            answerAway={usesSheets && subject !== null && !doubtSheetOpen}
+            onBackToAnswer={() => setDoubtSheetOpen(true)}
+            onCloseAnswer={closeDoubt}
+          />
           {hasAudio && <PlayerBar player={player} />}
           <div className={cx("xl:hidden", !hasAudio && "border-t border-line bg-surface pt-3")}>
             <AskBar
@@ -209,7 +257,7 @@ export function LectureScreen({
               answerPending={askFlow.answerPending}
               answerLanguage={answerLanguage}
               onListeningStart={controls.pause}
-              classDoubtCount={classmateDoubts.length}
+              classDoubtCount={classDoubts.length}
               onOpenClassDoubts={() => setClassDoubtsSheetOpen(true)}
             />
           </div>
@@ -217,19 +265,16 @@ export function LectureScreen({
         {hasAudio && <audio {...audioProps} />}
         <DoubtSheet
           open={doubtSheetOpen && usesSheets}
-          onOpenChange={setDoubtSheetOpen}
+          onOpenChange={(open) => (open ? setDoubtSheetOpen(true) : closeDoubt())}
           subject={subject}
           teacherName={lecture.teacherName}
           textSize={textSize}
-          onHear={hear}
-          onOutcome={recordOutcome}
-          onAskSimpler={askAboutLine}
-          onRetry={askFlow.retry}
+          actions={doubtActions}
         />
         <ClassDoubtsSheet
           open={classDoubtsSheetOpen && usesSheets}
           onOpenChange={setClassDoubtsSheetOpen}
-          classDoubts={classmateDoubts}
+          classDoubts={classDoubts}
           onSelect={selectFromClassDoubts}
         />
       </div>
@@ -239,16 +284,13 @@ export function LectureScreen({
         teacherName={lecture.teacherName}
         textSize={textSize}
         subject={subject}
-        myQuestions={myQuestions.map((question) => withOutcome(question, outcomes))}
-        classDoubts={classmateDoubts}
+        myQuestions={view.myQuestions.map((question) => withOutcome(question, outcomes))}
+        classDoubts={classDoubts}
         onSelectMine={(id) => select({ kind: "mine", id })}
         onSelectClassmate={(id) => select({ kind: "classmate", id })}
-        onClose={() => setSelection(null)}
-        onHear={hear}
-        onOutcome={recordOutcome}
-        onAskSimpler={askAboutLine}
-        practice={practiceCard}
-        onRetry={askFlow.retry}
+        onClose={closeDoubt}
+        actions={doubtActions}
+        practice={!usesSheets && practiceCard}
         footer={
           <>
             <AskOptionsRow answerLanguage={answerLanguage}>

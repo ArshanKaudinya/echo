@@ -71,7 +71,7 @@ describe("useAskFlow", () => {
     replyWith({ ok: true, data: { question: answeredQuestion() } });
     const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
 
-    await act(() => result.current.ask("  Why green?  ", chlorophyllLine, "why green"));
+    await act(() => result.current.ask("  Why green?  ", chlorophyllLine, { heardText: "why green" }));
 
     expect(callApi).toHaveBeenCalledOnce();
     const [url, init] = callApi.mock.calls[0] as [string, RequestInit];
@@ -98,6 +98,25 @@ describe("useAskFlow", () => {
       text: "What is a stoma?",
       contextLineId: null,
       followUpOf: null,
+    });
+  });
+
+  it("sends a simpler explanation as a follow-up of the student's question, keeping its context line", async () => {
+    replyWith({ ok: true, data: { question: answeredQuestion() } });
+    const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
+
+    await act(() =>
+      result.current.ask("Explain this more simply: Why green?", chlorophyllLine, {
+        followUpOf: "0d6c1c1e-5b8f-4a55-9f0b-6a1f2b3c4d5e",
+      }),
+    );
+
+    expect(sentBody(0)).toEqual({
+      requestId: expect.any(String),
+      heardText: "",
+      text: "Explain this more simply: Why green?",
+      contextLineId: chlorophyllLine.id,
+      followUpOf: "0d6c1c1e-5b8f-4a55-9f0b-6a1f2b3c4d5e",
     });
   });
 
@@ -231,7 +250,7 @@ describe("useAskFlow", () => {
       .mockResolvedValueOnce({ ok: false, failure: { status: null, code: null, message: "Couldn't reach Echo." } })
       .mockResolvedValueOnce({ ok: true, data: { question: answeredQuestion() } });
     const { result } = renderHook(() => useAskFlow({ lectureId: LECTURE_ID, onShow: vi.fn() }));
-    await act(() => result.current.ask("Why green?", chlorophyllLine, "why green"));
+    await act(() => result.current.ask("Why green?", chlorophyllLine, { heardText: "why green" }));
 
     await act(async () => {
       result.current.retry();

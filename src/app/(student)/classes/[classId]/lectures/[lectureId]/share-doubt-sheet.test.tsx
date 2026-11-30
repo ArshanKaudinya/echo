@@ -72,6 +72,29 @@ describe("ShareDoubtSheet", () => {
     ).toBeTruthy();
   });
 
+  it("previews exactly what classmates will see: the edited words and the lecture's line, never Echo's explanation", async () => {
+    const user = userEvent.setup();
+    const answeredFromLine: MyQuestion = {
+      ...unclearQuestion,
+      citedLine: { id: "8b0f3a52-8f0e-4f2a-9a43-1f2c3d4e5f60", startMs: 760_000, text: "Chlorophyll traps sunlight." },
+      answer: "Sunlight joins water and carbon dioxide into food.",
+      abstainReason: null,
+    };
+    render(<ShareDoubtSheet question={answeredFromLine} teacherName="Ms. Verma" onClose={vi.fn()} onShared={vi.fn()} closeDoubtSheet={vi.fn()} />);
+
+    const field = screen.getByRole("textbox", { name: "Your doubt, as your class will read it" });
+    await user.clear(field);
+    await user.type(field, "Why do leaves need sunlight?");
+    const preview = screen.getByRole("region", { name: "What your class will see" });
+
+    expect(preview.textContent).toContain("Why do leaves need sunlight?");
+    expect(preview.textContent).not.toContain("I'm Riya");
+    expect(preview.textContent).toContain("Chlorophyll traps sunlight.");
+    expect(preview.textContent).toContain("12:40");
+    expect(preview.textContent).toContain("Echo’s explanation stays private. Only you see it.");
+    expect(screen.queryByText("Sunlight joins water and carbon dioxide into food.")).toBeNull();
+  });
+
   it("shares the edited words, closes both sheets before toasting, then refreshes", async () => {
     const user = userEvent.setup();
     callApi.mockResolvedValue({

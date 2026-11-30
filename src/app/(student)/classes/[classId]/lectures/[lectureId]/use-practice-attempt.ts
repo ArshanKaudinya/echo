@@ -13,10 +13,11 @@ import { useMessages } from "@/i18n/i18n-provider";
 type PendingRequest = "response" | PracticeSelfAssessment;
 
 /** The server's reply stands in for `practice` only until the refreshed page passes a newer one. */
-type Reply = { replaces: StudentPractice; practice: StudentPractice };
+type Reply = { replaces: StudentPractice | null; practice: StudentPractice };
 
-/** Sends a try or a rating, then refreshes the page; a refused one refreshes too, because the practice question changed. */
-export function usePracticeAttempt({ lectureId, practice }: { lectureId: string; practice: StudentPractice }) {
+/** Sends a try or a rating, then refreshes the page; a 409 means the teacher changed the question, so it reloads that. */
+/** With no practice question there is nothing to send. */
+export function usePracticeAttempt({ lectureId, practice }: { lectureId: string; practice: StudentPractice | null }) {
   const t = useMessages().practice;
   const router = useRouter();
   const showToast = useToast();
@@ -29,8 +30,9 @@ export function usePracticeAttempt({ lectureId, practice }: { lectureId: string;
     startTransition(async () => {
       const result = await callApi(`/api/lectures/${lectureId}/practice/attempt`, jsonPost(body), PracticeAttemptResponse);
       if (!result.ok) {
-        showToast(isOffline(result.failure) ? t.offline : t.saveFailed);
-        if (result.failure.status === 404 || result.failure.status === 409) router.refresh();
+        const { status } = result.failure;
+        showToast(status === 409 ? t.questionChanged : isOffline(result.failure) ? t.offline : t.saveFailed);
+        if (status === 404 || status === 409) router.refresh();
         return;
       }
       startTransition(() => {
@@ -44,8 +46,11 @@ export function usePracticeAttempt({ lectureId, practice }: { lectureId: string;
   return {
     practice: reply?.replaces === practice ? reply.practice : practice,
     pendingRequest: isPending ? requested : null,
-    submitResponse: (response: string, onSaved: () => void) =>
-      send({ revision: practice.revision, response }, "response", onSaved),
-    rate: (selfAssessment: PracticeSelfAssessment) => send({ revision: practice.revision, selfAssessment }, selfAssessment),
+    submitResponse: (response: string, onSaved: () => void) => {
+      if (practice) send({ revision: practice.revision, response }, "response", onSaved);
+    },
+    rate: (selfAssessment: PracticeSelfAssessment) => {
+      if (practice) send({ revision: practice.revision, selfAssessment }, selfAssessment);
+    },
   };
 }

@@ -8,6 +8,11 @@ import type { Messages } from "@/i18n/messages";
 
 export type VoiceTranscript = { heardText: string; correctedText: string };
 
+/** Typing during a recording is kept: the transcript follows whatever the student typed. */
+export function appendTranscript(typed: string, transcript: string): string {
+  return typed.trim() ? `${typed.trimEnd()} ${transcript}` : transcript;
+}
+
 /** Tap to start, tap to stop; the recording is transcribed and handed back as text the student can still edit. */
 export function useVoiceQuestion({
   classId,
@@ -76,7 +81,13 @@ export function useVoiceQuestion({
     void mic.press();
   }
 
-  return { listening, transcribing, toggle };
+  return {
+    listening,
+    transcribing,
+    toggle,
+    /** Ends a recording in progress, if any; what it caught is still transcribed and handed back. */
+    stop: mic.release,
+  };
 }
 
 function transcribeFailureMessage(failure: ApiFailure, t: Messages["ask"]): string {

@@ -1,11 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { TextSize } from "@/contracts/enums";
-import type { LineRef } from "@/contracts/lines";
 import type { MyQuestion } from "@/contracts/student";
 import { Sheet } from "@/components/ui/sheet";
 import { useMessages } from "@/i18n/i18n-provider";
 import { DoubtCard } from "./doubt-card";
-import type { DoubtSubject } from "./doubt-subject";
+import type { DoubtActions, DoubtSubject } from "./doubt-subject";
 import { ShareDoubtSheet } from "./share-doubt-sheet";
 
 type DoubtSheetProps = {
@@ -14,26 +13,18 @@ type DoubtSheetProps = {
   subject: DoubtSubject | null;
   teacherName: string;
   textSize: TextSize;
-  onHear: (line: LineRef) => void;
-  onOutcome: (question: MyQuestion) => void;
-  onAskSimpler: (question: string, contextLine: LineRef | null) => void;
-  onRetry: () => void;
+  actions: DoubtActions;
 };
 
-export function DoubtSheet({
-  open,
-  onOpenChange,
-  subject,
-  teacherName,
-  textSize,
-  onHear,
-  onOutcome,
-  onAskSimpler,
-  onRetry,
-}: DoubtSheetProps) {
+/** Opens on the doubt's heading, so a screen reader starts with the question, not the first button. */
+export function DoubtSheet({ open, onOpenChange, subject, teacherName, textSize, actions }: DoubtSheetProps) {
   const { doubts } = useMessages();
   const titleId = useId();
   const [sharing, setSharing] = useState<MyQuestion | null>(null);
+
+  useEffect(() => {
+    if (open) document.getElementById(titleId)?.focus();
+  }, [open, titleId]);
 
   return (
     <>
@@ -45,12 +36,9 @@ export function DoubtSheet({
             titleId={titleId}
             teacherName={teacherName}
             textSize={textSize}
-            onHear={onHear}
+            actions={actions}
             onClose={() => onOpenChange(false)}
-            onOutcome={onOutcome}
-            onAskSimpler={onAskSimpler}
             onAskClass={setSharing}
-            onRetry={onRetry}
           />
         )}
       </Sheet>
@@ -58,7 +46,7 @@ export function DoubtSheet({
         question={sharing}
         teacherName={teacherName}
         onClose={() => setSharing(null)}
-        onShared={onOutcome}
+        onShared={actions.onOutcome}
         closeDoubtSheet={() => onOpenChange(false)}
       />
     </>

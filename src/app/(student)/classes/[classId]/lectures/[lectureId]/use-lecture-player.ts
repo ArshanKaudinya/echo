@@ -4,7 +4,7 @@ import { useToast } from "@/components/ui/toast";
 import { useMessages } from "@/i18n/i18n-provider";
 import { nextAudioStatus, type AudioEvent } from "./audio-status";
 import { createChunkBlobCache } from "./chunk-blob-cache";
-import type { AudioStatus, LecturePlayer, PlaybackSpeed, PositionStore } from "./player-types";
+import type { AudioStatus, LecturePlayer, PlaybackSpeed, PositionChange, PositionStore } from "./player-types";
 import { durationOf, locate, positionOf } from "./timeline";
 
 const SKIP_BACK_MS = 10_000;
@@ -45,6 +45,7 @@ export function useLecturePlayer({
   const [playing, setPlaying] = useState(false);
   const [audioStatus, setAudioStatus] = useState<AudioStatus>("ready");
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [inClip, setInClip] = useState(false);
   const showToast = useToast();
   const m = useMessages().player;
 
@@ -57,6 +58,8 @@ export function useLecturePlayer({
   const pendingOffsetMs = useRef<number | null>(null);
   /** Bumped by every load, so a chunk that finishes downloading after a newer seek is not loaded. */
   const loadGeneration = useRef(0);
+  /** Where the playing clip stops; null once it has stopped, or with no clip. */
+  const clipEndMs = useRef<number | null>(null);
 
   useEffect(() => () => blobs.clear(), [blobs]);
 
@@ -123,11 +126,21 @@ export function useLecturePlayer({
     });
   }
 
+  function leaveClip() {
+    clipEndMs.current = null;
+    setInClip(false);
+  }
+
   function seek(positionMs: number) {
+    leaveClip();
+    moveTo(positionMs);
+  }
+
+  function moveTo(positionMs: number) {
     const target = locate(chunks, Math.min(Math.max(positionMs, 0), durationMs));
     const audio = audioRef.current;
     if (!target || !audio) return;
-    publish(positionOf(chunks, target.index, target.offsetMs));
+    publish(positionOf(chunks, target.index, target.offsetMs), "jump");
 
     if (!intendsToPlay.current) {
       moveWhilePaused(audio, target.index, target.offsetMs);
@@ -158,9 +171,10 @@ export function useLecturePlayer({
   function play() {
     const audio = audioRef.current;
     if (!audio || chunks.length === 0) return;
+    if (clipEndMs.current === null) setInClip(false);
     setIntent(true);
     if (position.getPositionMs() >= durationMs) {
-      publish(0);
+      publish(0, "jump");
       loadChunk(0, 0);
       return;
     }
@@ -192,6 +206,25 @@ export function useLecturePlayer({
     audioRef.current?.pause();
   }
 
+  function playRange(startMs: number, endMs: number) {
+    clipEndMs.current = endMs;
+    setInClip(true);
+    moveTo(startMs);
+    if (!intendsToPlay.current) play();
+  }
+
+  function keepListening() {
+    leaveClip();
+    if (!intendsToPlay.current) play();
+  }
+
+  function stopAtClipEnd(positionMs: number) {
+    const endMs = clipEndMs.current;
+    if (endMs === null || positionMs < endMs) return;
+    clipEndMs.current = null;
+    pause();
+  }
+
   function cycleSpeed() {
     const next = NEXT_SPEED[speed];
     setSpeed(next);
@@ -211,7 +244,9 @@ export function useLecturePlayer({
       const index = loadedIndex.current;
       if (index === null || index !== cursorIndex.current || pendingOffsetMs.current !== null) return;
       const chunk = chunks[index]!;
-      publish(Math.min(chunk.startMs + event.currentTarget.currentTime * 1000, chunk.endMs));
+      const positionMs = Math.min(chunk.startMs + event.currentTarget.currentTime * 1000, chunk.endMs);
+      publish(positionMs, "playback");
+      stopAtClipEnd(positionMs);
     },
     onEnded: () => {
       const next = (loadedIndex.current ?? 0) + 1;
@@ -220,7 +255,8 @@ export function useLecturePlayer({
         return;
       }
       setIntent(false);
-      publish(durationMs);
+      clipEndMs.current = null;
+      publish(durationMs, "playback");
     },
     onPlay: () => {
       if (!intendsToPlay.current) setIntent(true);
@@ -244,10 +280,12 @@ export function useLecturePlayer({
   };
 
   return {
-    state: { durationMs, playing, audio: audioStatus, speed },
+    state: { durationMs, playing, audio: audioStatus, speed, inClip },
     position,
     controls: {
       seek,
+      playRange,
+      keepListening,
       play,
       pause,
       toggle: () => (intendsToPlay.current ? pause() : play()),
@@ -263,9 +301,12 @@ function snap(chunks: AudioChunk[], positionMs: number): number {
   return target ? positionOf(chunks, target.index, target.offsetMs) : 0;
 }
 
-function createPositionStore(initialMs: number): { store: PositionStore; publish: (positionMs: number) => void } {
+function createPositionStore(initialMs: number): {
+  store: PositionStore;
+  publish: (positionMs: number, change: PositionChange) => void;
+} {
   let positionMs = initialMs;
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(change: PositionChange) => void>();
   return {
     store: {
       getPositionMs: () => positionMs,
@@ -276,10 +317,10 @@ function createPositionStore(initialMs: number): { store: PositionStore; publish
         };
       },
     },
-    publish: (next) => {
+    publish: (next, change) => {
       if (next === positionMs) return;
       positionMs = next;
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener(change);
     },
   };
 }

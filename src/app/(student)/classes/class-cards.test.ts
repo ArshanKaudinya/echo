@@ -17,7 +17,7 @@ function lecture(id: string, classId: string, positionMs: number | null): Studen
     publishedAt: "2026-11-20T04:00:00.000Z",
     durationMs: 1_000_000,
     positionMs,
-    listenedMs: 0,
+    listenedMs: positionMs ?? 0,
   };
 }
 

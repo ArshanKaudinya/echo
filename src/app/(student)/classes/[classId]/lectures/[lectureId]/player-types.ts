@@ -7,8 +7,11 @@ export type PlaybackSpeed = 1 | 1.5 | 2;
  */
 export type PositionStore = {
   getPositionMs: () => number;
-  subscribe: (onChange: () => void) => () => void;
+  subscribe: (onChange: (change: PositionChange) => void) => () => void;
 };
+
+/** `playback`: the audio played on to here. `jump`: the playhead was moved (a seek, a clip, a restart). */
+export type PositionChange = "playback" | "jump";
 
 /** `buffering`: the student wants to play but the audio is waiting for data. `failed`: the recording couldn't load; `play` retries it. */
 export type AudioStatus = "ready" | "buffering" | "failed";
@@ -19,11 +22,17 @@ export type PlayerState = {
   playing: boolean;
   audio: AudioStatus;
   speed: PlaybackSpeed;
+  /** A clip from `playRange` is playing or has stopped at its end; `keepListening` plays on past it. */
+  inClip: boolean;
 };
 
 export type PlayerControls = {
   /** Moves to a point on the lecture's timeline, clamped to it; keeps playing or paused as it was. */
   seek: (positionMs: number) => void;
+  /** Plays from `startMs` and stops at `endMs`. */
+  playRange: (startMs: number, endMs: number) => void;
+  /** Leaves the clip and plays on from where it is. */
+  keepListening: () => void;
   /** Also reloads the current chunk after a failure, from the same position. */
   play: () => void;
   pause: () => void;
