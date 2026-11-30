@@ -23,3 +23,12 @@ export type LineRef = z.infer<typeof LineRef>;
  * one, otherwise at its cited line. Students and teachers see the same numbers.
  */
 export const LineAskCount = z.number().int().nonnegative();
+
+/** One stored audio file; together the chunks cover the lecture's timeline in order. */
+export const AudioChunk = z.object({
+  segmentId: Id,
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+  audioUrl: z.string(),
+});
+export type AudioChunk = z.infer<typeof AudioChunk>;

@@ -222,7 +222,7 @@ function citedLineOf(subject: DoubtSubject): LineRef | null {
 function answerOf(subject: DoubtSubject): string | null {
   if (subject.kind === "mine-loading") return null;
   if (subject.kind === "mine-failed") return subject.message;
-  return subject.kind === "mine" ? subject.question.answer : subject.doubt.answer;
+  return subject.kind === "mine" ? subject.question.answer : null;
 }
 
 type PlayLineButtonProps = { variant: DoubtCardVariant; label: string; meta: string; onClick: () => void };

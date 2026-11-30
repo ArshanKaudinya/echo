@@ -27,12 +27,15 @@ function answeredQuestion(overrides: Partial<MyQuestion> = {}): MyQuestion {
   return {
     id: "5b0e7c1e-3333-4a5b-9c3d-000000000003",
     lectureId: LECTURE_ID,
+    followUpOf: null,
     text: "Why green?",
     contextLine: chlorophyllLine,
     citedLine: chlorophyllLine,
     answer: "Chlorophyll reflects green light.",
+    abstainReason: null,
     status: "answered",
     sharedWithClass: false,
+    teacherReply: null,
     createdAt: "2026-11-28T10:00:00.000Z",
     ...overrides,
   };
@@ -79,6 +82,7 @@ describe("useAskFlow", () => {
       heardText: "why green",
       text: "Why green?",
       contextLineId: chlorophyllLine.id,
+      followUpOf: null,
     });
   });
 
@@ -88,7 +92,13 @@ describe("useAskFlow", () => {
 
     await act(() => result.current.ask("What is a stoma?", null));
 
-    expect(sentBody(0)).toEqual({ requestId: expect.any(String), heardText: "", text: "What is a stoma?", contextLineId: null });
+    expect(sentBody(0)).toEqual({
+      requestId: expect.any(String),
+      heardText: "",
+      text: "What is a stoma?",
+      contextLineId: null,
+      followUpOf: null,
+    });
   });
 
   it("ignores a blank question", async () => {
@@ -235,6 +245,7 @@ describe("useAskFlow", () => {
       heardText: "why green",
       text: "Why green?",
       contextLineId: chlorophyllLine.id,
+      followUpOf: null,
     });
     expect(result.current.active).toEqual({ status: "answered", question: answeredQuestion() });
   });

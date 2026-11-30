@@ -48,7 +48,7 @@ describe("PracticeCard", () => {
       <PracticeCard
         lectureId={LECTURE_ID}
         classId={CLASS_ID}
-        practice={{ question: QUESTION, myAttempt: null, answer: null }}
+        practice={{ revision: 1, question: QUESTION, myAttempt: null, answer: null }}
         onAsk={vi.fn()}
       />,
     );
@@ -68,28 +68,28 @@ describe("PracticeCard", () => {
       <PracticeCard
         lectureId={LECTURE_ID}
         classId={CLASS_ID}
-        practice={{ question: QUESTION, myAttempt: null, answer: null }}
+        practice={{ revision: 1, question: QUESTION, myAttempt: null, answer: null }}
         onAsk={onAsk}
       />,
     );
 
-    replyWith({ question: QUESTION, myAttempt: { response: "It shifts right", selfAssessment: null }, answer: TEACHER_ANSWER });
+    replyWith({ revision: 1, question: QUESTION, myAttempt: { response: "It shifts right", selfAssessment: null }, answer: TEACHER_ANSWER });
     await user.type(screen.getByRole("textbox", { name: "Your answer" }), "It shifts right");
     await user.click(screen.getByRole("button", { name: "Check my answer" }));
 
     expect(callApi.mock.calls[0]![0]).toBe(`/api/lectures/${LECTURE_ID}/practice/attempt`);
     expect(callApi.mock.calls[0]![1].method).toBe("POST");
-    expect(sentBody(0)).toEqual({ response: "It shifts right" });
+    expect(sentBody(0)).toEqual({ revision: 1, response: "It shifts right" });
     expect(await screen.findByText(TEACHER_ANSWER)).toBeTruthy();
     expect(screen.getByText("It shifts right")).toBeTruthy();
     expect(screen.getByRole("group", { name: "How did yours compare?" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
     expect(refresh).toHaveBeenCalledOnce();
 
-    replyWith({ question: QUESTION, myAttempt: { response: "It shifts right", selfAssessment: "not_yet" }, answer: TEACHER_ANSWER });
+    replyWith({ revision: 1, question: QUESTION, myAttempt: { response: "It shifts right", selfAssessment: "not_yet" }, answer: TEACHER_ANSWER });
     await user.click(screen.getByRole("button", { name: "Not yet" }));
 
-    expect(sentBody(1)).toEqual({ selfAssessment: "not_yet" });
+    expect(sentBody(1)).toEqual({ revision: 1, selfAssessment: "not_yet" });
     expect((await screen.findByRole("button", { name: "Not yet" })).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Got it" }).getAttribute("aria-pressed")).toBe("false");
 
@@ -100,11 +100,11 @@ describe("PracticeCard", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     const field = screen.getByRole("textbox", { name: "Your answer" });
     expect(document.activeElement).toBe(field);
-    replyWith({ question: QUESTION, myAttempt: { response: "It shifts left", selfAssessment: null }, answer: TEACHER_ANSWER });
+    replyWith({ revision: 1, question: QUESTION, myAttempt: { response: "It shifts left", selfAssessment: null }, answer: TEACHER_ANSWER });
     await user.type(field, "It shifts left");
     await user.click(screen.getByRole("button", { name: "Check my answer" }));
 
-    expect(sentBody(2)).toEqual({ response: "It shifts left" });
+    expect(sentBody(2)).toEqual({ revision: 1, response: "It shifts left" });
     expect(await screen.findByText("It shifts left")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Not yet" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
@@ -116,7 +116,7 @@ describe("PracticeCard", () => {
       <PracticeCard
         lectureId={LECTURE_ID}
         classId={CLASS_ID}
-        practice={{ question: QUESTION, myAttempt: { response: "It shifts left", selfAssessment: "got_it" }, answer: TEACHER_ANSWER }}
+        practice={{ revision: 1, question: QUESTION, myAttempt: { response: "It shifts left", selfAssessment: "got_it" }, answer: TEACHER_ANSWER }}
         onAsk={vi.fn()}
       />,
     );
@@ -136,7 +136,7 @@ describe("PracticeCard", () => {
       <PracticeCard
         lectureId={LECTURE_ID}
         classId={CLASS_ID}
-        practice={{ question: QUESTION, myAttempt: null, answer: null }}
+        practice={{ revision: 1, question: QUESTION, myAttempt: null, answer: null }}
         onAsk={vi.fn()}
       />,
     );

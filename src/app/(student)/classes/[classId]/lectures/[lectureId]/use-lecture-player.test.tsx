@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudioChunk } from "@/contracts/student";
+import type { AudioChunk } from "@/contracts/lines";
 import { ToastProvider } from "@/components/ui/toast";
 import { useLecturePlayer } from "./use-lecture-player";
 

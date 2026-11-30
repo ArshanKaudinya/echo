@@ -23,6 +23,7 @@ describe("OpenDoubts", () => {
             line: { id: "line-7", startMs: 90_000, text: "Leaves have tiny pores called stomata." },
             lectureId: "l1",
             lectureTitle: "Nutrition in Plants",
+            teacherReply: null,
           },
         ]}
       />,
@@ -50,6 +51,7 @@ describe("OpenDoubts", () => {
             line: { id: "line-pores", startMs: 40_000, text: "Leaves have tiny pores called stomata." },
             lectureId: "l1",
             lectureTitle: "Nutrition in Plants",
+            teacherReply: null,
           },
           {
             id: "d2",
@@ -58,6 +60,7 @@ describe("OpenDoubts", () => {
             line: { id: "line-sun", startMs: 754_000, text: "Chlorophyll traps sunlight to make food." },
             lectureId: "l1",
             lectureTitle: "Nutrition in Plants",
+            teacherReply: null,
           },
         ]}
       />,
@@ -75,7 +78,15 @@ describe("OpenDoubts", () => {
         classId={CLASS_ID}
         copy={COPY}
         doubts={[
-          { id: "d1", text: "What is a black hole?", voteCount: 1, line: null, lectureId: "l1", lectureTitle: "Nutrition in Plants" },
+          {
+            id: "d1",
+            text: "What is a black hole?",
+            voteCount: 1,
+            line: null,
+            lectureId: "l1",
+            lectureTitle: "Nutrition in Plants",
+            teacherReply: null,
+          },
         ]}
       />,
     );

@@ -122,7 +122,7 @@ describe.skipIf(!testDatabaseUrl)("Class doubts and votes against a real databas
     return { params: Promise.resolve({ doubtId }) };
   }
 
-  it("lists a doubt with its question's answer and its cited line", async () => {
+  it("lists a doubt with its cited line, never its author's private answer", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const classId = await createClassFor(teacher);
     const riya = await createUser("Riya", "student");
@@ -144,18 +144,19 @@ describe.skipIf(!testDatabaseUrl)("Class doubts and votes against a real databas
       {
         id: expect.any(String),
         text: "Why does pressure shift equilibrium?",
-        answer: "Pressure shifts it to fewer gas moles.",
         citedLine: { id: lineId, startMs: 42_000, text: "Raising the pressure favours fewer gas moles." },
         voteCount: 0,
         votedByMe: false,
         postedByMe: true,
         cleared: false,
+        teacherReply: null,
         createdAt: expect.any(String),
       },
     ]);
+    expect(JSON.stringify(listed)).not.toContain("Pressure shifts it to fewer gas moles.");
   });
 
-  it("lists a doubt with no question and no cited line with a null answer and line", async () => {
+  it("lists a doubt with no question and no cited line with a null line", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const classId = await createClassFor(teacher);
     const riya = await createUser("Riya", "student");
@@ -171,12 +172,12 @@ describe.skipIf(!testDatabaseUrl)("Class doubts and votes against a real databas
       {
         id: expect.any(String),
         text: "What is Kc?",
-        answer: null,
         citedLine: null,
         voteCount: 0,
         votedByMe: false,
         postedByMe: false,
         cleared: true,
+        teacherReply: null,
         createdAt: expect.any(String),
       },
     ]);

@@ -33,12 +33,15 @@ function savedQuestion(status: MyQuestion["status"]): MyQuestion {
   return {
     id: questionId,
     lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+    followUpOf: null,
     text: "Why do leaves need sunlight?",
     contextLine: null,
     citedLine: null,
     answer: "Sunlight joins water and carbon dioxide into food.",
+    abstainReason: "no_match",
     status,
     sharedWithClass: false,
+    teacherReply: null,
     createdAt: "2026-11-10T10:00:00.000Z",
   };
 }

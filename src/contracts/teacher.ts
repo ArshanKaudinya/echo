@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { LECTURE_STATUSES } from "./enums";
+import { LECTURE_STATUSES, PRACTICE_CHANGES } from "./enums";
 import { Id, IsoDateTime } from "./common";
-import { LineAskCount, LineRef, TranscriptLine } from "./lines";
+import { TeacherReply } from "./doubts";
+import { AudioChunk, LineAskCount, LineRef, TranscriptLine } from "./lines";
+import { KeyMoment } from "./moments";
 
 /** Teacher-facing shapes. No teacher contract ever carries a student's name or id. */
 export const TeacherLectureSummary = z.object({
@@ -41,6 +43,7 @@ export const OpenClassDoubt = z.object({
   line: LineRef.nullable(),
   lectureId: Id,
   lectureTitle: z.string(),
+  teacherReply: TeacherReply.nullable(),
 });
 export type OpenClassDoubt = z.infer<typeof OpenClassDoubt>;
 
@@ -50,7 +53,10 @@ export const TeacherClassDoubt = z.object({
   /** The line the student asked from, else the line Echo answered from */
   line: LineRef.nullable(),
   voteCount: z.number().int().nonnegative(),
+  /** Discussed in class */
   cleared: z.boolean(),
+  /** Replied in Echo */
+  teacherReply: TeacherReply.nullable(),
   createdAt: IsoDateTime,
 });
 export type TeacherClassDoubt = z.infer<typeof TeacherClassDoubt>;
@@ -58,9 +64,18 @@ export type TeacherClassDoubt = z.infer<typeof TeacherClassDoubt>;
 export const TeacherLine = TranscriptLine.extend({ askCount: LineAskCount });
 export type TeacherLine = z.infer<typeof TeacherLine>;
 
+/**
+ * What the server holds of a recording. `expectedParts` is what the recorder reported when the class ended (null while
+ * recording, and for lectures recorded before Echo kept it); positions below it with no stored part are missing.
+ * Every received part is exactly one of captioned, silent (transcribed, no speech) or failed (no transcript).
+ */
 export const LectureCoverage = z.object({
-  parts: z.number().int().nonnegative(),
+  expectedParts: z.number().int().nonnegative().nullable(),
+  receivedParts: z.number().int().nonnegative(),
   captionedParts: z.number().int().nonnegative(),
+  silentParts: z.number().int().nonnegative(),
+  failedParts: z.number().int().nonnegative(),
+  missingPositions: z.array(z.number().int().nonnegative()),
 });
 export type LectureCoverage = z.infer<typeof LectureCoverage>;
 
@@ -75,9 +90,10 @@ export const PracticeQuestion = z.object({
 });
 export type PracticeQuestion = z.infer<typeof PracticeQuestion>;
 
-/** Counts only, never who */
+/** Counts only, never who; the counts are tries at the current revision */
 export const TeacherPracticeSummary = z.object({
   practice: PracticeQuestion.nullable(),
+  revision: z.number().int().positive().nullable(),
   triedCount: z.number().int().nonnegative(),
   gotItCount: z.number().int().nonnegative(),
   partlyCount: z.number().int().nonnegative(),
@@ -85,23 +101,37 @@ export const TeacherPracticeSummary = z.object({
 });
 export type TeacherPracticeSummary = z.infer<typeof TeacherPracticeSummary>;
 
-/** PUT /api/lectures/[lectureId]/practice (teacher) body is PracticeQuestion → PracticePutResponse; DELETE → 204 */
-export const PracticePutResponse = z.object({ practice: PracticeQuestion });
+/**
+ * PUT /api/lectures/[lectureId]/practice (teacher) → PracticePutResponse; DELETE → 204 (removes it with every try).
+ * `change` matters only when a question exists: "wording" keeps the revision and its tries, "new_question" starts a
+ * new revision that students must try before they see its answer.
+ */
+export const PracticePutRequest = PracticeQuestion.extend({
+  change: z.enum(PRACTICE_CHANGES),
+});
+export type PracticePutRequest = z.infer<typeof PracticePutRequest>;
+
+export const PracticePutResponse = z.object({
+  practice: PracticeQuestion,
+  revision: z.number().int().positive(),
+});
 export type PracticePutResponse = z.infer<typeof PracticePutResponse>;
 
 /** Server-rendered lecture detail for its teacher: Overview and Transcript tabs */
 export const LectureOverview = z.object({
   lecture: TeacherLectureSummary,
-  /** Students in the class who have played any of it */
-  listenedCount: z.number().int().nonnegative(),
+  /** Students in the class who have actually played some of it */
+  startedReplayCount: z.number().int().nonnegative(),
   memberCount: z.number().int().nonnegative(),
-  /** One value per started minute: asks in that minute plus STUCK_SPILL of each neighbour's (for the chart's shape) */
-  stuckByMinute: z.array(z.number().nonnegative()),
-  /** One whole count per started minute: questions asked about that minute, unsmoothed (for the chart's table) */
+  /** One whole count per started minute: questions asked about that minute */
   asksByMinute: z.array(z.number().int().nonnegative()),
   /** Stored parts of the recording, and how many have a transcript */
   coverage: LectureCoverage,
   lines: z.array(TeacherLine),
+  /** The lecture's audio, so the teacher can listen to any line */
+  audio: z.array(AudioChunk),
+  /** Every moment the teacher marked, titled or not, in lecture order */
+  keyMoments: z.array(KeyMoment),
   /** Up to STUCK_TOP_MOMENTS lines, most asked first; lines nobody asked about are left out */
   topMoments: z.array(TeacherLine),
   /** Not yet taken up first, then most votes */
@@ -111,6 +141,8 @@ export type LectureOverview = z.infer<typeof LectureOverview>;
 
 /** PUT (take up) and DELETE (undo) /api/doubts/[doubtId]/cleared (teacher of the class) */
 export const TeacherClassDoubtResponse = z.object({ doubt: TeacherClassDoubt });
-export type TeacherClassDoubtResponse = z.infer<typeof TeacherClassDoubtResponse>;
+export type TeacherClassDoubtResponse = z.infer<
+  typeof TeacherClassDoubtResponse
+>;
 
 /** DELETE /api/lectures/[lectureId] (teacher) → 204; discards a lecture that is not published, with its audio. */

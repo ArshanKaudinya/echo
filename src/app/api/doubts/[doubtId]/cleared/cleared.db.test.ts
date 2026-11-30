@@ -105,6 +105,7 @@ describe.skipIf(!testDatabaseUrl)("taking up a doubt in class against a real dat
         line: null,
         voteCount: 2,
         cleared: true,
+        teacherReply: null,
         createdAt: "2026-11-20T05:00:00.000Z",
       },
     });

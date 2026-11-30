@@ -18,6 +18,8 @@ export async function listOpenClassDoubts(classId: string): Promise<OpenClassDou
       voteCount,
       lectureId: lectures.id,
       lectureTitle: lectures.topic,
+      teacherReply: doubts.teacherReply,
+      teacherRepliedAt: doubts.teacherRepliedAt,
       lineId: transcriptLines.id,
       lineStartMs: transcriptLines.startMs,
       lineText: transcriptLines.text,
@@ -29,8 +31,10 @@ export async function listOpenClassDoubts(classId: string): Promise<OpenClassDou
     .where(and(eq(lectures.classId, classId), eq(lectures.status, "published"), isNull(doubts.clearedAt)))
     .groupBy(doubts.id, lectures.id, transcriptLines.id)
     .orderBy(desc(voteCount), desc(doubts.createdAt), desc(doubts.id));
-  return rows.map(({ lineId, lineStartMs, lineText, ...row }) => ({
+  return rows.map(({ lineId, lineStartMs, lineText, teacherReply, teacherRepliedAt, ...row }) => ({
     ...row,
+    teacherReply:
+      teacherReply === null || teacherRepliedAt === null ? null : { text: teacherReply, repliedAt: teacherRepliedAt.toISOString() },
     line: lineId !== null && lineStartMs !== null && lineText !== null ? { id: lineId, startMs: lineStartMs, text: lineText } : null,
   }));
 }

@@ -5,4 +5,10 @@ import { discardDraft } from "./discard-draft";
 import { runScenarios } from "./harness";
 import { manageClass } from "./manage-class";
 
-void runScenarios([accounts, coreJourney, discardDraft, accessControl, manageClass]);
+void runScenarios([
+  accounts,
+  coreJourney,
+  discardDraft,
+  accessControl,
+  manageClass,
+]);

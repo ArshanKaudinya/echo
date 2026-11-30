@@ -34,8 +34,9 @@ export function UnsharedLectureBanner({
   const [isPending, startTransition] = useTransition();
   const [isRetrying, startRetry] = useTransition();
   const isDraft = status === "draft";
-  const isEmpty = isDraft && coverage.parts === 0;
-  const lacksCaptions = isDraft && coverage.captionedParts < coverage.parts;
+  const transcribedParts = coverage.receivedParts - coverage.failedParts;
+  const isEmpty = isDraft && coverage.receivedParts === 0;
+  const lacksCaptions = isDraft && coverage.failedParts > 0;
 
   function retryCaptions() {
     setError(null);
@@ -81,7 +82,7 @@ export function UnsharedLectureBanner({
       {isEmpty && <p className="text-14 leading-normal text-ink-soft">{t.noRecordedAudio}</p>}
       {lacksCaptions && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="text-14 leading-normal text-ink-soft">{t.captionedParts(coverage.captionedParts, coverage.parts)}</p>
+          <p className="text-14 leading-normal text-ink-soft">{t.captionedParts(transcribedParts, coverage.receivedParts)}</p>
           <Button variant="quiet" size={36} pending={isRetrying} disabled={isPending} onClick={retryCaptions}>
             {t.retryCaptions}
           </Button>

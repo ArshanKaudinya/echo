@@ -14,11 +14,7 @@ export function OverviewTab({
 }) {
   return (
     <div className="flex flex-col gap-7">
-      <StuckChart
-        stuckByMinute={overview.stuckByMinute}
-        asksByMinute={overview.asksByMinute}
-        durationMs={overview.lecture.durationMs}
-      />
+      <StuckChart asksByMinute={overview.asksByMinute} durationMs={overview.lecture.durationMs} />
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <MostAskedMoments moments={overview.topMoments} />
         <ClassDoubtChecklist doubts={overview.classDoubts} />

@@ -11,7 +11,11 @@ export const SchemaStatus = z.enum(SCHEMA_STATUSES);
 export type SchemaStatus = z.infer<typeof SchemaStatus>;
 
 export const DatabaseHealth = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("connected"), host: z.string(), schema: SchemaStatus }),
+  z.object({
+    status: z.literal("connected"),
+    host: z.string(),
+    schema: SchemaStatus,
+  }),
   z.object({ status: z.literal("down"), host: z.string(), error: z.string() }),
   z.object({ status: z.literal("not_configured") }),
 ]);

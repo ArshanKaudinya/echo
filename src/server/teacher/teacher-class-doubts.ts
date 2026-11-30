@@ -14,6 +14,8 @@ function selectTeacherClassDoubts() {
       text: doubts.text,
       voteCount,
       clearedAt: doubts.clearedAt,
+      teacherReply: doubts.teacherReply,
+      teacherRepliedAt: doubts.teacherRepliedAt,
       createdAt: doubts.createdAt,
       lineId: transcriptLines.id,
       lineStartMs: transcriptLines.startMs,
@@ -28,9 +30,25 @@ function selectTeacherClassDoubts() {
 
 type TeacherClassDoubtRow = Awaited<ReturnType<typeof selectTeacherClassDoubts>>[number];
 
-function toTeacherClassDoubt({ clearedAt, createdAt, lineId, lineStartMs, lineText, ...row }: TeacherClassDoubtRow): TeacherClassDoubt {
+function toTeacherClassDoubt({
+  clearedAt,
+  createdAt,
+  lineId,
+  lineStartMs,
+  lineText,
+  teacherReply,
+  teacherRepliedAt,
+  ...row
+}: TeacherClassDoubtRow): TeacherClassDoubt {
   const line = lineId !== null && lineStartMs !== null && lineText !== null ? { id: lineId, startMs: lineStartMs, text: lineText } : null;
-  return { ...row, line, cleared: clearedAt !== null, createdAt: createdAt.toISOString() };
+  return {
+    ...row,
+    line,
+    cleared: clearedAt !== null,
+    teacherReply:
+      teacherReply === null || teacherRepliedAt === null ? null : { text: teacherReply, repliedAt: teacherRepliedAt.toISOString() },
+    createdAt: createdAt.toISOString(),
+  };
 }
 
 /** Not yet taken up first, then most votes, then newest. */

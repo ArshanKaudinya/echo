@@ -1,6 +1,6 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
-import type { AudioChunk } from "@/contracts/student";
+import type { AudioChunk } from "@/contracts/lines";
 import { getDb } from "@/db/client";
 import { segments } from "@/db/schema";
 import { audioUrl } from "@/server/storage";

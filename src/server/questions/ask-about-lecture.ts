@@ -60,6 +60,7 @@ export async function askAboutLecture(
   const save = async (answer: LectureAnswer): Promise<AskAboutLectureOutcome> => {
     const citedLine = answer.kind === "cited" ? answer.line : null;
     const answerText = answer.kind === "cited" ? answer.text : NOT_IN_THIS_LECTURE[input.answerLanguage];
+    const abstainReason = citedLine === null ? "no_match" : null;
     const saved = await deps.saveLectureQuestion({
       classId: input.lecture.classId,
       lectureId: input.lecture.id,
@@ -68,6 +69,7 @@ export async function askAboutLecture(
       heardText: input.heardText,
       finalText: input.finalText,
       answer: answerText,
+      abstainReason,
       contextLineId: contextLine?.id ?? null,
       citedLineId: citedLine?.id ?? null,
     });
@@ -88,12 +90,15 @@ export async function askAboutLecture(
           question: {
             id: saved.id,
             lectureId: input.lecture.id,
+            followUpOf: null,
             text: input.finalText,
             contextLine: contextLine && lineRef(contextLine),
             citedLine: citedLine && lineRef(citedLine),
             answer: answerText,
+            abstainReason,
             status: "answered",
             sharedWithClass: false,
+            teacherReply: null,
             createdAt: saved.createdAt,
           },
         };

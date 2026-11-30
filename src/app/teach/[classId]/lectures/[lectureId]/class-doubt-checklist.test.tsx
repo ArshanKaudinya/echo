@@ -41,9 +41,9 @@ function deferredCall() {
 describe("ClassDoubtChecklist", () => {
   it("lists doubts not yet taken up first, most voted first", () => {
     renderChecklist([
-      { id: "d1", text: "What is an autotroph?", line: null, voteCount: 9, cleared: true, createdAt: "2026-01-01T00:00:00.000Z" },
-      { id: "d2", text: "When do stomata close?", line: null, voteCount: 1, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
-      { id: "d3", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d1", text: "What is an autotroph?", line: null, voteCount: 9, cleared: true, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d2", text: "When do stomata close?", line: null, voteCount: 1, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d3", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
     ]);
 
     expect(checkboxNames()).toEqual([
@@ -56,8 +56,8 @@ describe("ClassDoubtChecklist", () => {
   it("moves a ticked doubt to the bottom before the server answers, then refreshes", async () => {
     const settle = deferredCall();
     renderChecklist([
-      { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
-      { id: "d2", text: "When do stomata close?", line: null, voteCount: 8, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d2", text: "When do stomata close?", line: null, voteCount: 8, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
     ]);
 
     await userEvent.click(checkbox(/Why do leaves need sunlight\?/));
@@ -68,7 +68,7 @@ describe("ClassDoubtChecklist", () => {
 
     settle({
       ok: true,
-      data: { doubt: { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: true, createdAt: "2026-01-01T00:00:00.000Z" } },
+      data: { doubt: { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: true, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" } },
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
@@ -76,7 +76,7 @@ describe("ClassDoubtChecklist", () => {
   it("unticking a doubt taken up in class sends DELETE", async () => {
     const settle = deferredCall();
     renderChecklist([
-      { id: "d7", text: "How does Cuscuta get food?", line: null, voteCount: 5, cleared: true, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d7", text: "How does Cuscuta get food?", line: null, voteCount: 5, cleared: true, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
     ]);
 
     await userEvent.click(checkbox(/How does Cuscuta get food\?/));
@@ -86,7 +86,7 @@ describe("ClassDoubtChecklist", () => {
     await act(async () =>
       settle({
         ok: true,
-        data: { doubt: { id: "d7", text: "How does Cuscuta get food?", line: null, voteCount: 5, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" } },
+        data: { doubt: { id: "d7", text: "How does Cuscuta get food?", line: null, voteCount: 5, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" } },
       }),
     );
   });
@@ -94,7 +94,7 @@ describe("ClassDoubtChecklist", () => {
   it("puts the tick back and shows a toast when the server refuses", async () => {
     const settle = deferredCall();
     renderChecklist([
-      { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d1", text: "Why do leaves need sunlight?", line: null, voteCount: 14, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
     ]);
 
     await userEvent.click(checkbox(/Why do leaves need sunlight\?/));
@@ -107,7 +107,7 @@ describe("ClassDoubtChecklist", () => {
 
   it("marks a doubt from the last day as new", () => {
     renderChecklist([
-      { id: "d1", text: "Why is the leaf green?", line: null, voteCount: 2, cleared: false, createdAt: new Date().toISOString() },
+      { id: "d1", text: "Why is the leaf green?", line: null, voteCount: 2, cleared: false, teacherReply: null, createdAt: new Date().toISOString() },
     ]);
 
     expect(screen.getByRole("checkbox", { name: "Why is the leaf green? 2 votes · new" })).toBeDefined();
@@ -115,7 +115,7 @@ describe("ClassDoubtChecklist", () => {
 
   it("drops the new mark once a doubt is taken up in class", () => {
     renderChecklist([
-      { id: "d1", text: "Why is the leaf green?", line: null, voteCount: 2, cleared: true, createdAt: new Date().toISOString() },
+      { id: "d1", text: "Why is the leaf green?", line: null, voteCount: 2, cleared: true, teacherReply: null, createdAt: new Date().toISOString() },
     ]);
 
     expect(screen.getByRole("checkbox", { name: "Why is the leaf green? Taken up in class" })).toBeDefined();
@@ -136,6 +136,7 @@ describe("ClassDoubtChecklist", () => {
         line: { id: "line-7", startMs: 90_000, text: "Leaves have tiny pores called stomata." },
         voteCount: 3,
         cleared: false,
+        teacherReply: null,
         createdAt: "2026-01-01T00:00:00.000Z",
       },
     ]);
@@ -152,6 +153,7 @@ describe("ClassDoubtChecklist", () => {
         line: { id: "line-pores", startMs: 40_000, text: "Leaves have tiny pores called stomata." },
         voteCount: 2,
         cleared: false,
+        teacherReply: null,
         createdAt: "2026-01-01T00:00:00.000Z",
       },
       {
@@ -160,6 +162,7 @@ describe("ClassDoubtChecklist", () => {
         line: { id: "line-sun", startMs: 754_000, text: "Chlorophyll traps sunlight to make food." },
         voteCount: 1,
         cleared: false,
+        teacherReply: null,
         createdAt: "2026-01-01T00:00:00.000Z",
       },
     ]);
@@ -177,7 +180,7 @@ describe("ClassDoubtChecklist", () => {
 
   it("shows no moment for a doubt whose line is gone", () => {
     renderChecklist([
-      { id: "d1", text: "What is a black hole?", line: null, voteCount: 1, cleared: false, createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d1", text: "What is a black hole?", line: null, voteCount: 1, cleared: false, teacherReply: null, createdAt: "2026-01-01T00:00:00.000Z" },
     ]);
 
     expect(screen.queryByRole("link")).toBeNull();

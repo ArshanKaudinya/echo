@@ -22,14 +22,14 @@ import { OverviewTab } from "./overview-tab";
 import { TeacherTranscript } from "./teacher-transcript";
 import { UnsharedLectureBanner } from "./unshared-lecture-banner";
 
-function headerMeta({ lecture, listenedCount, memberCount }: LectureOverview, t: Messages["teacher"]): string {
+function headerMeta({ lecture, startedReplayCount, memberCount }: LectureOverview, t: Messages["teacher"]): string {
   const duration = formatLectureDuration(lecture.durationMs, t.durationMinutes);
   switch (lecture.status) {
     case "published": {
       const date = formatDayMonth(lecture.startedAt, "en");
       return memberCount === 0
         ? t.publishedMetaNoStudents(date, duration)
-        : `${t.publishedMeta(date, duration, listenedCount, memberCount)} · ${t.doubtsAskedCount(lecture.askCount)}`;
+        : `${t.publishedMeta(date, duration, startedReplayCount, memberCount)} · ${t.doubtsAskedCount(lecture.askCount)}`;
     }
     case "draft":
       return t.draftMeta(duration);

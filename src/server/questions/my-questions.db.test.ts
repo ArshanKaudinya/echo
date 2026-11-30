@@ -91,6 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       lectureId: plants.id,
       finalText: "What is a black hole?",
       answer: null,
+      abstainReason: "no_match",
       createdAt: new Date("2026-11-28T10:00:00.000Z"),
     });
 
@@ -99,24 +100,30 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         id: newer.id,
         lectureId: plants.id,
         lectureTitle: "Nutrition in Plants",
+        followUpOf: null,
         text: "What is a black hole?",
         contextLine: null,
         citedLine: null,
         answer: "",
+        abstainReason: "no_match",
         status: "answered",
         sharedWithClass: false,
+        teacherReply: null,
         createdAt: "2026-11-28T10:00:00.000Z",
       },
       {
         id: older.id,
         lectureId: plants.id,
+        followUpOf: null,
         lectureTitle: "Nutrition in Plants",
         text: "What are stomata?",
         contextLine: { id: pores.id, startMs: 40_000, text: "Leaves have tiny pores called stomata." },
         citedLine: { id: gases.id, startMs: 45_000, text: "Air goes in and out through them." },
         answer: "Tiny pores on leaves.",
+        abstainReason: null,
         status: "answered",
         sharedWithClass: false,
+        teacherReply: null,
         createdAt: "2026-11-27T10:00:00.000Z",
       },
     ]);
@@ -209,6 +216,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         studentId: student.id,
         lectureId: plants.id,
         answer: "Tiny pores on leaves.",
+        abstainReason: "no_match",
         status: "resolved",
       });
 
@@ -217,12 +225,15 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
       expect(found).toEqual({
         id: question.id,
         lectureId: plants.id,
+        followUpOf: null,
         text: "What are stomata?",
         contextLine: null,
         citedLine: null,
         answer: "Tiny pores on leaves.",
+        abstainReason: "no_match",
         status: "resolved",
         sharedWithClass: false,
+        teacherReply: null,
         createdAt: question.createdAt.toISOString(),
       });
     });
@@ -286,6 +297,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         heardText: "what are stomata",
         finalText: "What are stomata?",
         answer: "Stomata are tiny pores on a leaf.",
+        abstainReason: "no_match" as const,
         contextLineId: null,
         citedLineId: null,
       };
@@ -300,6 +312,7 @@ describe.skipIf(!TEST_DATABASE_URL)("my questions", () => {
         ...entry({ classId: plants.classId, lectureId: plants.id, studentId: student.id, requestId }),
         contextLineId: pores.id,
         citedLineId: pores.id,
+        abstainReason: null,
       };
 
       const first = await saveLectureQuestion(question);

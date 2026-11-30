@@ -5,12 +5,13 @@ import { getDb, type Database } from "@/db/client";
 import { practiceAttempts, practiceQuestions } from "@/db/schema";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-type QuestionRow = { question: string; answer: string };
+type QuestionRow = { revision: number; question: string; answer: string };
 type AttemptRow = { response: string; selfAssessment: PracticeSelfAssessment | null };
 
 /** The one place a student's practice is shaped: the teacher's answer goes out only once the student has tried. */
 function toStudentPractice(question: QuestionRow, attempt: AttemptRow | null): StudentPractice {
   return {
+    revision: question.revision,
     question: question.question,
     myAttempt: attempt ? { response: attempt.response, selfAssessment: attempt.selfAssessment } : null,
     answer: attempt ? question.answer : null,
@@ -21,6 +22,7 @@ function toStudentPractice(question: QuestionRow, attempt: AttemptRow | null): S
 export async function getStudentPractice(lectureId: string, studentId: string): Promise<StudentPractice | null> {
   const [row] = await getDb()
     .select({
+      revision: practiceQuestions.revision,
       question: practiceQuestions.question,
       answer: practiceQuestions.answer,
       response: practiceAttempts.response,
@@ -29,7 +31,11 @@ export async function getStudentPractice(lectureId: string, studentId: string): 
     .from(practiceQuestions)
     .leftJoin(
       practiceAttempts,
-      and(eq(practiceAttempts.lectureId, practiceQuestions.lectureId), eq(practiceAttempts.studentId, studentId)),
+      and(
+        eq(practiceAttempts.lectureId, practiceQuestions.lectureId),
+        eq(practiceAttempts.revision, practiceQuestions.revision),
+        eq(practiceAttempts.studentId, studentId),
+      ),
     )
     .where(eq(practiceQuestions.lectureId, lectureId))
     .limit(1);
@@ -40,7 +46,7 @@ export async function getStudentPractice(lectureId: string, studentId: string): 
 /** Held until the transaction ends, so a teacher deleting the question at the same moment can't leave a try behind. */
 async function holdQuestion(tx: Transaction, lectureId: string): Promise<QuestionRow | null> {
   const [question] = await tx
-    .select({ question: practiceQuestions.question, answer: practiceQuestions.answer })
+    .select({ revision: practiceQuestions.revision, question: practiceQuestions.question, answer: practiceQuestions.answer })
     .from(practiceQuestions)
     .where(eq(practiceQuestions.lectureId, lectureId))
     .for("share");
@@ -50,23 +56,26 @@ async function holdQuestion(tx: Transaction, lectureId: string): Promise<Questio
 export type PracticeAttemptOutcome =
   | { kind: "saved"; practice: StudentPractice }
   | { kind: "no_practice" }
+  | { kind: "stale_revision" }
   | { kind: "no_attempt" };
 
 /** Records the student's try, replacing an earlier one and clearing its rating. */
 export async function recordPracticeAttempt(
   lectureId: string,
   studentId: string,
+  revision: number,
   response: string,
 ): Promise<PracticeAttemptOutcome> {
   return getDb().transaction(async (tx) => {
     const question = await holdQuestion(tx, lectureId);
     if (!question) return { kind: "no_practice" };
+    if (question.revision !== revision) return { kind: "stale_revision" };
 
     const [attempt] = await tx
       .insert(practiceAttempts)
-      .values({ lectureId, studentId, response })
+      .values({ lectureId, studentId, revision, response })
       .onConflictDoUpdate({
-        target: [practiceAttempts.lectureId, practiceAttempts.studentId],
+        target: [practiceAttempts.lectureId, practiceAttempts.studentId, practiceAttempts.revision],
         set: { response, selfAssessment: null, createdAt: new Date() },
       })
       .returning({ response: practiceAttempts.response, selfAssessment: practiceAttempts.selfAssessment });
@@ -79,16 +88,24 @@ export async function recordPracticeAttempt(
 export async function ratePracticeAttempt(
   lectureId: string,
   studentId: string,
+  revision: number,
   selfAssessment: PracticeSelfAssessment,
 ): Promise<PracticeAttemptOutcome> {
   return getDb().transaction(async (tx) => {
     const question = await holdQuestion(tx, lectureId);
     if (!question) return { kind: "no_practice" };
+    if (question.revision !== revision) return { kind: "stale_revision" };
 
     const [attempt] = await tx
       .update(practiceAttempts)
       .set({ selfAssessment })
-      .where(and(eq(practiceAttempts.lectureId, lectureId), eq(practiceAttempts.studentId, studentId)))
+      .where(
+        and(
+          eq(practiceAttempts.lectureId, lectureId),
+          eq(practiceAttempts.studentId, studentId),
+          eq(practiceAttempts.revision, revision),
+        ),
+      )
       .returning({ response: practiceAttempts.response, selfAssessment: practiceAttempts.selfAssessment });
     if (!attempt) return { kind: "no_attempt" };
     return { kind: "saved", practice: toStudentPractice(question, attempt) };

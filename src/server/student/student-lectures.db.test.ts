@@ -74,7 +74,9 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
     const newerId = await createLecture(physicsId, "Newton's Third Law", "published", new Date("2026-11-25T09:00:00Z"));
     await addSegment(olderId, 0, 0, 30_000);
     await addSegment(olderId, 1, 30_000, 61_500);
-    await getDb().insert(lectureProgress).values({ userId: studentId, lectureId: olderId, positionMs: 42_000 });
+    await getDb()
+      .insert(lectureProgress)
+      .values({ userId: studentId, lectureId: olderId, positionMs: 42_000, listenedMs: 30_000 });
 
     const listed = await listStudentLectures(studentId);
 
@@ -89,6 +91,7 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
         publishedAt: "2026-11-25T09:00:00.000Z",
         durationMs: 0,
         positionMs: null,
+        listenedMs: 0,
       },
       {
         id: olderId,
@@ -100,6 +103,7 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
         publishedAt: "2026-11-20T09:00:00.000Z",
         durationMs: 61_500,
         positionMs: 42_000,
+        listenedMs: 30_000,
       },
     ]);
   });
@@ -161,7 +165,9 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
     await join(classmateId, classId);
     const lectureId = await createLecture(classId, "Le Chatelier's Principle", "published", new Date("2026-11-20T09:00:00Z"));
     await addSegment(lectureId, 0, 0, 30_000);
-    await getDb().insert(lectureProgress).values({ userId: classmateId, lectureId, positionMs: 12_000 });
+    await getDb()
+      .insert(lectureProgress)
+      .values({ userId: classmateId, lectureId, positionMs: 12_000, listenedMs: 12_000 });
 
     expect(await findStudentLecture(lectureId, studentId)).toEqual({
       id: lectureId,
@@ -173,6 +179,7 @@ describe.skipIf(!testDatabaseUrl)("student lecture reads against a real database
       publishedAt: "2026-11-20T09:00:00.000Z",
       durationMs: 30_000,
       positionMs: null,
+      listenedMs: 0,
     });
   });
 });

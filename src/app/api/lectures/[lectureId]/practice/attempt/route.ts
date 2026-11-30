@@ -26,13 +26,15 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     const outcome =
       "response" in body.data
-        ? await recordPracticeAttempt(lecture.id, user.userId, body.data.response)
-        : await ratePracticeAttempt(lecture.id, user.userId, body.data.selfAssessment);
+        ? await recordPracticeAttempt(lecture.id, user.userId, body.data.revision, body.data.response)
+        : await ratePracticeAttempt(lecture.id, user.userId, body.data.revision, body.data.selfAssessment);
     switch (outcome.kind) {
       case "saved":
         return Response.json({ practice: outcome.practice } satisfies PracticeAttemptResponse);
       case "no_practice":
         return apiError(404, "not_found", "This lecture has no practice question.");
+      case "stale_revision":
+        return apiError(409, "conflict", "The teacher has changed this practice question. Reload to see the new one.");
       case "no_attempt":
         return apiError(409, "conflict", "Try the question before comparing your answer.");
     }

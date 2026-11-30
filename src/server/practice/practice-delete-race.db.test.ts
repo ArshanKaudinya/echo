@@ -40,7 +40,7 @@ describe.skipIf(!testDatabaseUrl)("deleting a practice question while a student 
     const deleting = deletePracticeQuestion(lecture!.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
     await studentConnection.query(
-      "insert into practice_attempts (lecture_id, student_id, response) values ($1, $2, 'my try')",
+      "insert into practice_attempts (lecture_id, student_id, revision, response) values ($1, $2, 1, 'my try')",
       [lecture!.id, student!.id],
     );
     await studentConnection.query("commit");

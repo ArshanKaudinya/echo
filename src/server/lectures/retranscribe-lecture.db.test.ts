@@ -116,7 +116,17 @@ describe.skipIf(!testDatabaseUrl)("retranscribeLecture against a real database",
     const outcome = await retranscribeLecture(lecture, Deadline.after(1_000));
     const elapsedMs = Date.now() - startedAt;
 
-    expect(outcome).toEqual({ ok: true, coverage: { parts: 3, captionedParts: 1 } });
+    expect(outcome).toEqual({
+      ok: true,
+      coverage: {
+        expectedParts: null,
+        receivedParts: 3,
+        captionedParts: 1,
+        silentParts: 0,
+        failedParts: 2,
+        missingPositions: [],
+      },
+    });
     expect(transcribeUntil).toHaveBeenCalledTimes(2);
     expect(await transcriptionsOf(lecture.id)).toEqual(["transcribed", "failed", "failed"]);
     expect(elapsedMs).toBeLessThan(2_500);
@@ -135,7 +145,17 @@ describe.skipIf(!testDatabaseUrl)("retranscribeLecture against a real database",
 
     const outcome = await retranscribeLecture(lecture, Deadline.after(55_000));
 
-    expect(outcome).toEqual({ ok: true, coverage: { parts: 2, captionedParts: 1 } });
+    expect(outcome).toEqual({
+      ok: true,
+      coverage: {
+        expectedParts: null,
+        receivedParts: 2,
+        captionedParts: 1,
+        silentParts: 0,
+        failedParts: 1,
+        missingPositions: [],
+      },
+    });
     expect(await transcriptionsOf(lecture.id)).toEqual(["failed", "transcribed"]);
     expect(adapters.speechToText.transcribe.mock.calls.map(([audio]) => audio)).toEqual([
       { bytes: new Uint8Array([0, 1, 2]), contentType: "audio/webm" },

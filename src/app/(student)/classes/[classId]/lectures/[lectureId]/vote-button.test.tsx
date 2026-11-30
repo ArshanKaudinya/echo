@@ -26,7 +26,7 @@ function classDoubt(overrides: Partial<ClassDoubt>): ClassDoubt {
   return {
     id: "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
     text: "When do stomata close?",
-    answer: null,
+    teacherReply: null,
     citedLine: null,
     voteCount: 8,
     votedByMe: false,

@@ -31,6 +31,7 @@ const photosynthesis: StudentLectureView = {
     publishedAt: "2026-11-28T10:00:00.000Z",
     durationMs: 60_000,
     positionMs: null,
+    listenedMs: 0,
   },
   lines: [{ id: "5b0e7c1e-2222-4a5b-9c3d-000000000002", startMs: 0, endMs: 4_000, text: "Chlorophyll traps sunlight." }],
   askCounts: {},
@@ -40,6 +41,7 @@ const photosynthesis: StudentLectureView = {
   myQuestions: [],
   classDoubts: [],
   practice: null,
+  keyMoments: [],
 };
 
 beforeEach(() => {

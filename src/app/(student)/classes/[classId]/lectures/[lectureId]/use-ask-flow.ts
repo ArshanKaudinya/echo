@@ -36,7 +36,13 @@ export function useAskFlow({ lectureId, onShow }: { lectureId: string; onShow: (
       onShow();
     }, LOADER_DELAY_MS);
 
-    const request: AskAboutLectureRequest = { requestId, heardText, text, contextLineId: contextLine?.id ?? null };
+    const request: AskAboutLectureRequest = {
+      requestId,
+      heardText,
+      text,
+      contextLineId: contextLine?.id ?? null,
+      followUpOf: null,
+    };
     const result = await callApi(`/api/lectures/${lectureId}/questions`, jsonPost(request), MyQuestionResponse);
     clearTimeout(loader);
     inFlight.current = false;

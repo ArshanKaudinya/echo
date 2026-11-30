@@ -6,8 +6,10 @@ import { getDb } from "@/db/client";
 import { lectureProgress, lectures, memberships, transcriptLines } from "@/db/schema";
 import { countClassMembers } from "@/server/classes/classes";
 import { readLectureCoverage } from "@/server/lectures/lectures";
+import { listKeyMoments } from "@/server/lectures/key-moments";
 import { countAsksByLine } from "@/server/lectures/line-ask-counts";
-import { asksByMinute, stuckByMinute } from "./stuck-by-minute";
+import { listAudioChunks } from "@/server/student/audio-chunks";
+import { asksByMinute } from "./stuck-by-minute";
 import { listTeacherClassDoubts } from "./teacher-class-doubts";
 import { selectTeacherLectureSummaries, toTeacherLectureSummary } from "./teacher-lectures";
 
@@ -18,10 +20,11 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
   const lectureRowQuery = selectTeacherLectureSummaries()
     .where(eq(lectures.id, lectureId))
     .then(([row]) => row);
-  const [lectureRow, memberCount, listenedCount, lineRows, asksByLine, classDoubts, coverage] = await Promise.all([
+  const [lectureRow, memberCount, startedReplayCount, lineRows, asksByLine, classDoubts, coverage, audio, keyMoments] =
+    await Promise.all([
     lectureRowQuery,
     lectureRowQuery.then((row) => (row ? countClassMembers(row.classId) : 0)),
-    countListeners(lectureId),
+    countStartedReplays(lectureId),
     getDb()
       .select({
         id: transcriptLines.id,
@@ -35,6 +38,8 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
     countAsksByLine(lectureId),
     listTeacherClassDoubts(lectureId),
     readLectureCoverage(lectureId),
+    listAudioChunks(lectureId),
+    listKeyMoments(lectureId),
   ]);
   if (!lectureRow) return null;
 
@@ -43,11 +48,12 @@ export async function getLectureOverview(lectureId: string): Promise<LectureOver
   return {
     lecture,
     memberCount,
-    listenedCount,
-    stuckByMinute: stuckByMinute(lines, lecture.durationMs),
+    startedReplayCount,
     asksByMinute: asksByMinute(lines, lecture.durationMs),
     coverage,
     lines,
+    audio,
+    keyMoments,
     topMoments: mostAskedLines(lines),
     classDoubts,
   };
@@ -60,8 +66,8 @@ function mostAskedLines(lines: TeacherLine[]): TeacherLine[] {
     .slice(0, STUCK_TOP_MOMENTS);
 }
 
-/** Members who have played some of the lecture; people who have since left the class don't count. */
-async function countListeners(lectureId: string): Promise<number> {
+/** Members who have actually played some of the lecture; people who have since left the class don't count. */
+async function countStartedReplays(lectureId: string): Promise<number> {
   const [row] = await getDb()
     .select({ count: rowCount })
     .from(lectureProgress)
@@ -70,6 +76,6 @@ async function countListeners(lectureId: string): Promise<number> {
       memberships,
       and(eq(memberships.classId, lectures.classId), eq(memberships.userId, lectureProgress.userId)),
     )
-    .where(and(eq(lectureProgress.lectureId, lectureId), gt(lectureProgress.positionMs, 0)));
+    .where(and(eq(lectureProgress.lectureId, lectureId), gt(lectureProgress.listenedMs, 0)));
   return row?.count ?? 0;
 }

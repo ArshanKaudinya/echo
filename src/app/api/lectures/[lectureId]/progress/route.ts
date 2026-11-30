@@ -23,7 +23,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
   try {
     const lecture = await findStudentLecture(lectureId, user.userId);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
-    await saveProgress(user.userId, lecture.id, body.data.positionMs);
+    await saveProgress(user.userId, lecture.id, body.data, lecture.durationMs);
     return new Response(null, { status: 204 });
   } catch (error) {
     return failureResponse("progress", error);

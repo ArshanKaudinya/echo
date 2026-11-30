@@ -244,7 +244,8 @@ export function useRecordingSession(classId: string) {
       dispatch({ type: "review_failed", message: retried.failure.message });
       return false;
     }
-    const recoveredCaptions = Math.max(0, retried.data.coverage.captionedParts - captionedOnUpload(state.recording.uploads));
+    const { receivedParts, failedParts } = retried.data.coverage;
+    const recoveredCaptions = Math.max(0, receivedParts - failedParts - captionedOnUpload(state.recording.uploads));
     dispatch({ type: "captions_retried", recoveredCaptions });
     return true;
   }

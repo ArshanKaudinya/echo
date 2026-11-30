@@ -29,7 +29,7 @@ function qualified(table: Table, column: Column): SQL {
   return sql`${table}.${sql.identifier(column.name)}`;
 }
 
-type LectureRow = Omit<typeof lectures.$inferSelect, "createdAt"> & { segmentCount: number };
+type LectureRow = Omit<typeof lectures.$inferSelect, "createdAt" | "recordedParts"> & { segmentCount: number };
 
 function toLecture(row: LectureRow): Lecture {
   return {
@@ -103,16 +103,34 @@ export async function canPlaySegmentAudio(lectureId: string, key: string, user: 
   return row !== undefined;
 }
 
-/** A lecture's stored parts, and how many of them have a transcript. */
 export async function readLectureCoverage(lectureId: string): Promise<LectureCoverage> {
-  const [row] = await getDb()
-    .select({
-      parts: sql<number>`count(*)::int`,
-      captionedParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed')::int`,
-    })
-    .from(segments)
-    .where(eq(segments.lectureId, lectureId));
-  return { parts: row?.parts ?? 0, captionedParts: row?.captionedParts ?? 0 };
+  const [[lecture], [counts], storedPositions] = await Promise.all([
+    getDb().select({ recordedParts: lectures.recordedParts }).from(lectures).where(eq(lectures.id, lectureId)),
+    getDb()
+      .select({
+        receivedParts: sql<number>`count(*)::int`,
+        captionedParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed' and ${segments.text} <> '')::int`,
+        silentParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed' and ${segments.text} = '')::int`,
+        failedParts: sql<number>`count(*) filter (where ${segments.transcription} <> 'transcribed')::int`,
+      })
+      .from(segments)
+      .where(eq(segments.lectureId, lectureId)),
+    getDb().select({ position: segments.position }).from(segments).where(eq(segments.lectureId, lectureId)),
+  ]);
+  const expectedParts = lecture?.recordedParts ?? null;
+  const stored = new Set(storedPositions.map((segment) => segment.position));
+  const missingPositions =
+    expectedParts === null
+      ? []
+      : Array.from({ length: expectedParts }, (_, position) => position).filter((position) => !stored.has(position));
+  return {
+    expectedParts,
+    receivedParts: counts?.receivedParts ?? 0,
+    captionedParts: counts?.captionedParts ?? 0,
+    silentParts: counts?.silentParts ?? 0,
+    failedParts: counts?.failedParts ?? 0,
+    missingPositions,
+  };
 }
 
 export async function listSegments(lectureId: string): Promise<Segment[]> {

@@ -450,7 +450,16 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
 
     expect(failed.transcription).toBe("failed");
     expect(response.status).toBe(200);
-    expect(RetranscribeResponse.parse(await response.json())).toEqual({ coverage: { parts: 1, captionedParts: 1 } });
+    expect(RetranscribeResponse.parse(await response.json())).toEqual({
+      coverage: {
+        expectedParts: null,
+        receivedParts: 1,
+        captionedParts: 1,
+        silentParts: 0,
+        failedParts: 0,
+        missingPositions: [],
+      },
+    });
     expect(adapters.speechToText.transcribe).toHaveBeenCalledExactlyOnceWith(
       { bytes: new Uint8Array([1, 2, 3, 4]), contentType: "audio/webm" },
       { keyTerms: [] },

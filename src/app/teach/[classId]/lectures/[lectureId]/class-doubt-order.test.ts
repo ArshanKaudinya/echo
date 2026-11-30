@@ -3,7 +3,7 @@ import type { TeacherClassDoubt } from "@/contracts/teacher";
 import { isNewDoubt, sortClassDoubts } from "./class-doubt-order";
 
 function doubt(id: string, voteCount: number, cleared: boolean): TeacherClassDoubt {
-  return { id, text: `Doubt ${id}`, line: null, voteCount, cleared, createdAt: "2026-11-20T10:00:00.000Z" };
+  return { id, text: `Doubt ${id}`, line: null, voteCount, cleared, teacherReply: null, createdAt: "2026-11-20T10:00:00.000Z" };
 }
 
 describe("sortClassDoubts", () => {

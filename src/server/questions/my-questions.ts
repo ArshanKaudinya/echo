@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LineRef } from "@/contracts/lines";
-import type { MyQuestion, MyQuestionListItem } from "@/contracts/student";
+import type { AbstainReason, MyQuestion, MyQuestionListItem } from "@/contracts/student";
 import { getDb } from "@/db/client";
 import { doubts, lectures, memberships, questions, transcriptLines } from "@/db/schema";
 
@@ -14,6 +14,7 @@ export interface LectureQuestionEntry {
   heardText: string;
   finalText: string;
   answer: string;
+  abstainReason: AbstainReason | null;
   contextLineId: string | null;
   citedLineId: string | null;
 }
@@ -90,9 +91,13 @@ function selectMyQuestions(studentId: string, condition: SQL | undefined) {
       lectureTitle: lectures.topic,
       text: questions.finalText,
       answer: questions.answer,
+      abstainReason: questions.abstainReason,
+      followUpOf: questions.parentQuestionId,
       status: questions.status,
       doubtId: doubts.id,
       clearedAt: doubts.clearedAt,
+      teacherReply: doubts.teacherReply,
+      teacherRepliedAt: doubts.teacherRepliedAt,
       createdAt: questions.createdAt,
       contextLineId: contextLines.id,
       contextLineStartMs: contextLines.startMs,
@@ -117,12 +122,18 @@ function toMyQuestion(row: MyQuestionRow): MyQuestion {
   return {
     id: row.id,
     lectureId: row.lectureId,
+    followUpOf: row.followUpOf,
     text: row.text,
     contextLine: lineRef(row.contextLineId, row.contextLineStartMs, row.contextLineText),
     citedLine: lineRef(row.citedLineId, row.citedLineStartMs, row.citedLineText),
     answer: row.answer ?? "",
+    abstainReason: row.abstainReason,
     status: row.clearedAt ? "cleared" : row.status,
     sharedWithClass: row.doubtId !== null,
+    teacherReply:
+      row.teacherReply === null || row.teacherRepliedAt === null
+        ? null
+        : { text: row.teacherReply, repliedAt: row.teacherRepliedAt.toISOString() },
     createdAt: row.createdAt.toISOString(),
   };
 }

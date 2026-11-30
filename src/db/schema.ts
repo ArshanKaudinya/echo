@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -16,6 +17,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import {
+  ABSTAIN_REASONS,
   ANSWER_LANGUAGES,
   APP_LANGUAGES,
   CLASS_CODE_LENGTH,
@@ -36,6 +38,7 @@ export const appLanguageEnum = pgEnum("app_language", APP_LANGUAGES);
 export const answerLanguageEnum = pgEnum("answer_language", ANSWER_LANGUAGES);
 export const textSizeEnum = pgEnum("text_size", TEXT_SIZES);
 export const practiceSelfAssessmentEnum = pgEnum("practice_self_assessment", PRACTICE_SELF_ASSESSMENTS);
+export const abstainReasonEnum = pgEnum("abstain_reason", ABSTAIN_REASONS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -179,9 +182,14 @@ export const lectures = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     glossaryBuiltAt: timestamp("glossary_built_at", { withTimezone: true }),
+    /** Parts the recorder made, reported when the class ended; null while recording and for older lectures. */
+    recordedParts: integer("recorded_parts"),
     createdAt: createdAt(),
   },
-  (t) => [index("lectures_class_status_idx").on(t.classId, t.status)],
+  (t) => [
+    index("lectures_class_status_idx").on(t.classId, t.status),
+    check("lectures_recorded_parts", sql`${t.recordedParts} >= 0`),
+  ],
 );
 
 export const segments = pgTable(
@@ -239,13 +247,17 @@ export const lectureProgress = pgTable(
     lectureId: uuid("lecture_id")
       .notNull()
       .references(() => lectures.id, { onDelete: "cascade" }),
+    /** Where playback resumes */
     positionMs: integer("position_ms").notNull().default(0),
+    /** Audio actually played, capped at the lecture's length; seeking adds nothing */
+    listenedMs: integer("listened_ms").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.lectureId] }),
     index("lecture_progress_lecture_idx").on(t.lectureId),
     check("lecture_progress_position", sql`${t.positionMs} >= 0`),
+    check("lecture_progress_listened", sql`${t.listenedMs} >= 0`),
   ],
 );
 
@@ -263,6 +275,10 @@ export const questions = pgTable(
     lectureId: uuid("lecture_id").references(() => lectures.id, { onDelete: "cascade" }),
     contextLineId: uuid("context_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
+    /** Why `answer` is a fixed message instead of model text; null when the answer cites a line. */
+    abstainReason: abstainReasonEnum("abstain_reason"),
+    /** "Explain it more simply": the student's own earlier question this one follows up. */
+    parentQuestionId: uuid("parent_question_id").references((): AnyPgColumn => questions.id, { onDelete: "set null" }),
     status: questionStatusEnum("status").notNull().default("answered"),
     /** Chosen by the client per submission, so a retried request returns the question it already created. */
     requestId: uuid("request_id"),
@@ -294,6 +310,9 @@ export const doubts = pgTable(
     citedLineId: uuid("cited_line_id").references(() => transcriptLines.id, { onDelete: "set null" }),
     /** Set when the teacher ticks the doubt off as taken up in class. */
     clearedAt: timestamp("cleared_at", { withTimezone: true }),
+    /** The teacher's written reply, which every student who sees the doubt sees. */
+    teacherReply: text("teacher_reply"),
+    teacherRepliedAt: timestamp("teacher_replied_at", { withTimezone: true }),
     authorId: uuid("author_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -304,6 +323,10 @@ export const doubts = pgTable(
     index("doubts_class_idx").on(t.classId),
     index("doubts_lecture_idx").on(t.lectureId),
     uniqueIndex("doubts_question_unique").on(t.questionId),
+    check(
+      "doubts_teacher_reply_dated",
+      sql`(${t.teacherReply} IS NULL) = (${t.teacherRepliedAt} IS NULL)`,
+    ),
   ],
 );
 
@@ -321,17 +344,25 @@ export const doubtVotes = pgTable(
   (t) => [primaryKey({ columns: [t.doubtId, t.userId] })],
 );
 
-/** The teacher's one "try a new example" question for a lecture, with the answer students see after they try. */
-export const practiceQuestions = pgTable("practice_questions", {
-  lectureId: uuid("lecture_id")
-    .primaryKey()
-    .references(() => lectures.id, { onDelete: "cascade" }),
-  question: text("question").notNull(),
-  answer: text("answer").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+/**
+ * The teacher's one "try a new example" question for a lecture, with the answer students see after they try.
+ * `revision` goes up when the teacher replaces the question; fixing its wording keeps it.
+ */
+export const practiceQuestions = pgTable(
+  "practice_questions",
+  {
+    lectureId: uuid("lecture_id")
+      .primaryKey()
+      .references(() => lectures.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull().default(1),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("practice_questions_revision", sql`${t.revision} >= 1`)],
+);
 
-/** A student's latest try at a lecture's practice question. */
+/** A student's latest try at one revision of a lecture's practice question; tries at earlier revisions are kept. */
 export const practiceAttempts = pgTable(
   "practice_attempts",
   {
@@ -342,12 +373,40 @@ export const practiceAttempts = pgTable(
     studentId: uuid("student_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
     response: text("response").notNull(),
     selfAssessment: practiceSelfAssessmentEnum("self_assessment"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("practice_attempts_lecture_student_unique").on(t.lectureId, t.studentId)],
+  (t) => [
+    uniqueIndex("practice_attempts_lecture_student_revision_unique").on(t.lectureId, t.studentId, t.revision),
+  ],
 );
+
+/** Moments the teacher marked in a lecture; titled ones are its "Start here". */
+export const keyMoments = pgTable(
+  "key_moments",
+  {
+    id: id(),
+    lectureId: uuid("lecture_id")
+      .notNull()
+      .references(() => lectures.id, { onDelete: "cascade" }),
+    atMs: integer("at_ms").notNull(),
+    title: text("title"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("key_moments_lecture_idx").on(t.lectureId, t.atMs), check("key_moments_at", sql`${t.atMs} >= 0`)],
+);
+
+/**
+ * Stored audio whose database rows are gone. Paths are queued in the transaction that deletes the rows, then deleted
+ * from storage afterwards; nothing can play a queued path because audio is served only for live segments.
+ */
+export const storageDeletions = pgTable("storage_deletions", {
+  path: text("path").primaryKey(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: createdAt(),
+});
 
 export const glossaryTerms = pgTable(
   "glossary_terms",

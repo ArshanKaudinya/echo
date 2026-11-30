@@ -24,31 +24,37 @@ afterEach(cleanup);
 const sunlightQuestion: MyQuestion = {
   id: "0d6c1c1e-5b8f-4a55-9f0b-6a1f2b3c4d5e",
   lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+  followUpOf: null,
   text: "Why do leaves need sunlight?",
   contextLine: null,
   citedLine: null,
   answer: "Sunlight joins water and carbon dioxide into food.",
+  abstainReason: "no_match",
   status: "answered",
   sharedWithClass: false,
+  teacherReply: null,
   createdAt: "2026-11-10T10:00:00.000Z",
 };
 
 const stomataQuestion: MyQuestion = {
   id: "1e7d2d2f-6c9a-4b66-8a1c-7b2a3c4d5e6f",
   lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+  followUpOf: null,
   text: "Why are stomata so small?",
   contextLine: null,
   citedLine: null,
   answer: "So the leaf doesn't lose too much water.",
+  abstainReason: "no_match",
   status: "cleared",
   sharedWithClass: false,
+  teacherReply: null,
   createdAt: "2026-11-10T09:00:00.000Z",
 };
 
 const autotrophDoubt: ClassDoubt = {
   id: "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
   text: "What is an autotroph?",
-  answer: null,
+  teacherReply: null,
   citedLine: { id: "2f8e3e3a-7d0b-4c77-9b2d-8c3b4d5e6f70", startMs: 250_000, text: "Plants make their own food." },
   voteCount: 6,
   votedByMe: false,
@@ -60,24 +66,30 @@ const autotrophDoubt: ClassDoubt = {
 const privateUnclearQuestion: MyQuestion = {
   id: "2a8e3e3f-7d0b-4c77-9b2d-8c3b4d5e6f71",
   lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+  followUpOf: null,
   text: "What does chlorophyll absorb?",
   contextLine: null,
   citedLine: null,
   answer: "This lecture doesn’t cover that.",
+  abstainReason: "no_match",
   status: "unclear",
   sharedWithClass: false,
+  teacherReply: null,
   createdAt: "2026-11-10T08:00:00.000Z",
 };
 
 const sharedUnclearQuestion: MyQuestion = {
   id: "3b9f4f4a-8e1c-4d88-8c3e-9d4c5e6f7082",
   lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+  followUpOf: null,
   text: "Where is glucose stored?",
   contextLine: null,
   citedLine: null,
   answer: "This lecture doesn’t cover that.",
+  abstainReason: "no_match",
   status: "unclear",
   sharedWithClass: true,
+  teacherReply: null,
   createdAt: "2026-11-10T07:00:00.000Z",
 };
 

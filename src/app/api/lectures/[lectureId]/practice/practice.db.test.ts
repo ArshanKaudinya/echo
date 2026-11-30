@@ -80,18 +80,27 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
     const { classId, lectureId } = await lectureOf(teacher, "draft");
     actAs(teacher);
 
-    const created = await put(lectureId, { question: " Does pressure shift N2O4 ⇌ 2NO2? ", answer: "Left." });
+    const created = await put(lectureId, {
+      question: " Does pressure shift N2O4 ⇌ 2NO2? ",
+      answer: "Left.",
+      change: "wording",
+    });
 
     expect(created.status).toBe(200);
     expect(PracticePutResponse.parse(await created.json())).toEqual({
       practice: { question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left." },
+      revision: 1,
     });
 
     const student = await createUser("Asha", "student");
     await getDb().insert(memberships).values({ classId, userId: student.userId });
-    await getDb().insert(practiceAttempts).values({ lectureId, studentId: student.userId, response: "Right" });
+    await getDb().insert(practiceAttempts).values({ lectureId, revision: 1, studentId: student.userId, response: "Right" });
 
-    const edited = await put(lectureId, { question: "Does adding pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." });
+    const edited = await put(lectureId, {
+      question: "Does adding pressure shift N2O4 ⇌ 2NO2?",
+      answer: "Left: fewer moles.",
+      change: "wording",
+    });
 
     expect(PracticePutResponse.parse(await edited.json()).practice.answer).toBe("Left: fewer moles.");
     expect(await storedPractice(lectureId)).toEqual([
@@ -106,7 +115,7 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
     await getDb().insert(practiceQuestions).values({ lectureId, question: "Does pressure shift it?", answer: "Left." });
     const student = await createUser("Asha", "student");
     await getDb().insert(memberships).values({ classId, userId: student.userId });
-    await getDb().insert(practiceAttempts).values({ lectureId, studentId: student.userId, response: "Right" });
+    await getDb().insert(practiceAttempts).values({ lectureId, revision: 1, studentId: student.userId, response: "Right" });
     actAs(teacher);
 
     const deleted = await del(lectureId);
@@ -124,7 +133,7 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
     await getDb().insert(practiceQuestions).values({ lectureId, question: "Does pressure shift it?", answer: "Left." });
     actAs(stranger);
 
-    expect((await put(lectureId, { question: "Replaced?", answer: "Yes." })).status).toBe(404);
+    expect((await put(lectureId, { question: "Replaced?", answer: "Yes.", change: "wording" })).status).toBe(404);
     expect((await del(lectureId)).status).toBe(404);
     expect(await storedPractice(lectureId)).toEqual([{ question: "Does pressure shift it?", answer: "Left." }]);
   });
@@ -137,7 +146,7 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
     await getDb().insert(memberships).values({ classId, userId: student.userId });
     actAs(student);
 
-    expect((await put(lectureId, { question: "Replaced?", answer: "Yes." })).status).toBe(403);
+    expect((await put(lectureId, { question: "Replaced?", answer: "Yes.", change: "wording" })).status).toBe(403);
     expect((await del(lectureId)).status).toBe(403);
     expect(await storedPractice(lectureId)).toEqual([{ question: "Does pressure shift it?", answer: "Left." }]);
   });
@@ -147,9 +156,10 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
     const { lectureId } = await lectureOf(teacher, "draft");
     actAs(teacher);
 
-    expect((await put(lectureId, { question: "Does pressure shift it?", answer: "  " })).status).toBe(400);
-    expect((await put(crypto.randomUUID(), { question: "Does pressure shift it?", answer: "Left." })).status).toBe(404);
-    expect((await put("not-an-id", { question: "Does pressure shift it?", answer: "Left." })).status).toBe(404);
+    const valid = { question: "Does pressure shift it?", answer: "Left.", change: "wording" };
+    expect((await put(lectureId, { ...valid, answer: "  " })).status).toBe(400);
+    expect((await put(crypto.randomUUID(), valid)).status).toBe(404);
+    expect((await put("not-an-id", valid)).status).toBe(404);
     expect((await del(crypto.randomUUID())).status).toBe(404);
     expect(await storedPractice(lectureId)).toEqual([]);
 

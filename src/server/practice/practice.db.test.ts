@@ -59,7 +59,7 @@ describe.skipIf(!testDatabaseUrl)("practice read models against a real database"
 
       const view = await getStudentLectureView(lectureId, studentId);
 
-      expect(view?.practice).toEqual({ question: "Does pressure shift it?", myAttempt: null, answer: null });
+      expect(view?.practice).toEqual({ revision: 1, question: "Does pressure shift it?", myAttempt: null, answer: null });
       expect(JSON.stringify(view)).not.toContain("Left.");
     });
 
@@ -71,17 +71,18 @@ describe.skipIf(!testDatabaseUrl)("practice read models against a real database"
       const raviId = await joinedStudent(classId, "Ravi");
       await getDb()
         .insert(practiceAttempts)
-        .values({ lectureId, studentId: ashaId, response: "To the left", selfAssessment: "got_it" });
+        .values({ lectureId, revision: 1, studentId: ashaId, response: "To the left", selfAssessment: "got_it" });
 
       const ashaView = await getStudentLectureView(lectureId, ashaId);
       const raviPractice = await getStudentPractice(lectureId, raviId);
 
       expect(ashaView?.practice).toEqual({
+        revision: 1,
         question: "Does pressure shift it?",
         myAttempt: { response: "To the left", selfAssessment: "got_it" },
         answer: "Left.",
       });
-      expect(raviPractice).toEqual({ question: "Does pressure shift it?", myAttempt: null, answer: null });
+      expect(raviPractice).toEqual({ revision: 1, question: "Does pressure shift it?", myAttempt: null, answer: null });
     });
 
     it("has no practice when the teacher hasn't set one", async () => {
@@ -103,13 +104,16 @@ describe.skipIf(!testDatabaseUrl)("practice read models against a real database"
       const ratings = ["got_it", "got_it", "partly", "not_yet", null] as const;
       for (const [index, selfAssessment] of ratings.entries()) {
         const studentId = await joinedStudent(classId, `Student ${index}`);
-        await getDb().insert(practiceAttempts).values({ lectureId, studentId, response: `Try ${index}`, selfAssessment });
+        await getDb()
+          .insert(practiceAttempts)
+          .values({ lectureId, revision: 1, studentId, response: `Try ${index}`, selfAssessment });
       }
 
       const summary = await getTeacherPracticeSummary(lectureId);
 
       expect(summary).toEqual({
         practice: { question: "Does pressure shift it?", answer: "Left." },
+        revision: 1,
         triedCount: 5,
         gotItCount: 2,
         partlyCount: 1,
@@ -124,6 +128,7 @@ describe.skipIf(!testDatabaseUrl)("practice read models against a real database"
 
       expect(await getTeacherPracticeSummary(lectureId)).toEqual({
         practice: null,
+        revision: null,
         triedCount: 0,
         gotItCount: 0,
         partlyCount: 0,

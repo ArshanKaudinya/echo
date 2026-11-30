@@ -81,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     const { lectureId } = await createLecture(teacher, "published");
     actAs(null);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(401);
   });
@@ -91,7 +91,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     const { lectureId } = await createLecture(teacher, "published");
     actAs(teacher);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(403);
   });
@@ -102,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     const { lectureId } = await createLecture(teacher, "published");
     actAs(outsider);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(404);
     expect(await storedPosition(outsider, lectureId)).toBeUndefined();
@@ -115,7 +115,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     await join(student, classId);
     actAs(student);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 1_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(404);
   });
@@ -124,7 +124,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     const student = await createUser("Asha", "student");
     actAs(student);
 
-    const response = await post("not-a-uuid", JSON.stringify({ positionMs: 1_000 }), "application/json");
+    const response = await post("not-a-uuid", JSON.stringify({ positionMs: 1_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(404);
   });
@@ -136,7 +136,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     await join(student, classId);
     actAs(student);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 12.5 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 12.5, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(400);
   });
@@ -148,7 +148,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     await join(student, classId);
     actAs(student);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 42_000 }), "application/json");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 42_000, listenedDeltaMs: 0 }), "application/json");
 
     expect(response.status).toBe(204);
     expect(await storedPosition(student, lectureId)).toBe(42_000);
@@ -161,7 +161,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/progress again
     await join(student, classId);
     actAs(student);
 
-    const response = await post(lectureId, JSON.stringify({ positionMs: 75_250 }), "text/plain;charset=UTF-8");
+    const response = await post(lectureId, JSON.stringify({ positionMs: 75_250, listenedDeltaMs: 0 }), "text/plain;charset=UTF-8");
 
     expect(response.status).toBe(204);
     expect(await storedPosition(student, lectureId)).toBe(75_250);

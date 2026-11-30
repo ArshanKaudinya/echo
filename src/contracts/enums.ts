@@ -23,7 +23,11 @@ export const CLASS_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 /** Fixed by the `segments.embedding` column; changing it requires a migration. */
 export const EMBEDDING_DIMENSIONS = 1536;
 
-export const TRANSCRIPTION_OUTCOMES = ["transcribed", "key_not_set", "failed"] as const;
+export const TRANSCRIPTION_OUTCOMES = [
+  "transcribed",
+  "key_not_set",
+  "failed",
+] as const;
 export type TranscriptionOutcome = (typeof TRANSCRIPTION_OUTCOMES)[number];
 
 /** The recorder stops and restarts on this interval so every chunk is a complete, playable file. */
@@ -48,17 +52,33 @@ export type AppLanguage = (typeof APP_LANGUAGES)[number];
 export const ANSWER_LANGUAGES = ["en", "hinglish", "hi"] as const;
 export type AnswerLanguage = (typeof ANSWER_LANGUAGES)[number];
 
-export const PRACTICE_SELF_ASSESSMENTS = ["got_it", "partly", "not_yet"] as const;
+/** Why an answer cites no line: nothing in the captioned lines supports it, or parts of the lecture have no captions. */
+export const ABSTAIN_REASONS = ["no_match", "captions_incomplete"] as const;
+export type AbstainReason = (typeof ABSTAIN_REASONS)[number];
+
+/** How a teacher's edit to a practice question treats tries: a fixed wording keeps them, a new question starts over. */
+export const PRACTICE_CHANGES = ["wording", "new_question"] as const;
+export type PracticeChange = (typeof PRACTICE_CHANGES)[number];
+
+export const PRACTICE_SELF_ASSESSMENTS = [
+  "got_it",
+  "partly",
+  "not_yet",
+] as const;
 export type PracticeSelfAssessment = (typeof PRACTICE_SELF_ASSESSMENTS)[number];
 
 export const TEXT_SIZES = ["S", "M", "L"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 
-/** A lecture counts as done once this fraction of it has been played. */
+/** A lecture counts as done once the student has actually played this fraction of its length. */
 export const DONE_FRACTION = 0.9;
-/** Share of a minute's doubts that spills into each neighbouring minute on the "where students got stuck" chart. */
-export const STUCK_SPILL = 0.35;
 export const STUCK_TOP_MOMENTS = 3;
+/** Lectures shorter than this many minutes get a sentence instead of a questions-by-minute chart. */
+export const STUCK_CHART_MIN_MINUTES = 3;
+/** Titled key moments a lecture's "Start here" can hold. */
+export const MAX_KEY_MOMENTS = 3;
+/** A key moment's clip runs to the next moment, or this long at most. */
+export const KEY_MOMENT_CLIP_MS = 60_000;
 export const TOAST_MS = 2_800;
 export const PROGRESS_SAVE_MS = 10_000;
 /** "Hear it from class" starts this far before the cited line. */

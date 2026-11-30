@@ -11,8 +11,6 @@ export const SessionUser = z.object({
 });
 export type SessionUser = z.infer<typeof SessionUser>;
 
-
-
 export const Preferences = z.object({
   appLanguage: z.enum(APP_LANGUAGES),
   answerLanguage: z.enum(ANSWER_LANGUAGES),
@@ -21,9 +19,12 @@ export const Preferences = z.object({
 export type Preferences = z.infer<typeof Preferences>;
 
 /** PATCH /api/me/preferences (student) — any subset of the preferences */
-export const UpdatePreferencesRequest = Preferences.partial().refine((body) => Object.keys(body).length > 0, {
-  message: "Send at least one preference.",
-});
+export const UpdatePreferencesRequest = Preferences.partial().refine(
+  (body) => Object.keys(body).length > 0,
+  {
+    message: "Send at least one preference.",
+  },
+);
 export type UpdatePreferencesRequest = z.infer<typeof UpdatePreferencesRequest>;
 
 export const PreferencesResponse = z.object({ preferences: Preferences });

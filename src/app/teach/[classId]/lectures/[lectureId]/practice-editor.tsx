@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { callApi, jsonRequest } from "@/app/call-api";
-import { PracticePutResponse, PracticeQuestion } from "@/contracts/teacher";
+import { PracticePutResponse, PracticeQuestion, type PracticePutRequest } from "@/contracts/teacher";
 import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/ui/section-label";
 import { TextField } from "@/components/ui/text-field";
@@ -46,7 +46,7 @@ export function PracticeEditor({ lectureId, practice, children }: PracticeEditor
     startTransition(async () => {
       const result = await callApi(
         `/api/lectures/${lectureId}/practice`,
-        jsonRequest("PUT", request.data),
+        jsonRequest("PUT", { ...request.data, change: "wording" } satisfies PracticePutRequest),
         PracticePutResponse,
       );
       if (!result.ok) {

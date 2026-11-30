@@ -33,7 +33,10 @@ export interface Transcript {
 
 export interface SpeechToText {
   isConfigured(): boolean;
-  transcribe(audio: AudioInput, options?: TranscribeOptions): Promise<AdapterResult<Transcript>>;
+  transcribe(
+    audio: AudioInput,
+    options?: TranscribeOptions,
+  ): Promise<AdapterResult<Transcript>>;
 }
 
 export interface ChatMessage {
@@ -65,7 +68,10 @@ export type EmbeddingPurpose = "query" | "document";
 export interface Embeddings {
   isConfigured(): boolean;
   /** Every vector has exactly EMBEDDING_DIMENSIONS entries, in the order of `texts`. */
-  embed(texts: readonly string[], purpose: EmbeddingPurpose): Promise<AdapterResult<number[][]>>;
+  embed(
+    texts: readonly string[],
+    purpose: EmbeddingPurpose,
+  ): Promise<AdapterResult<number[][]>>;
 }
 
 export interface ByteRange {

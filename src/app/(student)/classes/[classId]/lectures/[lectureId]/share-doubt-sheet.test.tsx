@@ -39,12 +39,15 @@ afterEach(cleanup);
 const unclearQuestion: MyQuestion = {
   id: "0d6c1c1e-5b8f-4a55-9f0b-6a1f2b3c4d5e",
   lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+  followUpOf: null,
   text: "Why do leaves need sunlight? I'm Riya",
   contextLine: null,
   citedLine: null,
   answer: "This lecture doesn’t cover that.",
+  abstainReason: "no_match",
   status: "unclear",
   sharedWithClass: false,
+  teacherReply: null,
   createdAt: "2026-11-10T10:00:00.000Z",
 };
 

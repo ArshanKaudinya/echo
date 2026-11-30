@@ -108,6 +108,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/questions agai
     heardText: "what are stomata",
     text: "What are stomata?",
     contextLineId: null,
+    followUpOf: null,
   };
 
   it("refuses a signed-out visitor with 401", async () => {

@@ -7,8 +7,8 @@ import { StuckChart } from "./stuck-chart";
 afterEach(cleanup);
 
 describe("StuckChart", () => {
-  it("gives screen readers the raw count per minute, not the smoothed bar heights", () => {
-    render(<StuckChart stuckByMinute={[0.35, 1, 0.35]} asksByMinute={[0, 1, 0]} durationMs={3 * 60_000} />);
+  it("gives screen readers the count per minute", () => {
+    render(<StuckChart asksByMinute={[0, 1, 0]} durationMs={3 * 60_000} />);
 
     const table = screen.getByRole("table", { name: "Questions by minute" });
     const rows = within(table).getAllByRole("row").slice(1);
@@ -20,25 +20,23 @@ describe("StuckChart", () => {
     expect(rows.map((row) => within(row).getByRole("cell").textContent)).toEqual(["0", "1", "0"]);
   });
 
-  it("says the bars count questions asked and are smoothed", () => {
-    render(<StuckChart stuckByMinute={[0.35, 1, 0.35]} asksByMinute={[0, 1, 0]} durationMs={3 * 60_000} />);
+  it("says the bars count questions asked", () => {
+    render(<StuckChart asksByMinute={[0, 1, 0]} durationMs={3 * 60_000} />);
 
     expect(screen.getByRole("heading", { name: "Questions by minute" })).toBeDefined();
-    expect(
-      screen.getByText("Questions students asked about each minute. Bars are smoothed across neighbouring minutes."),
-    ).toBeDefined();
+    expect(screen.getByText("Questions students asked about each minute.")).toBeDefined();
   });
 
   it("ends the axis with the lecture length in minutes", () => {
     const asks = Array.from({ length: 42 }, (_, minute) => (minute === 0 ? 1 : 0));
-    const { container } = render(<StuckChart stuckByMinute={asks} asksByMinute={asks} durationMs={42 * 60_000} />);
+    const { container } = render(<StuckChart asksByMinute={asks} durationMs={42 * 60_000} />);
 
     const axis = container.querySelector("[aria-hidden] .font-mono");
     expect(Array.from(axis?.children ?? []).map((label) => label.textContent)).toEqual(["0", "11", "21", "32", "42 min"]);
   });
 
   it("says so when nobody has asked anything yet", () => {
-    render(<StuckChart stuckByMinute={[0, 0]} asksByMinute={[0, 0]} durationMs={2 * 60_000} />);
+    render(<StuckChart asksByMinute={[0, 0]} durationMs={2 * 60_000} />);
 
     expect(screen.getByText("No doubts on this lecture yet.")).toBeDefined();
   });

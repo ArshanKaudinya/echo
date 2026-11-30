@@ -7,12 +7,15 @@ function question(id: string, status: MyQuestionListItem["status"], sharedWithCl
     id,
     lectureId: "00000000-0000-4000-8000-000000000001",
     lectureTitle: "Nutrition in Plants",
+    followUpOf: null,
     text: `Question ${id}`,
     contextLine: null,
     citedLine: null,
     answer: "",
+    abstainReason: "no_match",
     status,
     sharedWithClass,
+    teacherReply: null,
     createdAt: "2026-11-20T10:00:00.000Z",
   };
 }

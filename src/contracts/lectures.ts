@@ -33,8 +33,22 @@ export const GetLectureResponse = z.object({
 });
 export type GetLectureResponse = z.infer<typeof GetLectureResponse>;
 
-/** POST /api/lectures/[lectureId]/end (teacher) → LectureResponse, status becomes "draft" */
-/** POST /api/lectures/[lectureId]/publish (teacher) → LectureResponse, embeds segments, status becomes "published" */
+/**
+ * POST /api/lectures/[lectureId]/end (teacher) → LectureResponse, status becomes "draft".
+ * `recordedParts` seals the recording: how many parts the recorder made, including any that came out empty, so every
+ * device can tell which are missing.
+ */
+export const EndLectureRequest = z.object({
+  recordedParts: z.number().int().nonnegative().max(2000),
+});
+export type EndLectureRequest = z.infer<typeof EndLectureRequest>;
+
+/**
+ * POST /api/lectures/[lectureId]/publish (teacher) → LectureResponse, embeds segments, status becomes "published".
+ * A lecture with missing or uncaptioned parts is refused (409) unless `acceptGaps` says the teacher confirmed them.
+ */
+export const PublishLectureRequest = z.object({ acceptGaps: z.boolean() });
+export type PublishLectureRequest = z.infer<typeof PublishLectureRequest>;
 
 /** PATCH /api/lectures/[lectureId] (teacher) → LectureResponse; renames the lecture in any status */
 export const UpdateLectureRequest = z.object({ topic: LectureTopic });

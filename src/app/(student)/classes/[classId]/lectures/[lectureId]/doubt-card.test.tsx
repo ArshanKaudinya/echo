@@ -44,12 +44,15 @@ function question(overrides: Partial<MyQuestion>): MyQuestion {
   return {
     id: "0d6c1c1e-5b8f-4a55-9f0b-6a1f2b3c4d5e",
     lectureId: "4a2b1c3d-0000-4000-8000-000000000001",
+    followUpOf: null,
     text: "Why do leaves need sunlight?",
     contextLine: chlorophyllLine,
     citedLine: chlorophyllLine,
     answer: "Sunlight joins water and carbon dioxide into food.",
+    abstainReason: null,
     status: "answered",
     sharedWithClass: false,
+    teacherReply: null,
     createdAt: "2026-11-10T10:00:00.000Z",
     ...overrides,
   };
@@ -59,7 +62,7 @@ function classDoubt(overrides: Partial<ClassDoubt>): ClassDoubt {
   return {
     id: "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
     text: "When do stomata close?",
-    answer: "At night, to save water.",
+    teacherReply: null,
     citedLine: chlorophyllLine,
     voteCount: 8,
     votedByMe: false,

@@ -2,12 +2,19 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { z } from "zod";
 import { ApiError, Id } from "../../src/contracts/common";
-import { CreateClassResponse, JoinClassResponse } from "../../src/contracts/classes";
+import {
+  CreateClassResponse,
+  JoinClassResponse,
+} from "../../src/contracts/classes";
 import type { Role } from "../../src/contracts/enums";
 import { LectureResponse, type Lecture } from "../../src/contracts/lectures";
 import { TranscriptLine } from "../../src/contracts/lines";
 import { UploadSegmentResponse } from "../../src/contracts/segments";
-import { ClassDoubtResponse, MyQuestionResponse, PracticeAttemptResponse } from "../../src/contracts/student";
+import {
+  ClassDoubtResponse,
+  MyQuestionResponse,
+  PracticeAttemptResponse,
+} from "../../src/contracts/student";
 import { PracticePutResponse } from "../../src/contracts/teacher";
 import { cookieOf, fixtureAudio, HttpError, step } from "../e2e/harness";
 import { writeSessionCookies, type SessionCookies } from "./sessions";
@@ -25,9 +32,24 @@ type Person = { name: string; email: string; role: Role; ip: string };
 
 /** Keyed like `.sessions.json`. Each signs in from its own device, since Better Auth limits sign-ins per client IP. */
 const PEOPLE: Record<keyof SessionCookies, Person> = {
-  teacher: { name: "Ms. Verma", email: "ms.verma@echo.local", role: "teacher", ip: "198.19.255.1" },
-  student: { name: "Aarav Sharma", email: "aarav@echo.local", role: "student", ip: "198.19.255.2" },
-  student2: { name: "Priya", email: "priya@echo.local", role: "student", ip: "198.19.255.3" },
+  teacher: {
+    name: "Ms. Verma",
+    email: "ms.verma@echo.local",
+    role: "teacher",
+    ip: "198.19.255.1",
+  },
+  student: {
+    name: "Aarav Sharma",
+    email: "aarav@echo.local",
+    role: "student",
+    ip: "198.19.255.2",
+  },
+  student2: {
+    name: "Priya",
+    email: "priya@echo.local",
+    role: "student",
+    ip: "198.19.255.3",
+  },
 };
 
 const AuthReply = z.object({ user: z.object({ id: Id }) });
@@ -35,16 +57,28 @@ const AuthReply = z.object({ user: z.object({ id: Id }) });
 type SignedIn = {
   userId: string;
   cookie: string;
-  call: <T>(schema: z.ZodType<T>, route: string, init?: RequestInit) => Promise<T>;
+  call: <T>(
+    schema: z.ZodType<T>,
+    route: string,
+    init?: RequestInit,
+  ) => Promise<T>;
 };
 
-type Scene = { teacher: SignedIn; aarav: SignedIn; priya: SignedIn; classId: string; lectureId: string };
+type Scene = {
+  teacher: SignedIn;
+  aarav: SignedIn;
+  priya: SignedIn;
+  classId: string;
+  lectureId: string;
+};
 
 function localBaseUrl(): string {
   const baseUrl = process.env.E2E_BASE_URL ?? "http://localhost:3100";
   const { hostname } = new URL(baseUrl);
   if (!LOCAL_HOSTS.includes(hostname)) {
-    throw new Error(`Refusing to populate ${baseUrl}: E2E_BASE_URL must point at localhost or 127.0.0.1.`);
+    throw new Error(
+      `Refusing to populate ${baseUrl}: E2E_BASE_URL must point at localhost or 127.0.0.1.`,
+    );
   }
   return baseUrl;
 }
@@ -62,17 +96,32 @@ function withCookie(baseUrl: string, userId: string, cookie: string): SignedIn {
     async call(schema, route, init = {}) {
       const headers = new Headers(init.headers);
       headers.set("cookie", cookie);
-      if (typeof init.body === "string") headers.set("content-type", "application/json");
+      if (typeof init.body === "string")
+        headers.set("content-type", "application/json");
       const label = `${init.method ?? "GET"} ${route}`;
-      return schema.parse(await expectOk(await fetch(`${baseUrl}${route}`, { ...init, headers }), label));
+      return schema.parse(
+        await expectOk(
+          await fetch(`${baseUrl}${route}`, { ...init, headers }),
+          label,
+        ),
+      );
     },
   };
 }
 
-async function postAuth(baseUrl: string, person: Person, path: string, body: object): Promise<Response> {
+async function postAuth(
+  baseUrl: string,
+  person: Person,
+  path: string,
+  body: object,
+): Promise<Response> {
   return fetch(`${baseUrl}/api/auth/${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: baseUrl, "x-forwarded-for": person.ip },
+    headers: {
+      "content-type": "application/json",
+      origin: baseUrl,
+      "x-forwarded-for": person.ip,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -83,9 +132,16 @@ async function signInOrUp(baseUrl: string, person: Person): Promise<SignedIn> {
   const signIn = await postAuth(baseUrl, person, "sign-in/email", credentials);
   const response =
     signIn.status === 401
-      ? await postAuth(baseUrl, person, "sign-up/email", { ...credentials, name: person.name, role: person.role, appLanguage: "en" })
+      ? await postAuth(baseUrl, person, "sign-up/email", {
+          ...credentials,
+          name: person.name,
+          role: person.role,
+          appLanguage: "en",
+        })
       : signIn;
-  const { user } = AuthReply.parse(await expectOk(response, `POST ${new URL(response.url).pathname}`));
+  const { user } = AuthReply.parse(
+    await expectOk(response, `POST ${new URL(response.url).pathname}`),
+  );
   return withCookie(baseUrl, user.id, cookieOf(response));
 }
 
@@ -95,32 +151,56 @@ function isKeyNotSet(error: unknown): boolean {
   return parsed.success && parsed.data.error.code === "key_not_set";
 }
 
-async function uploadFixtureSegments(teacher: SignedIn, lectureId: string): Promise<void> {
+async function uploadFixtureSegments(
+  teacher: SignedIn,
+  lectureId: string,
+): Promise<void> {
   for (let position = 0; position < SEGMENT_COUNT; position++) {
     const form = new FormData();
     form.set("audio", await fixtureAudio(), `segment-${position}.m4a`);
     form.set("position", String(position));
     form.set("startMs", String(position * FIXTURE_DURATION_MS));
     form.set("endMs", String((position + 1) * FIXTURE_DURATION_MS));
-    const upload = await teacher.call(UploadSegmentResponse, `/api/lectures/${lectureId}/segments`, {
-      method: "POST",
-      body: form,
-    });
+    const upload = await teacher.call(
+      UploadSegmentResponse,
+      `/api/lectures/${lectureId}/segments`,
+      {
+        method: "POST",
+        body: form,
+      },
+    );
     if (upload.transcription === "key_not_set") {
-      throw new Error("Transcription returned key_not_set: start the server with DEEPGRAM_API_KEY set (see .env).");
+      throw new Error(
+        "Transcription returned key_not_set: start the server with DEEPGRAM_API_KEY set (see .env).",
+      );
     }
-    step(`segment ${position} uploaded`, `${upload.transcription}: "${upload.segment.text}"`);
+    step(
+      `segment ${position} uploaded`,
+      `${upload.transcription}: "${upload.segment.text}"`,
+    );
   }
 }
 
-async function publishLecture(teacher: SignedIn, lectureId: string): Promise<Lecture> {
-  await teacher.call(LectureResponse, `/api/lectures/${lectureId}/end`, { method: "POST" });
+async function publishLecture(
+  teacher: SignedIn,
+  lectureId: string,
+): Promise<Lecture> {
+  await teacher.call(LectureResponse, `/api/lectures/${lectureId}/end`, {
+    method: "POST",
+    body: JSON.stringify({ recordedParts: SEGMENT_COUNT }),
+  });
   try {
-    const { lecture } = await teacher.call(LectureResponse, `/api/lectures/${lectureId}/publish`, { method: "POST" });
+    const { lecture } = await teacher.call(
+      LectureResponse,
+      `/api/lectures/${lectureId}/publish`,
+      { method: "POST", body: JSON.stringify({ acceptGaps: false }) },
+    );
     return lecture;
   } catch (error) {
     if (isKeyNotSet(error)) {
-      throw new Error("Publishing returned key_not_set: start the server with the Gemini key set (see .env).");
+      throw new Error(
+        "Publishing returned key_not_set: start the server with the Gemini key set (see .env).",
+      );
     }
     throw error;
   }
@@ -138,7 +218,10 @@ async function queryLocal<T>(text: string, values: unknown[]): Promise<T[]> {
 }
 
 async function exists(text: string, values: unknown[]): Promise<boolean> {
-  const [row] = await queryLocal<{ found: boolean }>(`select exists (${text}) as found`, values);
+  const [row] = await queryLocal<{ found: boolean }>(
+    `select exists (${text}) as found`,
+    values,
+  );
   return row?.found === true;
 }
 
@@ -151,7 +234,10 @@ async function lectureLines(lectureId: string): Promise<TranscriptLine[]> {
 }
 
 async function doubtIdOf(questionId: string): Promise<string> {
-  const [row] = await queryLocal<{ id: string }>("select id from doubts where question_id = $1", [questionId]);
+  const [row] = await queryLocal<{ id: string }>(
+    "select id from doubts where question_id = $1",
+    [questionId],
+  );
   if (!row) throw new Error(`No doubt for question ${questionId}`);
   return row.id;
 }
@@ -162,21 +248,38 @@ async function ask(
   line: TranscriptLine | undefined,
   text: string,
 ): Promise<MyQuestionResponse["question"]> {
-  const { question } = await student.call(MyQuestionResponse, `/api/lectures/${lectureId}/questions`, {
-    method: "POST",
-    body: JSON.stringify({ requestId: randomUUID(), heardText: "", text, contextLineId: line?.id ?? null }),
-  });
+  const { question } = await student.call(
+    MyQuestionResponse,
+    `/api/lectures/${lectureId}/questions`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        requestId: randomUUID(),
+        heardText: "",
+        text,
+        contextLineId: line?.id ?? null,
+      }),
+    },
+  );
   return question;
 }
 
-async function rate(student: SignedIn, questionId: string, outcome: "understood" | "still_unclear"): Promise<void> {
+async function rate(
+  student: SignedIn,
+  questionId: string,
+  outcome: "understood" | "still_unclear",
+): Promise<void> {
   await student.call(MyQuestionResponse, `/api/questions/${questionId}`, {
     method: "PATCH",
     body: JSON.stringify({ outcome }),
   });
 }
 
-async function share(student: SignedIn, questionId: string, text: string): Promise<void> {
+async function share(
+  student: SignedIn,
+  questionId: string,
+  text: string,
+): Promise<void> {
   await student.call(MyQuestionResponse, `/api/questions/${questionId}/share`, {
     method: "POST",
     body: JSON.stringify({ text }),
@@ -187,11 +290,15 @@ async function share(student: SignedIn, questionId: string, text: string): Promi
 function requireLocalDatabase(): void {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || !LOCAL_HOSTS.includes(new URL(databaseUrl).hostname)) {
-    throw new Error("Refusing to populate: DATABASE_URL must be the server's local database (localhost).");
+    throw new Error(
+      "Refusing to populate: DATABASE_URL must be the server's local database (localhost).",
+    );
   }
 }
 
-async function signInEveryone(baseUrl: string): Promise<Record<keyof SessionCookies, SignedIn>> {
+async function signInEveryone(
+  baseUrl: string,
+): Promise<Record<keyof SessionCookies, SignedIn>> {
   const teacher = await signInOrUp(baseUrl, PEOPLE.teacher);
   const student = await signInOrUp(baseUrl, PEOPLE.student);
   const student2 = await signInOrUp(baseUrl, PEOPLE.student2);
@@ -200,40 +307,73 @@ async function signInEveryone(baseUrl: string): Promise<Record<keyof SessionCook
     student: student.cookie,
     student2: student2.cookie,
   });
-  const who = Object.values(PEOPLE).map((person) => `${person.name} <${person.email}>`);
-  step("signed in", `${who.join(", ")} · password "${VISUAL_PASSWORD}" · sessions saved to ${sessionsFile}`);
+  const who = Object.values(PEOPLE).map(
+    (person) => `${person.name} <${person.email}>`,
+  );
+  step(
+    "signed in",
+    `${who.join(", ")} · password "${VISUAL_PASSWORD}" · sessions saved to ${sessionsFile}`,
+  );
   return { teacher, student, student2 };
 }
 
-async function seedScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn): Promise<Scene> {
-  const { class: created } = await teacher.call(CreateClassResponse, "/api/classes", {
-    method: "POST",
-    body: JSON.stringify({ name: CLASS_NAME, subject: "Science" }),
-  });
+async function seedScene(
+  teacher: SignedIn,
+  aarav: SignedIn,
+  priya: SignedIn,
+): Promise<Scene> {
+  const { class: created } = await teacher.call(
+    CreateClassResponse,
+    "/api/classes",
+    {
+      method: "POST",
+      body: JSON.stringify({ name: CLASS_NAME, subject: "Science" }),
+    },
+  );
   for (const student of [aarav, priya]) {
     await student.call(JoinClassResponse, "/api/classes/join", {
       method: "POST",
       body: JSON.stringify({ code: created.code }),
     });
   }
-  step("class created and joined", `${created.name} · ${created.subject} · code ${created.code}`);
+  step(
+    "class created and joined",
+    `${created.name} · ${created.subject} · code ${created.code}`,
+  );
 
-  const { lecture: started } = await teacher.call(LectureResponse, `/api/classes/${created.id}/lectures`, {
-    method: "POST",
-    body: JSON.stringify({ topic: LECTURE_TOPIC }),
-  });
+  const { lecture: started } = await teacher.call(
+    LectureResponse,
+    `/api/classes/${created.id}/lectures`,
+    {
+      method: "POST",
+      body: JSON.stringify({ topic: LECTURE_TOPIC }),
+    },
+  );
   await uploadFixtureSegments(teacher, started.id);
   const published = await publishLecture(teacher, started.id);
-  step("lecture published", `${published.topic} · ${published.segmentCount} segment(s) · ${published.id}`);
-  return { teacher, aarav, priya, classId: created.id, lectureId: published.id };
+  step(
+    "lecture published",
+    `${published.topic} · ${published.segmentCount} segment(s) · ${published.id}`,
+  );
+  return {
+    teacher,
+    aarav,
+    priya,
+    classId: created.id,
+    lectureId: published.id,
+  };
 }
 
 /** Resumes the teacher's populated class, so a second run adds to it instead of duplicating it. */
-async function resumeScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn): Promise<Scene | null> {
-  const populated = await exists("select 1 from classes where name = $1 and teacher_id = $2", [
-    CLASS_NAME,
-    teacher.userId,
-  ]);
+async function resumeScene(
+  teacher: SignedIn,
+  aarav: SignedIn,
+  priya: SignedIn,
+): Promise<Scene | null> {
+  const populated = await exists(
+    "select 1 from classes where name = $1 and teacher_id = $2",
+    [CLASS_NAME, teacher.userId],
+  );
   if (!populated) return null;
 
   const [found] = await queryLocal<{ classId: string; lectureId: string }>(
@@ -249,11 +389,18 @@ async function resumeScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn):
       `${CLASS_NAME} exists but lacks its published lecture or a student: an earlier run stopped part-way. Drop and recreate echo_visual.`,
     );
   }
-  step("resumed the populated class", `${CLASS_NAME} · ${LECTURE_TOPIC} · ${found.lectureId}`);
+  step(
+    "resumed the populated class",
+    `${CLASS_NAME} · ${LECTURE_TOPIC} · ${found.lectureId}`,
+  );
   return { teacher, aarav, priya, ...found };
 }
 
-async function ensure(label: string, present: () => Promise<boolean>, add: () => Promise<string>): Promise<void> {
+async function ensure(
+  label: string,
+  present: () => Promise<boolean>,
+  add: () => Promise<string>,
+): Promise<void> {
   if (await present()) {
     step(`${label}: already there`);
     return;
@@ -262,25 +409,45 @@ async function ensure(label: string, present: () => Promise<boolean>, add: () =>
 }
 
 /** Every answer and doubt state the lecture and doubts screens show, each added only when it is missing. */
-async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): Promise<void> {
+async function addLearningStates({
+  teacher,
+  aarav,
+  priya,
+  lectureId,
+}: Scene): Promise<void> {
   const lines = await lectureLines(lectureId);
 
   const asked = (text: string) =>
-    exists("select 1 from questions where lecture_id = $1 and final_text = $2", [lectureId, text]);
+    exists(
+      "select 1 from questions where lecture_id = $1 and final_text = $2",
+      [lectureId, text],
+    );
 
   const aaravText = "Why does pressure push it towards fewer moles?";
   const priyaText = "What is the Haber process making?";
   await ensure(
     "shared doubts with a vote each",
-    () => exists("select 1 from doubts where lecture_id = $1 and text = $2", [lectureId, aaravText]),
+    () =>
+      exists("select 1 from doubts where lecture_id = $1 and text = $2", [
+        lectureId,
+        aaravText,
+      ]),
     async () => {
       const aaravQuestion = await ask(aarav, lectureId, lines[1], aaravText);
       await rate(aarav, aaravQuestion.id, "still_unclear");
       await share(aarav, aaravQuestion.id, aaravText);
       const priyaQuestion = await ask(priya, lectureId, lines[3], priyaText);
       await share(priya, priyaQuestion.id, priyaText);
-      await priya.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(aaravQuestion.id)}/vote`, { method: "PUT" });
-      await aarav.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(priyaQuestion.id)}/vote`, { method: "PUT" });
+      await priya.call(
+        ClassDoubtResponse,
+        `/api/doubts/${await doubtIdOf(aaravQuestion.id)}/vote`,
+        { method: "PUT" },
+      );
+      await aarav.call(
+        ClassDoubtResponse,
+        `/api/doubts/${await doubtIdOf(priyaQuestion.id)}/vote`,
+        { method: "PUT" },
+      );
       return `"${aaravText}" and "${priyaText}"`;
     },
   );
@@ -321,23 +488,36 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
 
   await ensure(
     "a practice question with one rated try",
-    () => exists("select 1 from practice_questions where lecture_id = $1", [lectureId]),
+    () =>
+      exists("select 1 from practice_questions where lecture_id = $1", [
+        lectureId,
+      ]),
     async () => {
-      const { practice } = await teacher.call(PracticePutResponse, `/api/lectures/${lectureId}/practice`, {
-        method: "PUT",
-        body: JSON.stringify({
-          question: "A gas reaction has 4 moles on the left and 2 on the right. Which way does it shift when you raise the pressure?",
-          answer: "To the right: that side has fewer moles of gas, so the system eases the pressure by making more of it.",
-        }),
-      });
+      const { practice, revision } = await teacher.call(
+        PracticePutResponse,
+        `/api/lectures/${lectureId}/practice`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            question:
+              "A gas reaction has 4 moles on the left and 2 on the right. Which way does it shift when you raise the pressure?",
+            answer:
+              "To the right: that side has fewer moles of gas, so the system eases the pressure by making more of it.",
+            change: "wording",
+          }),
+        },
+      );
       const attemptRoute = `/api/lectures/${lectureId}/practice/attempt`;
       await priya.call(PracticeAttemptResponse, attemptRoute, {
         method: "POST",
-        body: JSON.stringify({ response: "To the right, because there are fewer moles there." }),
+        body: JSON.stringify({
+          revision,
+          response: "To the right, because there are fewer moles there.",
+        }),
       });
       await priya.call(PracticeAttemptResponse, attemptRoute, {
         method: "POST",
-        body: JSON.stringify({ selfAssessment: "partly" }),
+        body: JSON.stringify({ revision, selfAssessment: "partly" }),
       });
       return `"${practice.question}"; Priya tried it and rated partly, Aarav hasn't tried`;
     },
@@ -348,7 +528,9 @@ async function main(): Promise<void> {
   const baseUrl = localBaseUrl();
   requireLocalDatabase();
   const { teacher, student, student2 } = await signInEveryone(baseUrl);
-  const scene = (await resumeScene(teacher, student, student2)) ?? (await seedScene(teacher, student, student2));
+  const scene =
+    (await resumeScene(teacher, student, student2)) ??
+    (await seedScene(teacher, student, student2));
   await addLearningStates(scene);
 }
 

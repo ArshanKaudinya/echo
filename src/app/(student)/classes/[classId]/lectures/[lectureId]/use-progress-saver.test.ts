@@ -77,7 +77,7 @@ describe("useProgressSaver", () => {
 
     expect(sendBeacon).toHaveBeenCalledExactlyOnceWith(
       `/api/lectures/${LECTURE_ID}/progress`,
-      JSON.stringify({ positionMs: 42_000 }),
+      JSON.stringify({ positionMs: 42_000, listenedDeltaMs: 0 }),
     );
   });
 

@@ -26,7 +26,11 @@ export type Segment = z.infer<typeof Segment>;
 const MAX_LECTURE_MS = 6 * 60 * 60 * 1000;
 
 export const UploadSegmentFields = z.object({
-  position: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS / 1000),
+  position: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_LECTURE_MS / 1000),
   startMs: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS),
   endMs: z.coerce.number().int().nonnegative().max(MAX_LECTURE_MS),
 });

@@ -97,12 +97,15 @@ describe("askAboutLecture", () => {
       question: {
         id: SAVED_QUESTION.id,
         lectureId: LECTURE.id,
+        followUpOf: null,
         text: "What are stomata?",
         contextLine: null,
         citedLine: { id: pores.id, startMs: 40_000, text: "Leaves have tiny pores called stomata." },
         answer: "Stomata are tiny pores on a leaf.",
+        abstainReason: null,
         status: "answered",
         sharedWithClass: false,
+        teacherReply: null,
         createdAt: SAVED_QUESTION.createdAt,
       },
     });
@@ -117,6 +120,7 @@ describe("askAboutLecture", () => {
       heardText: "what are stomata",
       finalText: "What are stomata?",
       answer: "Stomata are tiny pores on a leaf.",
+      abstainReason: null,
       contextLineId: null,
       citedLineId: pores.id,
     });
@@ -312,12 +316,15 @@ describe("askAboutLecture", () => {
     const existing: MyQuestion = {
       id: "55555555-5555-4555-8555-555555555555",
       lectureId: LECTURE.id,
+      followUpOf: null,
       text: "What are stomata?",
       contextLine: null,
       citedLine: null,
       answer: NOT_IN_THIS_LECTURE_EN,
+      abstainReason: "no_match",
       status: "answered",
       sharedWithClass: false,
+      teacherReply: null,
       createdAt: "2026-11-28T09:59:59.000Z",
     };
     fake.findMyQuestionByRequest.mockResolvedValue(existing);

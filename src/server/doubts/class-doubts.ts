@@ -3,7 +3,7 @@ import { and, desc, eq, exists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ClassDoubt } from "@/contracts/student";
 import { getDb } from "@/db/client";
-import { doubtVotes, doubts, lectures, memberships, questions, transcriptLines } from "@/db/schema";
+import { doubtVotes, doubts, lectures, memberships, transcriptLines } from "@/db/schema";
 
 const CLASS_DOUBT_LIMIT = 100;
 
@@ -22,26 +22,31 @@ function selectClassDoubtsFor(viewerId: string) {
     .select({
       id: doubts.id,
       text: doubts.text,
-      answer: questions.answer,
       citedLine: { id: transcriptLines.id, startMs: transcriptLines.startMs, text: transcriptLines.text },
       voteCount,
       votedByMe: sql<boolean>`${votedByViewer}`,
       postedByMe: sql<boolean>`${doubts.authorId} = ${viewerId}`,
       cleared: sql<boolean>`${doubts.clearedAt} is not null`,
+      teacherReply: doubts.teacherReply,
+      teacherRepliedAt: doubts.teacherRepliedAt,
       createdAt: doubts.createdAt,
     })
     .from(doubts)
-    .leftJoin(questions, eq(questions.id, doubts.questionId))
     .leftJoin(transcriptLines, eq(transcriptLines.id, doubts.citedLineId))
     .leftJoin(doubtVotes, eq(doubtVotes.doubtId, doubts.id))
-    .groupBy(doubts.id, questions.id, transcriptLines.id)
+    .groupBy(doubts.id, transcriptLines.id)
     .$dynamic();
 }
 
 type ClassDoubtRow = Awaited<ReturnType<typeof selectClassDoubtsFor>>[number];
 
-function toClassDoubt(row: ClassDoubtRow): ClassDoubt {
-  return { ...row, createdAt: row.createdAt.toISOString() };
+function toClassDoubt({ teacherReply, teacherRepliedAt, createdAt, ...row }: ClassDoubtRow): ClassDoubt {
+  return {
+    ...row,
+    teacherReply:
+      teacherReply === null || teacherRepliedAt === null ? null : { text: teacherReply, repliedAt: teacherRepliedAt.toISOString() },
+    createdAt: createdAt.toISOString(),
+  };
 }
 
 /** Most votes first, then newest. */

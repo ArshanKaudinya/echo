@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import type { AudioChunk } from "@/contracts/student";
+import type { AudioChunk } from "@/contracts/lines";
 import { useToast } from "@/components/ui/toast";
 import { useMessages } from "@/i18n/i18n-provider";
 import { nextAudioStatus, type AudioEvent } from "./audio-status";

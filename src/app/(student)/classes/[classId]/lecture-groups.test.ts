@@ -13,6 +13,7 @@ function lecture(id: string, publishedAt: string): StudentLectureSummary {
     publishedAt,
     durationMs: 2_400_000,
     positionMs: null,
+    listenedMs: 0,
   };
 }
 

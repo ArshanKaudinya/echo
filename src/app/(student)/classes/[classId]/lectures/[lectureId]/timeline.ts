@@ -1,4 +1,4 @@
-import type { AudioChunk } from "@/contracts/student";
+import type { AudioChunk } from "@/contracts/lines";
 
 /** A point inside one chunk: which chunk, and how far into its file. */
 export type ChunkPosition = { index: number; offsetMs: number };

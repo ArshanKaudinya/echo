@@ -50,7 +50,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -76,7 +76,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -95,7 +95,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -111,7 +111,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="recording" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -126,7 +126,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -151,7 +151,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -165,7 +165,7 @@ describe("UnsharedLectureBanner", () => {
 
   it("says how many parts lack a transcript and retries captions from the stored audio", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(async () => Response.json({ coverage: { parts: 3, captionedParts: 3 } }));
+    const fetchMock = vi.fn(async () => Response.json({ coverage: { expectedParts: 3, receivedParts: 3, captionedParts: 3, silentParts: 0, failedParts: 0, missingPositions: [] } }));
     vi.stubGlobal("fetch", fetchMock);
     render(
       <ToastProvider>
@@ -174,7 +174,7 @@ describe("UnsharedLectureBanner", () => {
           lectureId={LECTURE_ID}
           status="draft"
           classLabel="Class 7-B"
-          coverage={{ parts: 3, captionedParts: 1 }}
+          coverage={{ expectedParts: 3, receivedParts: 3, captionedParts: 1, silentParts: 0, failedParts: 2, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -194,7 +194,7 @@ describe("UnsharedLectureBanner", () => {
           lectureId={LECTURE_ID}
           status="draft"
           classLabel="Class 7-B"
-          coverage={{ parts: 0, captionedParts: 0 }}
+          coverage={{ expectedParts: 0, receivedParts: 0, captionedParts: 0, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );
@@ -214,7 +214,7 @@ describe("UnsharedLectureBanner", () => {
     render(
       <ToastProvider>
         <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
-          coverage={{ parts: 2, captionedParts: 2 }}
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 2, silentParts: 0, failedParts: 0, missingPositions: [] }}
         />
       </ToastProvider>,
     );

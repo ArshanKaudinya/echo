@@ -248,12 +248,13 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/unpublish agai
           heardText: "",
           text: "Why are leaves green?",
           contextLineId: null,
+          followUpOf: null,
         }),
       }),
       lectureParams(lectureId),
     );
     const progress = await saveProgress(
-      new Request("http://echo.test", { method: "POST", body: JSON.stringify({ positionMs: 10_000 }) }),
+      new Request("http://echo.test", { method: "POST", body: JSON.stringify({ positionMs: 10_000, listenedDeltaMs: 0 }) }),
       lectureParams(lectureId),
     );
     const rated = await rateAnswer(

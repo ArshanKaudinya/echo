@@ -13,6 +13,7 @@ function lecture(id: string, positionMs: number | null, durationMs = 1_000_000):
     publishedAt: "2026-11-20T04:00:00.000Z",
     durationMs,
     positionMs,
+    listenedMs: 0,
   };
 }
 

@@ -49,20 +49,39 @@ describe.skipIf(!testDatabaseUrl)("lecture progress against a real database", ()
 
   it("inserts the first position and overwrites it with the next, moving updated_at forward", async () => {
     const { studentId, lectureId } = await createStudentAndLecture();
-    await saveProgress(studentId, lectureId, 15_000);
+    await saveProgress(studentId, lectureId, { positionMs: 15_000, listenedDeltaMs: 0 }, 120_000);
     const [first] = await readProgress(studentId, lectureId);
     await getDb()
       .update(lectureProgress)
       .set({ updatedAt: new Date("2026-01-01T00:00:00Z") })
       .where(and(eq(lectureProgress.userId, studentId), eq(lectureProgress.lectureId, lectureId)));
 
-    await saveProgress(studentId, lectureId, 90_000);
+    await saveProgress(studentId, lectureId, { positionMs: 90_000, listenedDeltaMs: 0 }, 120_000);
     const rows = await readProgress(studentId, lectureId);
 
     expect(first?.positionMs).toBe(15_000);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.positionMs).toBe(90_000);
     expect(rows[0]?.updatedAt.getTime()).toBeGreaterThan(new Date("2026-01-01T00:00:00Z").getTime());
+  });
+
+  it("adds each save's listened time, never past the lecture's length", async () => {
+    const { studentId, lectureId } = await createStudentAndLecture();
+
+    await saveProgress(studentId, lectureId, { positionMs: 30_000, listenedDeltaMs: 30_000 }, 100_000);
+    await saveProgress(studentId, lectureId, { positionMs: 60_000, listenedDeltaMs: 30_000 }, 100_000);
+    const [afterTwoSaves] = await getDb()
+      .select({ listenedMs: lectureProgress.listenedMs })
+      .from(lectureProgress)
+      .where(and(eq(lectureProgress.userId, studentId), eq(lectureProgress.lectureId, lectureId)));
+    await saveProgress(studentId, lectureId, { positionMs: 100_000, listenedDeltaMs: 50_000 }, 100_000);
+    const [capped] = await getDb()
+      .select({ listenedMs: lectureProgress.listenedMs })
+      .from(lectureProgress)
+      .where(and(eq(lectureProgress.userId, studentId), eq(lectureProgress.lectureId, lectureId)));
+
+    expect(afterTwoSaves?.listenedMs).toBe(60_000);
+    expect(capped?.listenedMs).toBe(100_000);
   });
 
   it("marks an unopened lecture opened at position 0", async () => {
@@ -75,7 +94,7 @@ describe.skipIf(!testDatabaseUrl)("lecture progress against a real database", ()
 
   it("keeps a saved position when the lecture is opened again", async () => {
     const { studentId, lectureId } = await createStudentAndLecture();
-    await saveProgress(studentId, lectureId, 42_000);
+    await saveProgress(studentId, lectureId, { positionMs: 42_000, listenedDeltaMs: 0 }, 120_000);
 
     await markOpened(studentId, lectureId);
 

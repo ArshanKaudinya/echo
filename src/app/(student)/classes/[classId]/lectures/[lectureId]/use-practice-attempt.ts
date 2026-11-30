@@ -44,7 +44,8 @@ export function usePracticeAttempt({ lectureId, practice }: { lectureId: string;
   return {
     practice: reply?.replaces === practice ? reply.practice : practice,
     pendingRequest: isPending ? requested : null,
-    submitResponse: (response: string, onSaved: () => void) => send({ response }, "response", onSaved),
-    rate: (selfAssessment: PracticeSelfAssessment) => send({ selfAssessment }, selfAssessment),
+    submitResponse: (response: string, onSaved: () => void) =>
+      send({ revision: practice.revision, response }, "response", onSaved),
+    rate: (selfAssessment: PracticeSelfAssessment) => send({ revision: practice.revision, selfAssessment }, selfAssessment),
   };
 }

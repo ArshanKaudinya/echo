@@ -72,7 +72,7 @@ function takeUnsaved(position: PositionStore, saved: RefObject<SavedProgress>): 
   const positionMs = Math.round(position.getPositionMs());
   if (!saved.current.heardSince || positionMs === saved.current.positionMs) return null;
   saved.current.heardSince = false;
-  return { positionMs };
+  return { positionMs, listenedDeltaMs: 0 };
 }
 
 function sendUnsavedByBeacon(lectureId: string, position: PositionStore, saved: RefObject<SavedProgress>) {

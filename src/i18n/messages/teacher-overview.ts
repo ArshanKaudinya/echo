@@ -2,7 +2,7 @@ import type { Catalog } from "../catalog";
 
 const en = {
   asksChartHeading: "Questions by minute",
-  asksChartNote: "Questions students asked about each minute. Bars are smoothed across neighbouring minutes.",
+  asksChartNote: "Questions students asked about each minute.",
   asksTableMinute: "Minute",
   asksTableCount: "Questions asked",
   minuteRange: (start: number) => `Minute ${start}–${start + 1}`,
@@ -22,7 +22,7 @@ export const teacherOverviewMessages: Catalog<typeof en> = {
   en,
   hi: {
     asksChartHeading: "हर मिनट के सवाल",
-    asksChartNote: "लेक्चर के हर मिनट पर छात्रों ने कितने सवाल पूछे। बार में आस-पास के मिनट भी थोड़े जोड़े गए हैं।",
+    asksChartNote: "लेक्चर के हर मिनट पर छात्रों ने कितने सवाल पूछे।",
     asksTableMinute: "मिनट",
     asksTableCount: "पूछे गए सवाल",
     minuteRange: (start: number) => `मिनट ${start}–${start + 1}`,

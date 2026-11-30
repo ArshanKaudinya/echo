@@ -81,11 +81,12 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     const asha = await joinedStudent(classId, "Asha");
     actAs(asha);
 
-    const response = await post(lectureId, { response: "  It shifts left  " });
+    const response = await post(lectureId, { revision: 1, response: "  It shifts left  " });
 
     expect(response.status).toBe(200);
     expect(PracticeAttemptResponse.parse(await response.json())).toEqual({
       practice: {
+        revision: 1,
         question: "Does adding pressure shift N2O4 ⇌ 2NO2?",
         myAttempt: { response: "It shifts left", selfAssessment: null },
         answer: "Left: fewer moles of gas.",
@@ -102,9 +103,9 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
     const asha = await joinedStudent(classId, "Asha");
     actAs(asha);
-    await post(lectureId, { response: "It shifts right" });
+    await post(lectureId, { revision: 1, response: "It shifts right" });
 
-    const rated = await post(lectureId, { selfAssessment: "not_yet" });
+    const rated = await post(lectureId, { revision: 1, selfAssessment: "not_yet" });
 
     expect(rated.status).toBe(200);
     expect(PracticeAttemptResponse.parse(await rated.json()).practice.myAttempt).toEqual({
@@ -112,9 +113,10 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
       selfAssessment: "not_yet",
     });
 
-    const retried = await post(lectureId, { response: "It shifts left" });
+    const retried = await post(lectureId, { revision: 1, response: "It shifts left" });
 
     expect(PracticeAttemptResponse.parse(await retried.json()).practice).toEqual({
+      revision: 1,
       question: "Does adding pressure shift N2O4 ⇌ 2NO2?",
       myAttempt: { response: "It shifts left", selfAssessment: null },
       answer: "Left: fewer moles of gas.",
@@ -131,10 +133,10 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     const asha = await joinedStudent(classId, "Asha");
     const ravi = await joinedStudent(classId, "Ravi");
     actAs(asha);
-    await post(lectureId, { response: "Left" });
+    await post(lectureId, { revision: 1, response: "Left" });
     actAs(ravi);
 
-    await post(lectureId, { response: "Right" });
+    await post(lectureId, { revision: 1, response: "Right" });
 
     const attempts = await getDb()
       .select({ response: practiceAttempts.response })
@@ -149,7 +151,20 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
     actAs(await joinedStudent(classId, "Asha"));
 
-    const response = await post(lectureId, { selfAssessment: "got_it" });
+    const response = await post(lectureId, { revision: 1, selfAssessment: "got_it" });
+
+    expect(response.status).toBe(409);
+    expect(JSON.stringify(await response.json())).not.toContain("fewer moles");
+    expect(await storedAttempts(lectureId)).toEqual([]);
+  });
+
+  it("refuses a try at a revision the teacher has replaced with 409", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
+    actAs(await joinedStudent(classId, "Asha"));
+
+    const response = await post(lectureId, { revision: 2, response: "It shifts left" });
 
     expect(response.status).toBe(409);
     expect(JSON.stringify(await response.json())).not.toContain("fewer moles");
@@ -161,8 +176,8 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     const { classId, lectureId } = await lectureOf(teacher, "published");
     actAs(await joinedStudent(classId, "Asha"));
 
-    expect((await post(lectureId, { response: "Left" })).status).toBe(404);
-    expect((await post(lectureId, { selfAssessment: "got_it" })).status).toBe(404);
+    expect((await post(lectureId, { revision: 1, response: "Left" })).status).toBe(404);
+    expect((await post(lectureId, { revision: 1, selfAssessment: "got_it" })).status).toBe(404);
     expect(await storedAttempts(lectureId)).toEqual([]);
   });
 
@@ -172,7 +187,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
     actAs(await createUser("Outsider", "student"));
 
-    const response = await post(lectureId, { response: "Left" });
+    const response = await post(lectureId, { revision: 1, response: "Left" });
 
     expect(response.status).toBe(404);
     expect(JSON.stringify(await response.json())).not.toContain("fewer moles");
@@ -185,7 +200,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
     actAs(await joinedStudent(classId, "Asha"));
 
-    expect((await post(lectureId, { response: "Left" })).status).toBe(404);
+    expect((await post(lectureId, { revision: 1, response: "Left" })).status).toBe(404);
     expect(await storedAttempts(lectureId)).toEqual([]);
   });
 
@@ -195,14 +210,14 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
 
     actAs(teacher);
-    expect((await post(lectureId, { response: "Left" })).status).toBe(403);
+    expect((await post(lectureId, { revision: 1, response: "Left" })).status).toBe(403);
 
     actAs(await joinedStudent(classId, "Asha"));
-    expect((await post(lectureId, { response: "   " })).status).toBe(400);
-    expect((await post(lectureId, { selfAssessment: "maybe" })).status).toBe(400);
-    expect((await post("not-an-id", { response: "Left" })).status).toBe(404);
+    expect((await post(lectureId, { revision: 1, response: "   " })).status).toBe(400);
+    expect((await post(lectureId, { revision: 1, selfAssessment: "maybe" })).status).toBe(400);
+    expect((await post("not-an-id", { revision: 1, response: "Left" })).status).toBe(404);
 
     vi.mocked(getSession).mockResolvedValue(null);
-    expect((await post(lectureId, { response: "Left" })).status).toBe(401);
+    expect((await post(lectureId, { revision: 1, response: "Left" })).status).toBe(401);
   });
 });

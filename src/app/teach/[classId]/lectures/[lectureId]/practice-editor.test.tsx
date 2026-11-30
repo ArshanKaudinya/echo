@@ -41,7 +41,7 @@ describe("PracticeEditor", () => {
     expect(callApi).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/practice`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." }),
+      body: JSON.stringify({ question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles.", change: "wording" }),
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(screen.queryByRole("textbox", { name: "Question" })).toBeNull();
@@ -70,6 +70,7 @@ describe("PracticeEditor", () => {
         <PracticeSummary
           summary={{
             practice: { question: "Does pressure shift it?", answer: "Left." },
+            revision: 1,
             triedCount: 12,
             gotItCount: 8,
             partlyCount: 3,
@@ -93,6 +94,7 @@ describe("PracticeEditor", () => {
     expect(JSON.parse(String(callApi.mock.calls[0]![1].body))).toEqual({
       question: "Does adding pressure shift it?",
       answer: "Left.",
+      change: "wording",
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
@@ -137,6 +139,7 @@ describe("PracticeSummary", () => {
       <PracticeSummary
         summary={{
           practice: { question: "Does pressure shift it?", answer: "Left." },
+          revision: 1,
           triedCount: 0,
           gotItCount: 0,
           partlyCount: 0,

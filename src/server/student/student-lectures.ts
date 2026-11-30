@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { StudentLectureSummary } from "@/contracts/student";
 import { getDb } from "@/db/client";
 import { classes, lectureProgress, lectures, memberships, users } from "@/db/schema";
@@ -19,6 +19,7 @@ function selectStudentLectures(studentId: string, filter?: SQL) {
       publishedAt: lectures.publishedAt,
       durationMs: lectureDurationMsSql(lectures.id),
       positionMs: lectureProgress.positionMs,
+      listenedMs: sql<number>`coalesce(${lectureProgress.listenedMs}, 0)`,
     })
     .from(lectures)
     .innerJoin(classes, eq(classes.id, lectures.classId))

@@ -95,23 +95,25 @@ describe.skipIf(!testDatabaseUrl)("getLectureOverview against a real database", 
     expect(await getLectureOverview(crypto.randomUUID())).toBeNull();
   });
 
-  it("counts members, and as listeners only members who have played some of it", async () => {
+  it("counts members, and as started replays only members who have actually played some of it", async () => {
     const { classId, lectureId } = await lectureWithLines([{ startMs: 0, endMs: 5_000, text: "Plants make food." }]);
     const played = await joinedStudent(classId, "Asha");
     const openedOnly = await joinedStudent(classId, "Ravi");
+    const seekedOnly = await joinedStudent(classId, "Dev");
     await joinedStudent(classId, "Meera");
     const leftTheClass = await createUser("Kabir", "student");
     await getDb()
       .insert(lectureProgress)
       .values([
-        { lectureId, userId: played, positionMs: 42_000 },
-        { lectureId, userId: openedOnly, positionMs: 0 },
-        { lectureId, userId: leftTheClass, positionMs: 90_000 },
+        { lectureId, userId: played, positionMs: 42_000, listenedMs: 42_000 },
+        { lectureId, userId: openedOnly, positionMs: 0, listenedMs: 0 },
+        { lectureId, userId: seekedOnly, positionMs: 60_000, listenedMs: 0 },
+        { lectureId, userId: leftTheClass, positionMs: 90_000, listenedMs: 90_000 },
       ]);
 
     const overview = await getLectureOverview(lectureId);
 
-    expect(overview).toMatchObject({ memberCount: 3, listenedCount: 1 });
+    expect(overview).toMatchObject({ memberCount: 4, startedReplayCount: 1 });
   });
 
   it("gives every line its ask count and picks the most asked lines, earlier first on a tie", async () => {
@@ -144,7 +146,7 @@ describe.skipIf(!testDatabaseUrl)("getLectureOverview against a real database", 
       "Sugar is stored.",
       "Chlorophyll is green.",
     ]);
-    expect(overview!.stuckByMinute).toHaveLength(3);
+    expect(overview!.asksByMinute).toEqual([1, 4, 2]);
   });
 
   it("leaves out top moments nobody asked about", async () => {
@@ -153,7 +155,7 @@ describe.skipIf(!testDatabaseUrl)("getLectureOverview against a real database", 
     const overview = await getLectureOverview(lectureId);
 
     expect(overview!.topMoments).toEqual([]);
-    expect(overview!.stuckByMinute).toEqual([0, 0, 0]);
+    expect(overview!.asksByMinute).toEqual([0, 0, 0]);
   });
 
   it("carries no student field or student value anywhere", async () => {

@@ -14,12 +14,15 @@ const chlorophyllLine: LineRef = {
 function question(overrides: Partial<MyQuestion> & Pick<MyQuestion, "id">): MyQuestion {
   return {
     lectureId: LECTURE_ID,
+    followUpOf: null,
     text: "Why do leaves need sunlight?",
     contextLine: null,
     citedLine: null,
     answer: "Sunlight is the energy that joins water and carbon dioxide.",
+    abstainReason: "no_match",
     status: "answered",
     sharedWithClass: false,
+    teacherReply: null,
     createdAt: "2026-11-10T09:00:00.000Z",
     ...overrides,
   };
@@ -28,7 +31,7 @@ function question(overrides: Partial<MyQuestion> & Pick<MyQuestion, "id">): MyQu
 function classDoubt(overrides: Partial<ClassDoubt> & Pick<ClassDoubt, "id">): ClassDoubt {
   return {
     text: "What is an autotroph?",
-    answer: null,
+    teacherReply: null,
     citedLine: null,
     voteCount: 3,
     votedByMe: false,

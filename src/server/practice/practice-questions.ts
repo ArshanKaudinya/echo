@@ -1,12 +1,12 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { PracticeSelfAssessment } from "@/contracts/enums";
-import type { PracticeQuestion, TeacherPracticeSummary } from "@/contracts/teacher";
+import type { PracticePutResponse, PracticeQuestion, TeacherPracticeSummary } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { practiceAttempts, practiceQuestions } from "@/db/schema";
 
-/** The caller has checked that the viewer teaches the lecture's class. Editing keeps the students' tries. */
-export async function savePracticeQuestion(lectureId: string, practice: PracticeQuestion): Promise<PracticeQuestion> {
+/** The caller has checked that the viewer teaches the lecture's class. Editing keeps the revision and its tries. */
+export async function savePracticeQuestion(lectureId: string, practice: PracticeQuestion): Promise<PracticePutResponse> {
   const [row] = await getDb()
     .insert(practiceQuestions)
     .values({ lectureId, question: practice.question, answer: practice.answer })
@@ -14,9 +14,13 @@ export async function savePracticeQuestion(lectureId: string, practice: Practice
       target: practiceQuestions.lectureId,
       set: { question: practice.question, answer: practice.answer, updatedAt: new Date() },
     })
-    .returning({ question: practiceQuestions.question, answer: practiceQuestions.answer });
+    .returning({
+      question: practiceQuestions.question,
+      answer: practiceQuestions.answer,
+      revision: practiceQuestions.revision,
+    });
   if (!row) throw new Error(`Saving the practice question of lecture ${lectureId} returned no row.`);
-  return row;
+  return { practice: { question: row.question, answer: row.answer }, revision: row.revision };
 }
 
 /**
@@ -34,11 +38,11 @@ function countRated(selfAssessment: PracticeSelfAssessment) {
   return sql<number>`count(*) filter (where ${practiceAttempts.selfAssessment} = ${selfAssessment})::int`;
 }
 
-/** Counts only, never who. The caller has checked that the viewer teaches the lecture's class. */
+/** Counts tries at the current revision only, never who. The caller has checked that the viewer teaches the class. */
 export async function getTeacherPracticeSummary(lectureId: string): Promise<TeacherPracticeSummary> {
-  const [[practice], [counts]] = await Promise.all([
+  const [[current], [counts]] = await Promise.all([
     getDb()
-      .select({ question: practiceQuestions.question, answer: practiceQuestions.answer })
+      .select({ question: practiceQuestions.question, answer: practiceQuestions.answer, revision: practiceQuestions.revision })
       .from(practiceQuestions)
       .where(eq(practiceQuestions.lectureId, lectureId)),
     getDb()
@@ -49,8 +53,19 @@ export async function getTeacherPracticeSummary(lectureId: string): Promise<Teac
         notYetCount: countRated("not_yet"),
       })
       .from(practiceAttempts)
+      .innerJoin(
+        practiceQuestions,
+        and(
+          eq(practiceQuestions.lectureId, practiceAttempts.lectureId),
+          eq(practiceQuestions.revision, practiceAttempts.revision),
+        ),
+      )
       .where(eq(practiceAttempts.lectureId, lectureId)),
   ]);
   if (!counts) throw new Error(`Counting practice tries of lecture ${lectureId} returned no row.`);
-  return { practice: practice ?? null, ...counts };
+  return {
+    practice: current ? { question: current.question, answer: current.answer } : null,
+    revision: current?.revision ?? null,
+    ...counts,
+  };
 }

@@ -1,5 +1,5 @@
 import { Id } from "@/contracts/common";
-import { PracticeQuestion, type PracticePutResponse } from "@/contracts/teacher";
+import { PracticePutRequest, type PracticePutResponse } from "@/contracts/teacher";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
 import { failureResponse } from "@/server/http/route-failure";
@@ -18,7 +18,7 @@ export async function PUT(request: Request, { params }: PracticeContext) {
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
-  const body = PracticeQuestion.safeParse(await request.json().catch(() => null));
+  const body = PracticePutRequest.safeParse(await request.json().catch(() => null));
   if (!body.success) {
     return apiError(400, "invalid_request", "Write a question of up to 1,000 characters and an answer of up to 2,000.");
   }
@@ -26,8 +26,8 @@ export async function PUT(request: Request, { params }: PracticeContext) {
   try {
     const lecture = await findLecture(lectureId, user);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
-    const practice = await savePracticeQuestion(lecture.id, body.data);
-    return Response.json({ practice } satisfies PracticePutResponse);
+    const saved = await savePracticeQuestion(lecture.id, { question: body.data.question, answer: body.data.answer });
+    return Response.json(saved satisfies PracticePutResponse);
   } catch (error) {
     return failureResponse("practice", error);
   }
