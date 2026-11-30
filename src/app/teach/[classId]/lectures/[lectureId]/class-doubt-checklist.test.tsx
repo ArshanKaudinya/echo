@@ -209,6 +209,28 @@ describe("ClassDoubtChecklist", () => {
     expect(within(screen.getByRole("status")).getByText("Doubt hidden from the class.")).toBeDefined();
   });
 
+  it("warns that hiding a doubt the teacher replied to deletes the reply too", async () => {
+    const user = userEvent.setup();
+    renderChecklist([
+      {
+        id: "d1",
+        text: "Why do leaves need sunlight?",
+        line: null,
+        voteCount: 2,
+        cleared: false,
+        teacherReply: { text: "Sunlight is the energy.", repliedAt: OLD },
+        createdAt: OLD,
+      },
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Hide from class" }));
+
+    const sheet = screen.getByRole("dialog", { name: "Hide this doubt from the class?" });
+    expect(
+      within(sheet).getByText("Your reply is deleted with it, so the student who asked won’t see it either."),
+    ).toBeDefined();
+  });
+
   it("marks a doubt from the last day as new, until it is discussed", () => {
     renderChecklist([
       { id: "d1", text: "Why is the leaf green?", line: null, voteCount: 2, cleared: false, teacherReply: null, createdAt: new Date().toISOString() },

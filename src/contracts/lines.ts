@@ -20,7 +20,8 @@ export type LineRef = z.infer<typeof LineRef>;
 
 /**
  * How often students asked about a line: each question about the lecture counts once, at its context line when it has
- * one, otherwise at its cited line. Students and teachers see the same numbers.
+ * one, otherwise at its cited line; a follow-up asking for a simpler explanation doesn't count again. Students and
+ * teachers see the same numbers.
  */
 export const LineAskCount = z.number().int().nonnegative();
 

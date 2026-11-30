@@ -6,7 +6,7 @@ import { qualifiedColumn } from "@/db/qualified-column";
 import { lectures, questions } from "@/db/schema";
 import { lectureDurationMsSql } from "@/server/lectures/lecture-duration";
 
-const questionCount = sql<number>`(select count(*) from ${questions} where ${questions.lectureId} = ${qualifiedColumn(lectures.id)})::int`;
+const questionCount = sql<number>`(select count(*) from ${questions} where ${questions.lectureId} = ${qualifiedColumn(lectures.id)} and ${questions.parentQuestionId} is null)::int`;
 
 export function selectTeacherLectureSummaries() {
   return getDb()

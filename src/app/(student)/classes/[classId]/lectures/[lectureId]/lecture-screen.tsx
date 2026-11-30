@@ -1,10 +1,18 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { HEAR_LEAD_IN_MS, type AnswerLanguage, type TextSize } from "@/contracts/enums";
+import {
+  HEAR_LEAD_IN_MS,
+  type AnswerLanguage,
+  type TextSize,
+} from "@/contracts/enums";
 import type { LineRef } from "@/contracts/lines";
 import { QuestionText } from "@/contracts/questions";
-import type { MyQuestion, StudentLectureSummary, StudentLectureView } from "@/contracts/student";
+import type {
+  MyQuestion,
+  StudentLectureSummary,
+  StudentLectureView,
+} from "@/contracts/student";
 import { cx } from "@/components/ui/cx";
 import { EmptyHint } from "@/components/ui/empty-hint";
 import { useMessages } from "@/i18n/i18n-provider";
@@ -17,7 +25,13 @@ import type { DoubtActions } from "./doubt-subject";
 import { latestOf } from "./doubt-thread";
 import { DoubtsPanel, type DoubtsPanelTab } from "./doubts-panel";
 import { LectureHeader } from "./lecture-header";
-import { selectedSubject, withOutcome, type DoubtSelection, type RecordedOutcomes } from "./lecture-selection";
+import {
+  selectedSubject,
+  withOutcome,
+  withoutCaughtUpOutcomes,
+  type DoubtSelection,
+  type RecordedOutcomes,
+} from "./lecture-selection";
 import { NotebookTranscript } from "./notebook-transcript";
 import { PlayerBar } from "./player-bar";
 import { PracticeCard } from "./practice-card";
@@ -74,10 +88,17 @@ export function LectureScreen({
   initialDoubtId,
 }: LectureScreenProps) {
   const { lecture, askCounts, audio, classDoubts } = view;
-  const { lecture: t, transcript: transcriptCopy, doubts: doubtsCopy } = useMessages();
+  const {
+    lecture: t,
+    transcript: transcriptCopy,
+    doubts: doubtsCopy,
+  } = useMessages();
   /** A published transcript never changes; keeping the first copy stops each refresh from re-rendering every line. */
   const [lines] = useState(view.lines);
-  const { audioProps, ...player } = useLecturePlayer({ chunks: audio, initialPositionMs });
+  const { audioProps, ...player } = useLecturePlayer({
+    chunks: audio,
+    initialPositionMs,
+  });
   const { controls } = player;
   const askFlow = useAskFlow({ lectureId: lecture.id, onShow: showAsk });
   const practice = usePracticeState({
@@ -98,17 +119,37 @@ export function LectureScreen({
   const [classDoubtsSheetOpen, setClassDoubtsSheetOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<DoubtsPanelTab>("ask");
   const [outcomes, setOutcomes] = useState<RecordedOutcomes>({});
-  const usesSheets = useSyncExternalStore(subscribeToLayout, readUsesSheets, serverUsesSheets);
+  const [outcomesCheckedAgainst, setOutcomesCheckedAgainst] = useState(
+    view.myQuestions,
+  );
+  if (outcomesCheckedAgainst !== view.myQuestions) {
+    setOutcomesCheckedAgainst(view.myQuestions);
+    setOutcomes((recorded) =>
+      withoutCaughtUpOutcomes(recorded, view.myQuestions),
+    );
+  }
+  const usesSheets = useSyncExternalStore(
+    subscribeToLayout,
+    readUsesSheets,
+    serverUsesSheets,
+  );
 
   useSpaceToToggle(controls);
   useProgressSaver({ lectureId: lecture.id, player });
 
-  const subject = selectedSubject(selection, { active: askFlow.active, myQuestions: view.myQuestions, classDoubts, outcomes });
+  const subject = selectedSubject(selection, {
+    active: askFlow.active,
+    myQuestions: view.myQuestions,
+    classDoubts,
+    outcomes,
+  });
   const hasAudio = audio.length > 0;
 
   function lineRef(lineId: string): LineRef | null {
     const line = lines.find((candidate) => candidate.id === lineId);
-    return line ? { id: line.id, startMs: line.startMs, text: line.text } : null;
+    return line
+      ? { id: line.id, startMs: line.startMs, text: line.text }
+      : null;
   }
 
   function tapLine(lineId: string) {
@@ -175,14 +216,21 @@ export function LectureScreen({
   /** On phones the sheet steps aside so the line can be heard; "Back to answer" brings it back. */
   const doubtActions: DoubtActions = {
     onHear: (line) => {
-      const endMs = lines.find((candidate) => candidate.id === line.id)?.endMs ?? line.startMs;
+      const endMs =
+        lines.find((candidate) => candidate.id === line.id)?.endMs ??
+        line.startMs;
       controls.playRange(Math.max(0, line.startMs - HEAR_LEAD_IN_MS), endMs);
       setDoubtSheetOpen(false);
     },
-    onOutcome: (question: MyQuestion) => setOutcomes((recorded) => ({ ...recorded, [question.id]: question })),
+    onOutcome: (question: MyQuestion) =>
+      setOutcomes((recorded) => ({ ...recorded, [question.id]: question })),
     onAskSimpler: (thread) => {
-      const text = doubtsCopy.simplerQuestion(thread.root.text).slice(0, QuestionText.maxLength ?? undefined);
-      void askFlow.ask(text, thread.root.contextLine, { followUpOf: latestOf(thread).id });
+      const text = doubtsCopy
+        .simplerQuestion(thread.root.text)
+        .slice(0, QuestionText.maxLength ?? undefined);
+      void askFlow.ask(text, thread.root.contextLine, {
+        followUpOf: latestOf(thread).id,
+      });
     },
     onAskAgain: (question) => {
       setContextLine(question.contextLine ?? question.citedLine);
@@ -192,7 +240,11 @@ export function LectureScreen({
   };
 
   const practiceCard = practice && (
-    <PracticeCard id={practiceId} state={practice} onAsk={(text) => void askFlow.ask(text, null)} />
+    <PracticeCard
+      id={practiceId}
+      state={practice}
+      onAsk={(text) => void askFlow.ask(text, null)}
+    />
   );
   const practiceUnderTranscript = usesSheets && practiceCard && (
     <div className="px-4 pb-10 sm:px-8">{practiceCard}</div>
@@ -200,7 +252,12 @@ export function LectureScreen({
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_380px]">
-      <LectureList lectures={lectures} selectedId={lecture.id} showContinue={false} className="hidden lg:flex" />
+      <LectureList
+        lectures={lectures}
+        selectedId={lecture.id}
+        showContinue={false}
+        className="hidden lg:flex"
+      />
       <div className="flex min-h-0 flex-col">
         <LectureHeader lecture={lecture} />
         <StartHere
@@ -217,7 +274,9 @@ export function LectureScreen({
                 onClick={skipToControls}
                 className="sr-only rounded-pill bg-ink text-14 font-semibold text-canvas no-underline focus:not-sr-only focus:mt-2 focus:ml-4 focus:inline-flex focus:px-4 focus:py-2.5"
               >
-                {hasAudio ? transcriptCopy.skipToPlayer : transcriptCopy.skipToAsk}
+                {hasAudio
+                  ? transcriptCopy.skipToPlayer
+                  : transcriptCopy.skipToAsk}
               </a>
             </div>
             <NotebookTranscript
@@ -229,7 +288,11 @@ export function LectureScreen({
               onLineTap={tapLine}
               onPlayFrom={playFrom}
               onAskAbout={askAbout}
-              beforeLines={tapLineHint.shown && <TapLineHint onDismiss={tapLineHint.dismiss} />}
+              beforeLines={
+                tapLineHint.shown && (
+                  <TapLineHint onDismiss={tapLineHint.dismiss} />
+                )
+              }
               afterLines={practiceUnderTranscript}
             />
           </>
@@ -239,7 +302,11 @@ export function LectureScreen({
             {practiceUnderTranscript}
           </div>
         )}
-        <div id={LECTURE_CONTROLS_ID} tabIndex={-1} className="relative flex shrink-0 flex-col -outline-offset-3">
+        <div
+          id={LECTURE_CONTROLS_ID}
+          tabIndex={-1}
+          className="relative flex shrink-0 flex-col -outline-offset-3"
+        >
           <ReplayActions
             inClip={player.state.inClip}
             onKeepListening={controls.keepListening}
@@ -248,7 +315,12 @@ export function LectureScreen({
             onCloseAnswer={closeDoubt}
           />
           {hasAudio && <PlayerBar player={player} />}
-          <div className={cx("xl:hidden", !hasAudio && "border-t border-line bg-surface pt-3")}>
+          <div
+            className={cx(
+              "xl:hidden",
+              !hasAudio && "border-t border-line bg-surface pt-3",
+            )}
+          >
             <AskBar
               classId={lecture.classId}
               contextLine={contextLine}
@@ -265,7 +337,9 @@ export function LectureScreen({
         {hasAudio && <audio {...audioProps} />}
         <DoubtSheet
           open={doubtSheetOpen && usesSheets}
-          onOpenChange={(open) => (open ? setDoubtSheetOpen(true) : closeDoubt())}
+          onOpenChange={(open) =>
+            open ? setDoubtSheetOpen(true) : closeDoubt()
+          }
           subject={subject}
           teacherName={lecture.teacherName}
           textSize={textSize}
@@ -284,7 +358,9 @@ export function LectureScreen({
         teacherName={lecture.teacherName}
         textSize={textSize}
         subject={subject}
-        myQuestions={view.myQuestions.map((question) => withOutcome(question, outcomes))}
+        myQuestions={view.myQuestions.map((question) =>
+          withOutcome(question, outcomes),
+        )}
         classDoubts={classDoubts}
         onSelectMine={(id) => select({ kind: "mine", id })}
         onSelectClassmate={(id) => select({ kind: "classmate", id })}

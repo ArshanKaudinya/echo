@@ -15,7 +15,10 @@ afterEach(() => {
 });
 
 function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 describe("JoinInvitedClassButton", () => {
@@ -26,12 +29,17 @@ describe("JoinInvitedClassButton", () => {
     render(
       <I18nProvider language="en">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
+          <JoinInvitedClassButton
+            code="3XAM8H"
+            destination="/classes/00000000-0000-4000-8000-000000000001"
+          />
         </ToastProvider>
       </I18nProvider>,
     );
 
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join class" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Join class" }),
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -52,17 +60,29 @@ describe("JoinInvitedClassButton", () => {
     render(
       <I18nProvider language="en">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
+          <JoinInvitedClassButton
+            code="3XAM8H"
+            destination="/classes/00000000-0000-4000-8000-000000000001"
+          />
         </ToastProvider>
       </I18nProvider>,
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Join class" }));
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/classes/join", expect.objectContaining({ body: '{"code":"3XAM8H"}' }));
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Joined Science · Class 7-B.");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/classes/join",
+      expect.objectContaining({ body: '{"code":"3XAM8H"}' }),
+    );
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Joined Science · Class 7-B.",
+    );
     await vi.waitFor(
-      () => expect(router.replace).toHaveBeenCalledWith("/classes/00000000-0000-4000-8000-000000000001"),
+      () =>
+        expect(router.replace).toHaveBeenCalledWith(
+          "/classes/00000000-0000-4000-8000-000000000001",
+        ),
       { timeout: 3000 },
     );
   });
@@ -70,19 +90,32 @@ describe("JoinInvitedClassButton", () => {
   it("says so in Hindi when the class was removed after the link was shared", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse(404, { error: { code: "not_found", message: "No class has that code." } })),
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(404, {
+            error: { code: "not_found", message: "No class has that code." },
+          }),
+        ),
     );
     render(
       <I18nProvider language="hi">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
+          <JoinInvitedClassButton
+            code="3XAM8H"
+            destination="/classes/00000000-0000-4000-8000-000000000001"
+          />
         </ToastProvider>
       </I18nProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "क्लास जॉइन करें" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "क्लास जॉइन करें" }),
+    );
 
-    expect((await screen.findByRole("alert")).textContent).toBe("इस कोड की कोई क्लास नहीं है। अपने टीचर से कोड जाँच लें।");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "इस कोड की कोई क्लास नहीं है। अपने टीचर से कोड जाँच लें।",
+    );
     expect(router.replace).not.toHaveBeenCalled();
   });
 

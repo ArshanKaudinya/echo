@@ -136,7 +136,6 @@ export function SignInForm({ nameMaxLength, minPasswordLength, next }: SignInFor
           />
           <button
             type="button"
-            aria-pressed={passwordShown}
             onClick={() => setPasswordShown((shown) => !shown)}
             className="absolute -top-2.75 right-0 h-11 px-1 text-14 font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
           >

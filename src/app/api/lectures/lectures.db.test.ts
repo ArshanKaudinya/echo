@@ -4,7 +4,7 @@ import path from "node:path";
 import { asc, eq, inArray, isNotNull, like, or } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "@/contracts/enums";
-import { GetLectureResponse, LectureResponse } from "@/contracts/lectures";
+import { EndLectureResponse, GetLectureResponse, LectureResponse } from "@/contracts/lectures";
 import { UploadSegmentResponse } from "@/contracts/segments";
 import type { SessionUser } from "@/contracts/session";
 import { getDb, getPool } from "@/db/client";
@@ -495,15 +495,24 @@ describe.skipIf(!testDatabaseUrl)("lecture API against a real database", () => {
     expect(elsewhere.coverage).toMatchObject({ expectedParts: 3, receivedParts: 1, missingPositions: [0, 1] });
   });
 
-  it("refuses an end without the recorded part count, and a publish without the gap answer", async () => {
+  it("lets a page opened before the seal end with no body, counting the parts held, and never publish over a gap", async () => {
     const teacher = await createUser("Mrs Iyer", "teacher");
     const lectureId = await startRecording(teacher, await createClassFor(teacher));
+    transcribesAs("Pressure shifts the equilibrium.");
+    adapters.embeddings.embed.mockResolvedValue({ ok: true, value: [vectorOf(0.5)] });
+    await uploadSegment(uploadRequest({ position: 0, startMs: 0, endMs: 30_000 }), lectureParams(lectureId));
+    await uploadSegment(uploadRequest({ position: 2, startMs: 60_000, endMs: 90_000 }), lectureParams(lectureId));
 
     const ended = await endLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
     const published = await publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
 
-    expect(ended.status).toBe(400);
-    expect(published.status).toBe(400);
+    expect(ended.status).toBe(200);
+    expect(EndLectureResponse.parse(await ended.json()).coverage).toMatchObject({
+      expectedParts: 3,
+      receivedParts: 2,
+      missingPositions: [1],
+    });
+    expect(published.status).toBe(409);
   });
 
   it("refuses to publish a draft with a missing part until the teacher accepts the gap", async () => {

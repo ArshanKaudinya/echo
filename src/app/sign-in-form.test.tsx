@@ -266,20 +266,19 @@ describe("SignInForm", () => {
     expect(router.replace).toHaveBeenCalledWith("/join?code=AB12CD&next=/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d");
   });
 
-  it("shows and hides the password with a toggle button", async () => {
+  it("shows and hides the password with a button named for what it will do", async () => {
     const user = userEvent.setup();
     render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
     const password = screen.getByLabelText("Password");
     await user.type(password, "notebook-42");
 
     const show = screen.getByRole("button", { name: "Show password" });
-    expect(show.getAttribute("aria-pressed")).toBe("false");
+    expect(show.hasAttribute("aria-pressed")).toBe(false);
     expect(password.getAttribute("type")).toBe("password");
 
     await user.click(show);
 
     const hide = screen.getByRole("button", { name: "Hide password" });
-    expect(hide.getAttribute("aria-pressed")).toBe("true");
     expect(password.getAttribute("type")).toBe("text");
     expect((password as HTMLInputElement).value).toBe("notebook-42");
 
@@ -295,6 +294,6 @@ describe("SignInForm", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "पासवर्ड दिखाएँ" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "पासवर्ड दिखाएँ" })).toBeTruthy();
   });
 });

@@ -483,6 +483,25 @@ describe("DoubtCard", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("warns that removing a doubt the teacher replied to removes the reply too", async () => {
+    const user = userEvent.setup();
+    renderCard({
+      kind: "classmate",
+      doubt: classDoubt({
+        postedByMe: true,
+        teacherReply: { text: "Sunlight is the energy.", repliedAt: "2026-11-11T09:00:00.000Z" },
+      }),
+    });
+
+    await user.click(screen.getByRole("button", { name: "Remove from class" }));
+
+    expect(
+      screen.getByText(
+        "Take your doubt out of class doubts? Its votes go too, and it becomes private again. Your teacher’s reply goes with it.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("keeps the shared doubt when the student changes their mind", async () => {
     const user = userEvent.setup();
     renderCard({ kind: "classmate", doubt: classDoubt({ postedByMe: true }) });

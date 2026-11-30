@@ -150,6 +150,37 @@ describe.skipIf(!testDatabaseUrl)("getLectureOverview against a real database", 
     expect(overview!.asksByMinute).toEqual([1, 4, 2]);
   });
 
+  it("counts a request for a simpler explanation as part of the question it follows, not as another ask", async () => {
+    const { classId, lectureId, lineIds } = await lectureWithLines([
+      { startMs: 0, endMs: 20_000, text: "Plants make food." },
+    ]);
+    const [plants] = lineIds;
+    const studentId = await joinedStudent(classId, "Asha");
+    const [first] = await getDb()
+      .insert(questions)
+      .values({ classId, studentId, lectureId, contextLineId: plants!, heardText: "", finalText: "Why green?" })
+      .returning({ id: questions.id });
+    await getDb()
+      .insert(questions)
+      .values(
+        Array.from({ length: 2 }, () => ({
+          classId,
+          studentId,
+          lectureId,
+          contextLineId: plants!,
+          parentQuestionId: first!.id,
+          heardText: "",
+          finalText: "Explain it more simply",
+        })),
+      );
+
+    const overview = await getLectureOverview(lectureId);
+
+    expect(overview!.lecture.askCount).toBe(1);
+    expect(overview!.lines.map((line) => line.askCount)).toEqual([1]);
+    expect(overview!.asksByMinute).toEqual([1, 0, 0]);
+  });
+
   it("leaves out top moments nobody asked about", async () => {
     const { lectureId } = await lectureWithLines([{ startMs: 0, endMs: 5_000, text: "Plants make food." }]);
 

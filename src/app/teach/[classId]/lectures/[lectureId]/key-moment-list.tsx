@@ -7,12 +7,15 @@ import { callApi, jsonRequest } from "@/app/call-api";
 import { formatClock } from "@/app/_shared/format";
 import { MAX_KEY_MOMENTS } from "@/contracts/enums";
 import type { AudioChunk } from "@/contracts/lines";
-import { KeyMomentResponse, type KeyMoment } from "@/contracts/moments";
+import {
+  type KeyMoment,
+  KeyMomentResponse,
+  keyMomentClip,
+} from "@/contracts/moments";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/toast";
 import { useMessages } from "@/i18n/i18n-provider";
-import { keyMomentClip } from "./clip-range";
 import { KeyMomentTitleForm } from "./key-moment-title-form";
 import { ListenButton } from "./listen-button";
 import { useClipPlayer } from "./use-clip-player";
@@ -25,7 +28,11 @@ type KeyMomentListProps = {
 };
 
 /** The moments students start from: title the ones marked while recording, rename, listen or delete. */
-export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps) {
+export function KeyMomentList({
+  lectureId,
+  moments,
+  audio,
+}: KeyMomentListProps) {
   const copy = useMessages().teacherOverview;
   const router = useRouter();
   const showToast = useToast();
@@ -41,7 +48,11 @@ export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps)
     setError(null);
     setDeletingId(momentId);
     startTransition(async () => {
-      const result = await callApi(`/api/lectures/${lectureId}/moments/${momentId}`, { method: "DELETE" }, z.null());
+      const result = await callApi(
+        `/api/lectures/${lectureId}/moments/${momentId}`,
+        { method: "DELETE" },
+        z.null(),
+      );
       setDeletingId(null);
       if (!result.ok) {
         setError(result.failure.message);
@@ -55,11 +66,15 @@ export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps)
   return (
     <div className="flex max-w-160 flex-col gap-3">
       {moments.length === 0 ? (
-        <p className="text-15 leading-normal text-ink-soft">{copy.keyMomentsEmpty(MAX_KEY_MOMENTS)}</p>
+        <p className="text-15 leading-normal text-ink-soft">
+          {copy.keyMomentsEmpty(MAX_KEY_MOMENTS)}
+        </p>
       ) : (
         <>
           <p className="text-14 leading-normal text-ink-soft">
-            {titledCount >= MAX_KEY_MOMENTS ? copy.keyMomentsFull(MAX_KEY_MOMENTS) : copy.keyMomentsIntro(MAX_KEY_MOMENTS)}
+            {titledCount >= MAX_KEY_MOMENTS
+              ? copy.keyMomentsFull(MAX_KEY_MOMENTS)
+              : copy.keyMomentsIntro(MAX_KEY_MOMENTS)}
           </p>
           {error && (
             <p role="alert" className="text-14 leading-normal text-danger">
@@ -67,16 +82,28 @@ export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps)
             </p>
           )}
           <ol>
-            {moments.map((moment, index) => {
+            {moments.map((moment) => {
               const clock = formatClock(moment.atMs);
-              const clip = keyMomentClip(moments, index);
-              const canTitle = moment.title !== null || titledCount < MAX_KEY_MOMENTS;
+              const clip = keyMomentClip(moment, moments);
+              const canTitle =
+                moment.title !== null || titledCount < MAX_KEY_MOMENTS;
               const labelId = `${rowIdPrefix}-${moment.id}`;
               return (
-                <li key={moment.id} className="flex flex-col gap-2.5 border-t border-row-line py-3.5">
+                <li
+                  key={moment.id}
+                  className="flex flex-col gap-2.5 border-t border-row-line py-3.5"
+                >
                   <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-3">
-                    <span className="font-mono text-12 font-semibold">{clock}</span>
-                    <span id={labelId} className={cx("text-15 leading-5.5", moment.title ? "font-semibold" : "text-ink-soft")}>
+                    <span className="font-mono text-12 font-semibold">
+                      {clock}
+                    </span>
+                    <span
+                      id={labelId}
+                      className={cx(
+                        "text-15 leading-5.5",
+                        moment.title ? "font-semibold" : "text-ink-soft",
+                      )}
+                    >
                       {moment.title ?? copy.markedWhileRecording(clock)}
                     </span>
                   </div>
@@ -99,7 +126,7 @@ export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps)
                     />
                   ) : (
                     <div className="flex flex-wrap items-center gap-2 pl-16">
-                      {clip && player.canPlay(clip) && (
+                      {player.canPlay(clip) && (
                         <ListenButton
                           playing={player.playingKey === moment.id}
                           onClick={() => player.toggle(moment.id, clip)}
@@ -107,7 +134,12 @@ export function KeyMomentList({ lectureId, moments, audio }: KeyMomentListProps)
                         />
                       )}
                       {canTitle && (
-                        <Button variant="quiet" size={36} aria-describedby={labelId} onClick={() => setEditingId(moment.id)}>
+                        <Button
+                          variant="quiet"
+                          size={36}
+                          aria-describedby={labelId}
+                          onClick={() => setEditingId(moment.id)}
+                        >
                           {moment.title ? copy.editTitle : copy.addTitle}
                         </Button>
                       )}

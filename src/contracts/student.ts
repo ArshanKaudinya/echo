@@ -142,7 +142,8 @@ export type StudentLectureView = z.infer<typeof StudentLectureView>;
 /**
  * POST /api/lectures/[lectureId]/progress (student) → 204. Also sent with navigator.sendBeacon.
  * `positionMs` is where to resume; `listenedDeltaMs` is playback since the last save, counted only while audio played
- * without a seek. The server caps the total at the lecture's length.
+ * without a seek; left out (a tab opened before Echo counted it), it is 0. The server caps the total at the lecture's
+ * length.
  */
 export const SaveProgressRequest = z.object({
   positionMs: z
@@ -154,7 +155,8 @@ export const SaveProgressRequest = z.object({
     .number()
     .int()
     .nonnegative()
-    .max(60 * 60 * 1000),
+    .max(60 * 60 * 1000)
+    .default(0),
 });
 export type SaveProgressRequest = z.infer<typeof SaveProgressRequest>;
 
@@ -166,7 +168,7 @@ export const AskAboutLectureRequest = z.object({
   text: QuestionText,
   contextLineId: Id.nullable(),
   /** "Explain it more simply": the student's own earlier question on this lecture; keeps its lines as the source. */
-  followUpOf: Id.nullable(),
+  followUpOf: Id.nullable().default(null),
 });
 export type AskAboutLectureRequest = z.infer<typeof AskAboutLectureRequest>;
 

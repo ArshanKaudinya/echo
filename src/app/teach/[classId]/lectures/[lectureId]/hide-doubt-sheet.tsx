@@ -7,11 +7,12 @@ import { callApi } from "@/app/call-api";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import type { TeacherClassDoubt } from "@/contracts/teacher";
 import { useMessages } from "@/i18n/i18n-provider";
 
 type HideDoubtSheetProps = {
   /** The doubt to confirm hiding, or null while the sheet is closed */
-  doubt: { id: string; text: string } | null;
+  doubt: Pick<TeacherClassDoubt, "id" | "text" | "teacherReply"> | null;
   onClose: () => void;
 };
 
@@ -32,7 +33,11 @@ export function HideDoubtSheet({ doubt, onClose }: HideDoubtSheetProps) {
   function hide(doubtId: string) {
     setError(null);
     startTransition(async () => {
-      const result = await callApi(`/api/doubts/${doubtId}`, { method: "DELETE" }, z.null());
+      const result = await callApi(
+        `/api/doubts/${doubtId}`,
+        { method: "DELETE" },
+        z.null(),
+      );
       if (!result.ok) {
         setError(result.failure.message);
         return;
@@ -59,15 +64,27 @@ export function HideDoubtSheet({ doubt, onClose }: HideDoubtSheetProps) {
         <h2 id={titleId} className="font-serif text-20 font-semibold">
           {copy.hideTitle}
         </h2>
-        {doubt && <p className="text-15 leading-5.75 font-semibold">{doubt.text}</p>}
+        {doubt && (
+          <p className="text-15 leading-5.75 font-semibold">{doubt.text}</p>
+        )}
         <p className="text-15 leading-normal text-ink-soft">{copy.hideBody}</p>
+        {doubt?.teacherReply && (
+          <p className="text-15 leading-normal font-semibold">
+            {copy.hideDropsReply}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-14 leading-normal text-danger">
             {error}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" size={48} pending={isPending} onClick={() => doubt && hide(doubt.id)}>
+          <Button
+            variant="primary"
+            size={48}
+            pending={isPending}
+            onClick={() => doubt && hide(doubt.id)}
+          >
             {copy.hideFromClass}
           </Button>
           <Button variant="outline" size={48} onClick={close}>

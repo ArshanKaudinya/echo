@@ -46,6 +46,7 @@ const en = {
   hideTitle: "Hide this doubt from the class?",
   hideBody:
     "Students won’t see it, its votes or your reply any more. The student who asked keeps it as their own private question.",
+  hideDropsReply: "Your reply is deleted with it, so the student who asked won’t see it either.",
   hideCancel: "Keep it",
   doubtHidden: "Doubt hidden from the class.",
 
@@ -122,6 +123,7 @@ export const teacherOverviewMessages: Catalog<typeof en> = {
     hideFromClass: "क्लास से छिपाएँ",
     hideTitle: "यह डाउट क्लास से छिपाएँ?",
     hideBody: "छात्र इसे, इसके वोट या आपका जवाब अब नहीं देख पाएँगे। जिसने पूछा था, उसके पास यह उसके अपने सवाल की तरह रहेगा।",
+    hideDropsReply: "आपका जवाब भी इसके साथ मिट जाएगा, इसलिए पूछने वाले छात्र को भी वह नहीं दिखेगा।",
     hideCancel: "रहने दें",
     doubtHidden: "डाउट क्लास से छिपा दिया गया।",
 

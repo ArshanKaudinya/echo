@@ -9,10 +9,21 @@ import { look, type DoubtCardVariant } from "./doubt-card-look";
 
 const NoContent = z.null();
 
-type RemoveSharedDoubtProps = { doubtId: string; variant: DoubtCardVariant; onRemoved: () => void };
+type RemoveSharedDoubtProps = {
+  doubtId: string;
+  /** Removing the doubt deletes the teacher's reply on it too, so the warning says so. */
+  hasTeacherReply: boolean;
+  variant: DoubtCardVariant;
+  onRemoved: () => void;
+};
 
 /** The author takes their doubt back out of the class doubts, after confirming; its votes go with it. */
-export function RemoveSharedDoubt({ doubtId, variant, onRemoved }: RemoveSharedDoubtProps) {
+export function RemoveSharedDoubt({
+  doubtId,
+  hasTeacherReply,
+  variant,
+  onRemoved,
+}: RemoveSharedDoubtProps) {
   const { doubts } = useMessages();
   const router = useRouter();
   const showToast = useToast();
@@ -24,7 +35,11 @@ export function RemoveSharedDoubt({ doubtId, variant, onRemoved }: RemoveSharedD
   function remove() {
     setFailed(false);
     startTransition(async () => {
-      const result = await callApi(`/api/doubts/${doubtId}`, { method: "DELETE" }, NoContent);
+      const result = await callApi(
+        `/api/doubts/${doubtId}`,
+        { method: "DELETE" },
+        NoContent,
+      );
       if (!result.ok && result.failure.status !== 404) {
         setFailed(true);
         return;
@@ -37,14 +52,26 @@ export function RemoveSharedDoubt({ doubtId, variant, onRemoved }: RemoveSharedD
 
   if (!confirming) {
     return (
-      <Button variant="quiet" size={buttonSize} className="self-start" onClick={() => setConfirming(true)}>
+      <Button
+        variant="quiet"
+        size={buttonSize}
+        className="self-start"
+        onClick={() => setConfirming(true)}
+      >
         {doubts.removeFromClass}
       </Button>
     );
   }
   return (
-    <div role="group" aria-label={doubts.removeFromClass} className="flex flex-col gap-2.5 rounded-control border border-line bg-surface p-3">
-      <p className="text-14 leading-5">{doubts.removeWarning}</p>
+    <div
+      role="group"
+      aria-label={doubts.removeFromClass}
+      className="flex flex-col gap-2.5 rounded-control border border-line bg-surface p-3"
+    >
+      <p className="text-14 leading-5">
+        {doubts.removeWarning}
+        {hasTeacherReply && ` ${doubts.removeDropsReply}`}
+      </p>
       {failed && (
         <p role="alert" className="text-14 text-danger">
           {doubts.removeFailed}
@@ -54,7 +81,12 @@ export function RemoveSharedDoubt({ doubtId, variant, onRemoved }: RemoveSharedD
         <Button variant="primary" size={44} pending={pending} onClick={remove}>
           {doubts.confirmRemove}
         </Button>
-        <Button variant="quiet" size={44} disabled={pending} onClick={() => setConfirming(false)}>
+        <Button
+          variant="quiet"
+          size={44}
+          disabled={pending}
+          onClick={() => setConfirming(false)}
+        >
           {doubts.keepShared}
         </Button>
       </div>

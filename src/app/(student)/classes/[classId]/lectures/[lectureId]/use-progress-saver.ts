@@ -7,7 +7,7 @@ import { heardBetween, type PlaybackSample } from "./listened-time";
 import type { LecturePlayer, PositionStore } from "./player-types";
 
 const NoContent = z.null();
-const MAX_LISTENED_DELTA_MS = SaveProgressRequest.shape.listenedDeltaMs.maxValue ?? Number.POSITIVE_INFINITY;
+const MAX_LISTENED_DELTA_MS = SaveProgressRequest.shape.listenedDeltaMs.unwrap().maxValue ?? Number.POSITIVE_INFINITY;
 
 /** `unsentListenedMs`: playback heard that no save has carried to the server yet. */
 type SaverState = { savedPositionMs: number; unsentListenedMs: number };

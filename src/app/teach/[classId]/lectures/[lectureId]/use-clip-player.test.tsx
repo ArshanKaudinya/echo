@@ -50,6 +50,33 @@ describe("useClipPlayer", () => {
     expect(pause).toHaveBeenCalled();
   });
 
+  it("keeps playing the newer clip when Listen on another line aborts the one still loading", async () => {
+    let abortFirst: (error: Error) => void = () => {};
+    play.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          abortFirst = reject;
+        }),
+    );
+    const { result } = renderHook(() => useClipPlayer(audio));
+
+    act(() => result.current.toggle("first", { startMs: 5_000, endMs: 9_000 }));
+    act(() => result.current.toggle("second", { startMs: 35_000, endMs: 41_000 }));
+    await act(async () => abortFirst(new DOMException("The play() request was interrupted", "AbortError")));
+
+    expect(result.current.playingKey).toBe("second");
+    expect(playingElement().src).toMatch(/\/audio\/part-1$/);
+  });
+
+  it("stops when the clip that is playing fails to play", async () => {
+    play.mockImplementationOnce(() => Promise.reject(new DOMException("Not allowed", "NotAllowedError")));
+    const { result } = renderHook(() => useClipPlayer(audio));
+
+    await act(async () => result.current.toggle("line", { startMs: 35_000, endMs: 41_000 }));
+
+    expect(result.current.playingKey).toBeNull();
+  });
+
   it("carries a clip on into the next file when it runs past the end of one", () => {
     const { result } = renderHook(() => useClipPlayer(audio));
 

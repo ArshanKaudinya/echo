@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
-  const body = PublishLectureRequest.safeParse(await request.json().catch(() => null));
+  const body = PublishLectureRequest.safeParse(await request.json().catch(() => ({})));
   if (!body.success) return apiError(400, "invalid_request", "Say whether the teacher accepted any gaps, as `acceptGaps`.");
 
   try {

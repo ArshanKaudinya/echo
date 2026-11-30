@@ -24,10 +24,14 @@ export function useClipPlayer(audio: readonly AudioChunk[]) {
     setPlayingKey(null);
   }
 
+  /** A play that a newer clip replaced rejects as it is aborted; only a failure of the clip still playing stops it. */
   function playChunk(element: HTMLAudioElement, chunk: AudioChunk, offsetSeconds: number) {
+    const playing = clipRef.current;
     element.src = chunk.audioUrl;
     element.currentTime = offsetSeconds;
-    element.play().catch(stop);
+    element.play().catch(() => {
+      if (clipRef.current === playing) stop();
+    });
   }
 
   function onTimeUpdate(this: HTMLAudioElement) {

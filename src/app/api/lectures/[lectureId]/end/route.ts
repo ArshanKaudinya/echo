@@ -1,6 +1,5 @@
 import { Id } from "@/contracts/common";
-import { EndLectureRequest, type LectureResponse } from "@/contracts/lectures";
-import type { LectureCoverage } from "@/contracts/teacher";
+import { EndLectureRequest, type EndLectureResponse } from "@/contracts/lectures";
 import { getSession } from "@/server/auth/session";
 import { apiError } from "@/server/http/api-error";
 import { failureResponse } from "@/server/http/route-failure";
@@ -17,7 +16,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
-  const body = EndLectureRequest.safeParse(await request.json().catch(() => null));
+  const body = EndLectureRequest.safeParse(await request.json().catch(() => ({})));
   if (!body.success) return apiError(400, "invalid_request", "Send how many parts were recorded, as `recordedParts`.");
 
   try {
@@ -25,7 +24,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     const ended = await endLecture(lecture, body.data.recordedParts);
     const coverage = await readLectureCoverage(ended.id);
-    return Response.json({ lecture: ended, coverage } satisfies LectureResponse & { coverage: LectureCoverage });
+    return Response.json({ lecture: ended, coverage } satisfies EndLectureResponse);
   } catch (error) {
     return failureResponse("lectures", error);
   }
