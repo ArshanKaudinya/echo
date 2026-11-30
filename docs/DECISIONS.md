@@ -279,7 +279,7 @@ A second external review found a private answer reaching classmates, practice tr
 ### Joining is rate-limited and codes rotate; no remove-member
 
 - **Context:** A class code could be guessed without limit, never changed, and a student who left could rejoin with the same code.
-- **Decision:** A `classJoin` rate limit, 10 tries a minute per student, right or wrong. `POST /api/classes/[classId]/code` gives the class a new code (teacher only), from a **New code** action with a confirmation on the class card; the old code stops working and members stay. There is no remove-member: teachers never see students, so rotating the code is the revoke tool.
+- **Decision:** A `classJoin` rate limit, 10 tries a minute per student, right or wrong. Looking up a code on the `/join?code=` page counts against the same limit, since the page names the class a code belongs to; over the limit it asks the student to wait a minute without saying whether the code exists. `POST /api/classes/[classId]/code` gives the class a new code (teacher only), from a **New code** action with a confirmation on the class card; the old code stops working and members stay. There is no remove-member: teachers never see students, so rotating the code is the revoke tool.
 - **Consequences:** A teacher can't remove one student who already joined. Walking the 36⁶ code space at 10 a minute isn't practical. Invite links with the old code stop working, and the teacher shares a new one.
 
 ### Recordings are sealed with their part count
@@ -328,18 +328,18 @@ A second external review found a private answer reaching classmates, practice tr
 
 - **Context:** **Try a simpler explanation** asked a new question with a text prefix, which searched the whole lecture again and could cite somewhere else.
 - **Decision:** `AskAboutLectureRequest.followUpOf` names the student's own question on this lecture; `questions.parent_question_id` stores it. The server keeps the parent's context line and answers only from the lines around the parent's context and cited lines, with the parent's question and answer in the prompt and a rule to explain more simply with a different example. The card shows the follow-up under its parent in one thread.
-- **Consequences:** No embedding call for a follow-up. If the parent cited nothing and had no context line, the follow-up has no lines and abstains.
+- **Consequences:** No embedding call for a follow-up. If the parent cited nothing and had no context line, the follow-up has no lines and abstains. A follow-up isn't counted as an ask anywhere (line ask counts, the lecture's ask count, questions by minute), so asking for a simpler explanation doesn't make a line look twice as confusing.
 
 ### Teachers reply in Echo
 
 - **Context:** A shared doubt could only be ticked off as taken up in class; a student who missed that class never got an answer.
 - **Decision:** `doubts.teacher_reply` and `teacher_replied_at`, set by `PUT/DELETE /api/doubts/[doubtId]/reply` (class teacher, up to 600 characters). `ClassDoubt` and `MyQuestion` carry `teacherReply {text, repliedAt}` (`MyQuestion` through its shared doubt). Classmates see "From your teacher" on the doubt; the author sees "Your teacher replied" on their own question (Mine here and My doubts), with **Hear it from class** and **Ask again**. The teacher's checklist keeps two states, **Replied in Echo** and **Discussed in class**.
-- **Consequences:** Replies are text only; voice replies come later. A reply goes when its doubt is removed or hidden.
+- **Consequences:** Replies are text only; voice replies come later. Hiding or removing a doubt deletes the teacher's reply with it, and both confirmations say so. Accepted: keeping a reply would need it stored apart from the doubt, and a teacher who hides a doubt has decided it shouldn't be shown.
 
 ### Start here: the teacher's key moments
 
 - **Context:** A student opening a long lecture had no way to know where to begin.
-- **Decision:** `key_moments(id, lecture_id, at_ms, title null, created_at)`, at most 3 titled per lecture. The teacher taps **Mark moment** while recording (time only, untitled), then titles or deletes moments on the lecture page (any transcript line → **Make a key moment**). Students see only titled moments, as a **Start here** strip above the transcript on every width; each chip plays a clip from the moment to the next moment or 60 s later, whichever is first, plus **Try this yourself** when there is practice. Routes: `POST /api/lectures/[lectureId]/moments`, `PATCH/DELETE /api/lectures/[lectureId]/moments/[momentId]`.
+- **Decision:** `key_moments(id, lecture_id, at_ms, title null, created_at)`, at most 3 titled per lecture. The teacher taps **Mark moment** while recording (time only, untitled), then titles or deletes moments on the lecture page (any transcript line → **Make a key moment**). Students see only titled moments, as a **Start here** strip above the transcript on every width; each chip plays a clip from the moment to the next later titled moment or 60 s later, whichever is first (`keyMomentClip` in `src/contracts/moments.ts`, the one rule the teacher's Listen uses too, so the teacher previews what students hear), plus **Try this yourself** when there is practice. Routes: `POST /api/lectures/[lectureId]/moments`, `PATCH/DELETE /api/lectures/[lectureId]/moments/[momentId]`.
 - **Consequences:** An untitled moment is invisible to students. The limit is checked under the lecture's row lock, so two tabs can't title a fourth.
 
 ### Replay: clips stop at the line, and the answer is one tap back
@@ -357,7 +357,7 @@ A second external review found a private answer reaching classmates, practice tr
 ### Flows: join, sign-in, status banner, layout and labels
 
 - **Context:** A returning member saw "Join"; joining always landed on the class list; an invite title could break at "11-B"; sign-in always opened on Sign in with no way to see the password; the banner took a lot of room; the lecture page squeezed three panes on tablets.
-- **Decision:** **Join:** a member sees **Open class**. `/join?code=&next=` carries a validated class or lecture path of that class, and after joining the student lands there (a path in another class is dropped). The class name doesn't wrap mid-word. **Sign-in:** a `next` that is a `/join` link opens **Create account**, and the password field has a show-password toggle. **Status banner:** one line ("Needs setup: …") with a **Details** disclosure, for everyone who sees it; the sign-in page shows it only when sign-in itself can't work (the database isn't connected). **Layout:** below `lg` the student lecture page is a single column with the lecture list behind its back link, and the class page shows only its lecture list. **Labels:** the lecture panel's "Yours" tab is "Mine here", and My doubts says "Across all lectures".
+- **Decision:** **Join:** a member sees **Open class**. `/join?code=&next=` carries a validated class or lecture path of that class, and after joining the student lands there (a path in another class is dropped). The class name doesn't wrap mid-word. **Sign-in:** a `next` that is a `/join` link opens **Create account**, and the password field has a plain button whose label flips between "Show password" and "Hide password". **Status banner:** one line ("Needs setup: …") with a **Details** disclosure, for everyone who sees it; the sign-in page shows it only when sign-in itself can't work (the database isn't connected). **Layout:** below `lg` the student lecture page is a single column with the lecture list behind its back link, and the class page shows only its lecture list. **Labels:** the lecture panel's "Yours" tab is "Mine here", and My doubts says "Across all lectures".
 - **Consequences:** A teacher who opens sign-in with a missing key no longer sees it there; the teacher screens still show it.
 
 ### The teacher's lecture page is tabs, not stacked sections
@@ -365,6 +365,12 @@ A second external review found a private answer reaching classmates, practice tr
 - **Context:** The page led with the chart, and stacking the checklist, practice, moments and transcript made one long column.
 - **Decision:** One view at a time, per the one-thing-per-view rule: tabs **Needs a reply** (default) · **Practice** · **Key moments** · **Transcript**, kept in `?view=`. **Needs a reply** lists doubts with neither a reply nor "Discussed in class" first, each with its excerpt, **Listen** (plays the line from its segment audio), **Reply**, **Discussed in class** and **Hide**. **Questions by minute** sits in a disclosure at the top of the Transcript tab: raw bins with no smoothing, and under 3 minutes a sentence ("3 questions around 0:14") instead of bars.
 - **Consequences:** The doubts students are waiting on come first. The chart is one tap away instead of first. `STUCK_SPILL` and `stuckByMinute` are gone.
+
+### New request fields default, so older tabs keep working
+
+- **Context:** A teacher's record screen or a student's lecture opened before a deploy keeps running the old JavaScript, which doesn't send the fields this round added.
+- **Decision:** Every new request field has a default: `EndLectureRequest.recordedParts` 0 (the server then seals at the highest stored part + 1), `PublishLectureRequest.acceptGaps` false, `SaveProgressRequest.listenedDeltaMs` 0 and `AskAboutLectureRequest.followUpOf` null. Leaving one out is never a 400.
+- **Consequences:** An old tab ends, publishes, saves progress and asks as before. It can't confirm gaps, so a draft with gaps gets the 409 and is shared from a reloaded page. An old tab's progress saves add no listened time until it reloads.
 
 ### 409 `conflict` for stale practice and unconfirmed gaps
 
@@ -383,30 +389,6 @@ A second external review found a private answer reaching classmates, practice tr
 - **Context:** The review and the plan raised more than one round could build well.
 - **Decision:** Not built: password reset (needs an email service), switching learners on a shared phone, the JavaScript budget trim (see [The lecture route is over its JavaScript budget, knowingly](#the-lecture-route-is-over-its-javascript-budget-knowingly)), voice teacher replies, board photos, and languages beyond English and Hindi.
 - **Consequences:** These stay in [Not built](#not-built).
-
-### New request fields default for pages opened before a deploy
-
-- **Date:** 2026-11-30
-- **Decision:** `recordedParts` (0), `acceptGaps` (false), `listenedDeltaMs` (0) and `followUpOf` (null) take a default when left out, and `/end` and `/publish` treat a missing body as `{}`.
-- **Consequences:** A teacher whose recorder tab was opened before a deploy can still end the class; the server seals at the highest stored part + 1 and still refuses to publish over a gap. Students' old tabs keep saving progress (adding no listened time) and asking.
-
-### Join page lookups count against the join limit
-
-- **Date:** 2026-11-30
-- **Decision:** Each `/join?code=` page lookup counts against `classJoin` (10 a minute per student), the same limit as `POST /api/classes/join`. Over the limit the page asks the student to wait a minute and doesn't say whether the code exists.
-- **Consequences:** Codes can't be guessed through the invite page. Following one invite link and joining uses two of the ten.
-
-### Removing or hiding a doubt deletes the teacher's reply
-
-- **Date:** 2026-11-30
-- **Decision:** The reply lives on the doubt, so it goes with it. Both confirmations say so when there is a reply ("Your reply is deleted with it…", "Your teacher's reply goes with it.").
-- **Consequences:** A teacher who has replied should mark **Discussed in class** rather than hide. Keeping replies on the question would need a second column and a rule for which one a classmate sees; not worth it yet.
-
-### A simpler explanation is not another ask
-
-- **Date:** 2026-11-30
-- **Decision:** Questions with a `parent_question_id` are left out of every ask count: per-line counts, a lecture's `askCount` and questions by minute.
-- **Consequences:** Tapping **Try a simpler explanation** three times doesn't make a line look three times as confusing to the teacher.
 
 ## Providers
 

@@ -87,7 +87,8 @@ One Next.js 16 App Router app (React 19, TypeScript, Tailwind CSS v4, zod 4), sh
 | `npm run e2e:discard` | Discard a draft with its audio; a shared lecture can't be discarded |
 | `npm run e2e:auth` | Signed-out, wrong-role and other-class requests are refused |
 | `npm run e2e:manage` | Rename a class and a lecture, join twice (`alreadyMember`), unshare and share again with the student's question kept, leave the class |
-| `npm run e2e:all` | All four (`e2e:features` is an alias) |
+| `npm run e2e:review` | The second review: a private answer never reaches another student, remove and hide, a teacher reply reaches the author, practice revisions, publishing with gaps, code rotation, key moments, follow-ups |
+| `npm run e2e:all` | Every scenario, including `e2e:accounts` (`e2e:features` is an alias) |
 
 The e2e scripts call the server at `E2E_BASE_URL` (default `http://localhost:3000`), which needs real Deepgram and Gemini keys. They also connect to `DATABASE_URL` directly to read lines and delete the users they created, so it must be the server's database. Every row they create is named with an `e2e-` run prefix and deleted afterwards.
 

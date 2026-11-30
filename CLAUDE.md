@@ -32,7 +32,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `npm run db:migrate` | Apply migrations over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` |
 | `npm run build:migrate` | Bundle `scripts/migrate.ts` to `dist/migrate.cjs` for the image |
 | `npm run smoke:db` | Round-trip insert, vector query and cleanup against `DATABASE_URL` |
-| `npm run e2e:accounts` / `e2e:core` / `e2e:discard` / `e2e:auth` / `e2e:manage` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
+| `npm run e2e:accounts` / `e2e:core` / `e2e:discard` / `e2e:auth` / `e2e:manage` / `e2e:review` | One scenario through the real endpoints of a running server (`E2E_BASE_URL`, default `http://localhost:3000`), then deletes what it created |
 | `npm run e2e:all` | Every e2e scenario (`e2e:features` is an alias). The e2e scripts also use `DATABASE_URL` directly, so it must be the server's database |
 
 ## Directory map
