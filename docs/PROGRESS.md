@@ -26,11 +26,11 @@ A second external review found a private answer reaching classmates, practice tr
 
 | Check | Result |
 | --- | --- |
-| `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` after each merge | Pending (not recorded in the commit log) |
-| `npx vitest run` with `TEST_DATABASE_URL` | Pending. New database suites: doubt privacy (a private marker in no other student's reply), remove and hide, teacher replies, class code rotation, the join limit, key moments, practice revisions, ask follow-ups and abstain reasons, the storage deletion queue, sealed coverage and discard through the queue, listened time |
-| `npm run e2e:all` against a local production build, including the new **review** scenario (`npm run e2e:review`, `scripts/e2e/second-review.ts`) | Pending |
-| Visual checks (student at 375, 640, 1024 and 1280 in English and Hindi; teacher at 390 and 1280) | Pending |
-| Clean clone, no `.env`, `docker compose up --build` | Pending |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` after each merge | Pass after every merge; `npm run build` passes at fe79522 |
+| `npx vitest run` with `TEST_DATABASE_URL` | 1,362 tests in 189 files pass at fe79522. New database suites: doubt privacy (a private marker in no other student's reply), remove and hide, teacher replies, class code rotation, the join limit, key moments, practice revisions, ask follow-ups and abstain reasons, the storage deletion queue, sealed coverage and discard through the queue, listened time |
+| `npm run e2e:all` against a local production build, including the new **review** scenario (`npm run e2e:review`, `scripts/e2e/second-review.ts`) | 64 checks pass, twice at ffb515a and again after the review fixes; every row the run made is deleted (users, sessions, classes, lectures, questions, doubts, practice questions, key moments) |
+| Visual checks (student at 375, 640, 1024 and 1280 in English and Hindi; teacher at 390 and 1280) | Done in English at every width (Start here, teacher reply, invite as a member, sign-in from an invite, My doubts, every teacher tab); Hindi checked by the agents that built each screen. Found and fixed: a lone tab on My doubts with one group |
+| Clean clone, no `.env`, `docker compose up --build` | Pass at fe79522: migrations run, health shows the bundled `db` with a current schema and three "key not set", sign-up and teacher pages work |
 
 ### Known gaps
 
