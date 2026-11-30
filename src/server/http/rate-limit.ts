@@ -8,8 +8,13 @@ type RateLimitPolicy = { limit: number; windowMs: number };
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/** Caps the routes that spend speech-to-text or language-model quota, so one client can't exhaust it for everyone. */
+/**
+ * Caps the routes that spend speech-to-text or language-model quota, so one client can't exhaust it for everyone, and
+ * joining by code, so an account can't walk the code space.
+ */
 export const RATE_LIMITS = {
+  /** Per student: tries at a class code, right or wrong. */
+  classJoin: { limit: 10, windowMs: MINUTE_MS },
   question: { limit: 30, windowMs: MINUTE_MS },
   transcription: { limit: 30, windowMs: MINUTE_MS },
   /** Per teacher and lecture: a chunk every 30 s, plus retries and a resent backlog. */

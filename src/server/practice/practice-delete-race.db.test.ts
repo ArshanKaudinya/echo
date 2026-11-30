@@ -48,7 +48,7 @@ describe.skipIf(!testDatabaseUrl)("deleting a practice question while a student 
     await studentConnection.end();
 
     const triesLeft = await getDb().select().from(practiceAttempts).where(eq(practiceAttempts.lectureId, lecture!.id));
-    await savePracticeQuestion(lecture!.id, { question: "Q2", answer: "A2" });
+    await savePracticeQuestion(lecture!.id, { question: "Q2", answer: "A2", change: "new_question" });
 
     expect(triesLeft).toEqual([]);
     expect(await getStudentPractice(lecture!.id, student!.id)).toMatchObject({ myAttempt: null, answer: null });

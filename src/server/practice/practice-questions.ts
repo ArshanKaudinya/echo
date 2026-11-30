@@ -1,18 +1,30 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { PracticeSelfAssessment } from "@/contracts/enums";
-import type { PracticePutResponse, PracticeQuestion, TeacherPracticeSummary } from "@/contracts/teacher";
+import type { PracticePutRequest, PracticePutResponse, TeacherPracticeSummary } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { practiceAttempts, practiceQuestions } from "@/db/schema";
 
-/** The caller has checked that the viewer teaches the lecture's class. Editing keeps the revision and its tries. */
-export async function savePracticeQuestion(lectureId: string, practice: PracticeQuestion): Promise<PracticePutResponse> {
+/**
+ * Creates the question at revision 1, or edits it: "wording" keeps the revision and its tries, "new_question" moves to
+ * the next revision, whose answer each student sees only after trying it. The caller has checked that the viewer
+ * teaches the lecture's class.
+ */
+export async function savePracticeQuestion(
+  lectureId: string,
+  { question, answer, change }: PracticePutRequest,
+): Promise<PracticePutResponse> {
   const [row] = await getDb()
     .insert(practiceQuestions)
-    .values({ lectureId, question: practice.question, answer: practice.answer })
+    .values({ lectureId, question, answer })
     .onConflictDoUpdate({
       target: practiceQuestions.lectureId,
-      set: { question: practice.question, answer: practice.answer, updatedAt: new Date() },
+      set: {
+        question,
+        answer,
+        revision: change === "new_question" ? sql`${practiceQuestions.revision} + 1` : practiceQuestions.revision,
+        updatedAt: new Date(),
+      },
     })
     .returning({
       question: practiceQuestions.question,

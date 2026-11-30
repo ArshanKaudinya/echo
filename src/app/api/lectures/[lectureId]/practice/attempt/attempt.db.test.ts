@@ -171,6 +171,30 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/practice/attem
     expect(await storedAttempts(lectureId)).toEqual([]);
   });
 
+  it("refuses a try and a rating at the revision the teacher just replaced with 409, and keeps the old try", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    await setPractice(lectureId, "Does adding pressure shift N2O4 ⇌ 2NO2?", "Left: fewer moles of gas.");
+    const asha = await joinedStudent(classId, "Asha");
+    actAs(asha);
+    await post(lectureId, { revision: 1, response: "It shifts left" });
+    await getDb()
+      .update(practiceQuestions)
+      .set({ question: "Does a catalyst shift it?", answer: "No: both directions speed up.", revision: 2 })
+      .where(eq(practiceQuestions.lectureId, lectureId));
+
+    const rated = await post(lectureId, { revision: 1, selfAssessment: "got_it" });
+    const retried = await post(lectureId, { revision: 1, response: "It shifts right" });
+
+    expect([rated.status, retried.status]).toEqual([409, 409]);
+    for (const response of [rated, retried]) {
+      expect(JSON.stringify(await response.json())).not.toContain("both directions");
+    }
+    expect(await storedAttempts(lectureId)).toEqual([
+      { studentId: asha.userId, response: "It shifts left", selfAssessment: null },
+    ]);
+  });
+
   it("answers 404 when the lecture has no practice question", async () => {
     const teacher = await createUser("Ms Rao", "teacher");
     const { classId, lectureId } = await lectureOf(teacher, "published");

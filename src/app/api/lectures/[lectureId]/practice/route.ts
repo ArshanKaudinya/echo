@@ -26,7 +26,7 @@ export async function PUT(request: Request, { params }: PracticeContext) {
   try {
     const lecture = await findLecture(lectureId, user);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
-    const saved = await savePracticeQuestion(lecture.id, { question: body.data.question, answer: body.data.answer });
+    const saved = await savePracticeQuestion(lecture.id, body.data);
     return Response.json(saved satisfies PracticePutResponse);
   } catch (error) {
     return failureResponse("practice", error);

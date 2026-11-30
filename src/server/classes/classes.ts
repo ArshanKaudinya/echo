@@ -93,6 +93,42 @@ export async function updateClass(
   return updated ? { ...updated, teacherName: teacher.name } : null;
 }
 
+/**
+ * Gives the class a fresh code, so the old one stops letting anyone join; current members stay. Resolves null when the
+ * class doesn't exist or isn't the teacher's.
+ */
+export async function rotateClassCode(
+  teacher: SessionUser,
+  classId: string,
+  generateCode: () => string = generateClassCode,
+): Promise<ClassSummary | null> {
+  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
+    try {
+      const [updated] = await getDb()
+        .update(classes)
+        .set({ code: generateCode() })
+        .where(and(eq(classes.id, classId), eq(classes.teacherId, teacher.userId)))
+        .returning({ id: classes.id, name: classes.name, subject: classes.subject, code: classes.code });
+      return updated ? { ...updated, teacherName: teacher.name } : null;
+    } catch (error) {
+      if (!isClassCodeTaken(error)) throw error;
+    }
+  }
+  throw new ClassCodeExhaustedError();
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+/** Drizzle wraps the driver's error, so the cause chain is searched. */
+function isClassCodeTaken(error: unknown): boolean {
+  for (let link = error; link instanceof Error; link = link.cause) {
+    if ("code" in link && link.code === UNIQUE_VIOLATION && "constraint" in link && link.constraint === "classes_code_unique") {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Removes only the membership; the student's questions, doubts, votes and progress stay. Resolves false when they weren't a member. */
 export async function leaveClass(student: SessionUser, classId: string): Promise<boolean> {
   const removed = await getDb()

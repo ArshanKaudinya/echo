@@ -6,6 +6,8 @@ import { PracticePutResponse } from "@/contracts/teacher";
 import { getDb, getPool } from "@/db/client";
 import { classes, lectures, memberships, practiceAttempts, practiceQuestions, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
+import { getStudentPractice, ratePracticeAttempt, recordPracticeAttempt } from "@/server/practice/practice-attempts";
+import { getTeacherPracticeSummary } from "@/server/practice/practice-questions";
 import { DELETE as deletePractice, PUT as putPractice } from "./route";
 
 vi.mock("@/server/auth/session", () => ({ getSession: vi.fn() }));
@@ -107,6 +109,88 @@ describe.skipIf(!testDatabaseUrl)("PUT and DELETE /api/lectures/[lectureId]/prac
       { question: "Does adding pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." },
     ]);
     expect(await attemptCount(lectureId)).toBe(1);
+  });
+
+  it("fixing the wording keeps the revision, the students' tries and the teacher's counts", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    actAs(teacher);
+    await put(lectureId, { question: "Does presure shift N2O4 ⇌ 2NO2?", answer: "Left.", change: "wording" });
+    const asha = await createUser("Asha", "student");
+    await getDb().insert(memberships).values({ classId, userId: asha.userId });
+    await recordPracticeAttempt(lectureId, asha.userId, 1, "It shifts left");
+    await ratePracticeAttempt(lectureId, asha.userId, 1, "got_it");
+
+    const edited = await put(lectureId, {
+      question: "Does pressure shift N2O4 ⇌ 2NO2?",
+      answer: "Left: fewer moles of gas.",
+      change: "wording",
+    });
+
+    expect(PracticePutResponse.parse(await edited.json()).revision).toBe(1);
+    expect(await getStudentPractice(lectureId, asha.userId)).toEqual({
+      revision: 1,
+      question: "Does pressure shift N2O4 ⇌ 2NO2?",
+      myAttempt: { response: "It shifts left", selfAssessment: "got_it" },
+      answer: "Left: fewer moles of gas.",
+    });
+    expect(await getTeacherPracticeSummary(lectureId)).toMatchObject({
+      revision: 1,
+      triedCount: 1,
+      gotItCount: 1,
+    });
+  });
+
+  it("a new question moves to the next revision: its answer waits for a new try and the counts restart", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { classId, lectureId } = await lectureOf(teacher, "published");
+    actAs(teacher);
+    await put(lectureId, { question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left.", change: "wording" });
+    const asha = await createUser("Asha", "student");
+    await getDb().insert(memberships).values({ classId, userId: asha.userId });
+    await recordPracticeAttempt(lectureId, asha.userId, 1, "It shifts left");
+    await ratePracticeAttempt(lectureId, asha.userId, 1, "got_it");
+
+    const replaced = await put(lectureId, {
+      question: "Does a catalyst shift the equilibrium?",
+      answer: "No: it speeds up both directions equally.",
+      change: "new_question",
+    });
+
+    expect(PracticePutResponse.parse(await replaced.json()).revision).toBe(2);
+    expect(await attemptCount(lectureId)).toBe(1);
+    expect(await getStudentPractice(lectureId, asha.userId)).toEqual({
+      revision: 2,
+      question: "Does a catalyst shift the equilibrium?",
+      myAttempt: null,
+      answer: null,
+    });
+    expect(await getTeacherPracticeSummary(lectureId)).toEqual({
+      practice: { question: "Does a catalyst shift the equilibrium?", answer: "No: it speeds up both directions equally." },
+      revision: 2,
+      triedCount: 0,
+      gotItCount: 0,
+      partlyCount: 0,
+      notYetCount: 0,
+    });
+
+    await recordPracticeAttempt(lectureId, asha.userId, 2, "No");
+
+    expect(await getStudentPractice(lectureId, asha.userId)).toMatchObject({
+      myAttempt: { response: "No", selfAssessment: null },
+      answer: "No: it speeds up both directions equally.",
+    });
+    expect(await getTeacherPracticeSummary(lectureId)).toMatchObject({ triedCount: 1, gotItCount: 0 });
+  });
+
+  it("creates a question at revision 1 whichever change is sent", async () => {
+    const teacher = await createUser("Ms Rao", "teacher");
+    const { lectureId } = await lectureOf(teacher, "draft");
+    actAs(teacher);
+
+    const created = await put(lectureId, { question: "Does pressure shift it?", answer: "Left.", change: "new_question" });
+
+    expect(PracticePutResponse.parse(await created.json()).revision).toBe(1);
   });
 
   it("deletes the question with every try at it, and deleting again is still 204", async () => {
