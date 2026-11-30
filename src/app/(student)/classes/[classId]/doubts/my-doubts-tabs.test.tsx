@@ -30,4 +30,17 @@ describe("MyDoubtsTabs", () => {
     expect(screen.getByRole("tabpanel", { name: "Done 1" }).textContent).toBe("Explain this simply");
     expect(screen.queryByText("Why does more pressure make more ammonia?")).toBeNull();
   });
+
+  it("heads a single group instead of showing one lone tab", () => {
+    render(
+      <MyDoubtsTabs
+        label="My doubts by where they stand"
+        tabs={[{ group: "inClass", label: "In class", count: 1, list: <p>What is the Haber process making?</p> }]}
+      />,
+    );
+
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByRole("heading", { name: "In class · 1" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "In class · 1" }).textContent).toContain("What is the Haber process making?");
+  });
 });
