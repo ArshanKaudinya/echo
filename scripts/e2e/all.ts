@@ -4,6 +4,7 @@ import { coreJourney } from "./core-journey";
 import { discardDraft } from "./discard-draft";
 import { runScenarios } from "./harness";
 import { manageClass } from "./manage-class";
+import { secondReview } from "./second-review";
 
 void runScenarios([
   accounts,
@@ -11,4 +12,5 @@ void runScenarios([
   discardDraft,
   accessControl,
   manageClass,
+  secondReview,
 ]);

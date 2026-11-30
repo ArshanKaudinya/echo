@@ -19,6 +19,7 @@
     "e2e:discard": "tsx --env-file-if-exists=.env scripts/e2e/discard-draft.ts",
     "e2e:auth": "tsx --env-file-if-exists=.env scripts/e2e/access-control.ts",
     "e2e:manage": "tsx --env-file-if-exists=.env scripts/e2e/manage-class.ts",
+    "e2e:review": "tsx --env-file-if-exists=.env scripts/e2e/second-review.ts",
     "e2e:all": "tsx --env-file-if-exists=.env scripts/e2e/all.ts",
     "e2e:features": "npm run e2e:all"
   },

@@ -25,7 +25,10 @@ export async function accessControl(run: Run): Promise<void> {
     [`/api/lectures/${unknownId}/questions`, askRequest("Why?", null)],
     [
       `/api/lectures/${unknownId}/progress`,
-      { method: "POST", body: JSON.stringify({ positionMs: 0 }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ positionMs: 0, listenedDeltaMs: 0 }),
+      },
     ],
     [
       `/api/questions/${unknownId}`,

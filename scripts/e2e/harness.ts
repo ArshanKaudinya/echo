@@ -298,23 +298,40 @@ export function createRun(): Run {
           sessions: number;
           classes: number;
           lectures: number;
+          questions: number;
+          doubts: number;
+          practice: number;
+          moments: number;
         }>(
           `select (select count(*)::int from users where name like $1 or email like $3) as users,
                   (select count(*)::int from auth_sessions where user_id = any($4::uuid[])) as sessions,
                   (select count(*)::int from classes where name like $1) as classes,
-                  (select count(*)::int from lectures where id = any($2::uuid[])) as lectures`,
+                  (select count(*)::int from lectures where id = any($2::uuid[])) as lectures,
+                  (select count(*)::int from questions where lecture_id = any($2::uuid[]) or student_id = any($4::uuid[])) as questions,
+                  (select count(*)::int from doubts where lecture_id = any($2::uuid[])) as doubts,
+                  (select count(*)::int from practice_questions where lecture_id = any($2::uuid[])) as practice,
+                  (select count(*)::int from key_moments where lecture_id = any($2::uuid[])) as moments`,
           [`${id}%`, lectureIds, runEmails, userIds],
         );
         const left = rows[0];
         const audioLeft = segmentsLeft.rows[0]?.count ?? 0;
         console.log(
           `✓ cleaned up: ${discarded}/${lectureIds.length} lecture(s) discarded with their audio (the rest already were), ${rowCount} user(s)\n` +
-            `    left from this run: ${audioLeft} segment(s) with audio, ${left?.users} user(s), ${left?.sessions} session(s), ${left?.classes} class(es), ${left?.lectures} lecture(s)`,
+            `    left from this run: ${audioLeft} segment(s) with audio, ${left?.users} user(s), ${left?.sessions} session(s), ${left?.classes} class(es), ${left?.lectures} lecture(s), ` +
+            `${left?.questions} question(s), ${left?.doubts} doubt(s), ${left?.practice} practice question(s), ${left?.moments} key moment(s)`,
         );
         if (audioLeft > 0) {
           console.error(
             `✗ ${audioLeft} segment(s) kept their audio: discarding through the API failed`,
           );
+          process.exitCode = 1;
+        }
+        const rowsLeft = Object.values(left ?? {}).reduce(
+          (sum, count) => sum + count,
+          0,
+        );
+        if (rowsLeft > 0) {
+          console.error(`✗ ${rowsLeft} row(s) from this run were left behind`);
           process.exitCode = 1;
         }
       });

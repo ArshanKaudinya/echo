@@ -139,7 +139,10 @@ export async function coreJourney(run: Run): Promise<void> {
   expectStatus(
     await studentA.request(`/api/lectures/${lecture.id}/progress`, {
       method: "POST",
-      body: JSON.stringify({ positionMs: lines[1]!.startMs }),
+      body: JSON.stringify({
+        positionMs: lines[1]!.startMs,
+        listenedDeltaMs: 0,
+      }),
     }),
     204,
   );
@@ -420,7 +423,7 @@ async function practiceJourney(
 
   const teacherPage = await readPage(
     teacher,
-    `/teach/${classId}/lectures/${lectureId}`,
+    `/teach/${classId}/lectures/${lectureId}?view=practice`,
   );
   const summary = practiceMessages.en.summary(1, 1, 0, 0);
   expect(
@@ -434,7 +437,7 @@ async function practiceJourney(
   expectStatus(
     await studentA.request(attemptRoute, {
       method: "POST",
-      body: JSON.stringify({ response: "Again" }),
+      body: JSON.stringify({ revision: saved.revision, response: "Again" }),
     }),
     404,
   );
