@@ -31,12 +31,16 @@ describe.skipIf(!testDatabaseUrl)("findClassPreviewByCode against a real databas
     return crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
   }
 
-  it("names the class and its teacher for a code, and nothing more", async () => {
+  it("names the class, its id and its teacher for a code, and nothing more", async () => {
     const teacherId = await createTeacher("Ms. Verma");
     const code = uniqueCode();
-    await getDb().insert(classes).values({ name: "Class 7-B", subject: "Science", code, teacherId });
+    const [created] = await getDb()
+      .insert(classes)
+      .values({ name: "Class 7-B", subject: "Science", code, teacherId })
+      .returning({ id: classes.id });
 
     expect(await findClassPreviewByCode(code)).toEqual({
+      id: created!.id,
       name: "Class 7-B",
       subject: "Science",
       teacherName: "Ms. Verma",
@@ -46,9 +50,14 @@ describe.skipIf(!testDatabaseUrl)("findClassPreviewByCode against a real databas
   it("keeps a class without a subject subject-less", async () => {
     const teacherId = await createTeacher("Mr. Rao");
     const code = uniqueCode();
-    await getDb().insert(classes).values({ name: "Class 8-C", code, teacherId });
+    const [created] = await getDb().insert(classes).values({ name: "Class 8-C", code, teacherId }).returning({ id: classes.id });
 
-    expect(await findClassPreviewByCode(code)).toEqual({ name: "Class 8-C", subject: null, teacherName: "Mr. Rao" });
+    expect(await findClassPreviewByCode(code)).toEqual({
+      id: created!.id,
+      name: "Class 8-C",
+      subject: null,
+      teacherName: "Mr. Rao",
+    });
   });
 
   it("is null when no class has the code", async () => {

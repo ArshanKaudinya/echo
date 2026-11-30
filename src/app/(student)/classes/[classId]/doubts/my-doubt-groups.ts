@@ -15,10 +15,15 @@ const groupOfStanding: Record<QuestionStanding, MyDoubtGroup> = {
 
 export type GroupedDoubts = { group: MyDoubtGroup; questions: MyQuestionListItem[] };
 
+/** A teacher's reply is still to be read, so a replied doubt stays in class even after it was taken up. */
+function groupOf(question: MyQuestionListItem): MyDoubtGroup {
+  return question.teacherReply ? "inClass" : groupOfStanding[questionStanding(question)];
+}
+
 /** Groups in display order, each keeping the input's order; empty groups are left out. */
 export function groupMyDoubts(questions: readonly MyQuestionListItem[]): GroupedDoubts[] {
   return GROUP_ORDER.map((group) => ({
     group,
-    questions: questions.filter((question) => groupOfStanding[questionStanding(question)] === group),
+    questions: questions.filter((question) => groupOf(question) === group),
   })).filter(({ questions: grouped }) => grouped.length > 0);
 }

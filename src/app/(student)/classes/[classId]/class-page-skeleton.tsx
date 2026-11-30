@@ -3,12 +3,12 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LectureListSkeleton } from "./lecture-list-skeleton";
 
-/** A class's lectures while they load: the list column and, from `sm`, the overview pane. */
+/** A class's lectures while they load: the list column and, from `lg`, the overview pane. */
 export function ClassPageSkeleton() {
   return (
     <LoadingRegion className="flex h-full min-h-0">
       <LectureListSkeleton showContinue />
-      <div className="hidden min-w-0 flex-1 overflow-hidden bg-paper sm:block">
+      <div className="hidden min-w-0 flex-1 overflow-hidden bg-paper lg:block">
         <div className="flex max-w-160 flex-col gap-6 px-8 pt-7 pb-12">
           <Card padding={18} className="flex flex-col gap-4">
             <Skeleton className="my-0.5 h-3 w-20" />

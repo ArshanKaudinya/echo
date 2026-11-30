@@ -52,7 +52,10 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-180 flex-col gap-5.5 px-4 pt-6 pb-10">
-        <h1 className="font-serif text-24 font-semibold sm:text-28">{myDoubts.title}</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="font-serif text-24 font-semibold sm:text-28">{myDoubts.title}</h1>
+          <p className="text-15 text-ink-soft">{myDoubts.acrossLectures}</p>
+        </div>
         {groups.length === 0 ? (
           <EmptyHint size={16}>{myDoubts.empty(classLabel(joined))}</EmptyHint>
         ) : (
@@ -71,6 +74,7 @@ export default async function MyDoubtsPage({ params }: PageProps<"/classes/[clas
                           classId={classId}
                           question={question}
                           messages={doubts}
+                          teacherRepliedLabel={myDoubts.teacherReplied}
                           showStanding={group === "done"}
                         />
                       </li>
@@ -90,11 +94,12 @@ type MyDoubtRowProps = {
   classId: string;
   question: MyQuestionListItem;
   messages: Messages["doubts"];
+  teacherRepliedLabel: string;
   /** Only where a tab mixes standings (Done: understood or taken up); elsewhere the tab already says it. */
   showStanding: boolean;
 };
 
-function MyDoubtRow({ classId, question, messages, showStanding }: MyDoubtRowProps) {
+function MyDoubtRow({ classId, question, messages, teacherRepliedLabel, showStanding }: MyDoubtRowProps) {
   const standing = questionStanding(question);
   const lineQuery = question.citedLine ? `&line=${question.citedLine.id}` : "";
   const meta = question.citedLine
@@ -108,6 +113,7 @@ function MyDoubtRow({ classId, question, messages, showStanding }: MyDoubtRowPro
     >
       <span className="text-16 leading-snug font-semibold">{question.text}</span>
       <span className="flex flex-wrap items-center gap-2">
+        {question.teacherReply && <Pill variant="success">{teacherRepliedLabel}</Pill>}
         {showStanding && <Pill variant={pillOfStanding[standing]}>{messages[standingLabel[standing]]}</Pill>}
         <span className="text-13 text-ink-soft">{meta}</span>
       </span>

@@ -35,7 +35,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/">) {
 
   return (
     <div lang={language} className="flex min-h-dvh flex-col">
-      <StatusBanner health={health} />
+      {health.database.status !== "connected" && <StatusBanner health={health} />}
       <main className="mx-auto grid w-full max-w-100 flex-1 content-center gap-8 px-4 py-10 lg:max-w-240 lg:grid-cols-2 lg:gap-x-20">
         <header className="flex flex-col gap-2 lg:self-end">
           <div className="flex items-center justify-between gap-4">

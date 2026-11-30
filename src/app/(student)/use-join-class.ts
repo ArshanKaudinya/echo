@@ -18,8 +18,11 @@ function joinError(failure: ApiFailure): JoinError {
   return "failed";
 }
 
-/** Joins the class with that code, announces it, then opens it. `error` is the message to show, or null. */
-export function useJoinClass(): { join: (code: FormDataEntryValue | null) => void; error: string | null; isPending: boolean } {
+/**
+ * Joins the class with that code, announces it, then opens `destination` (already checked to be in that class) or the
+ * class page. `error` is the message to show, or null.
+ */
+export function useJoinClass(destination?: string): { join: (code: FormDataEntryValue | null) => void; error: string | null; isPending: boolean } {
   const { settings } = useMessages();
   const router = useRouter();
   const showToast = useToast();
@@ -48,7 +51,7 @@ export function useJoinClass(): { join: (code: FormDataEntryValue | null) => voi
       const { class: joined, alreadyMember } = result.data;
       showToast(alreadyMember ? settings.alreadyMember(classLabel(joined)) : settings.joined(classLabel(joined)));
       await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_BEFORE_OPENING_MS));
-      router.replace(`/classes/${joined.id}`);
+      router.replace(destination ?? `/classes/${joined.id}`);
       router.refresh();
     });
   }

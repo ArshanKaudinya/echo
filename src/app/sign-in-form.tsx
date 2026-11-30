@@ -52,7 +52,8 @@ export function SignInForm({ nameMaxLength, minPasswordLength, next }: SignInFor
   const appLanguage = useLanguage();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [mode, setMode] = useState<SignInMode>("sign_in");
+  const [mode, setMode] = useState<SignInMode>(next?.startsWith("/join") ? "create_account" : "sign_in");
+  const [passwordShown, setPasswordShown] = useState(false);
   const [role, setRole] = useState<Role>("student");
   const passwordHintId = useId();
   const errorId = useId();
@@ -122,17 +123,25 @@ export function SignInForm({ nameMaxLength, minPasswordLength, next }: SignInFor
           aria-invalid={failure?.field === "email" || undefined}
           aria-describedby={describedBy("email")}
         />
-        <div className="flex flex-col gap-1.5">
+        <div className="relative flex flex-col gap-1.5">
           <TextField
             label={shell.passwordLabel}
             name="password"
-            type="password"
+            type={passwordShown ? "text" : "password"}
             required
             minLength={creating ? minPasswordLength : undefined}
             autoComplete={creating ? "new-password" : "current-password"}
             aria-invalid={failure?.field === "password" || undefined}
             aria-describedby={describedBy("password", creating ? passwordHintId : undefined)}
           />
+          <button
+            type="button"
+            aria-pressed={passwordShown}
+            onClick={() => setPasswordShown((shown) => !shown)}
+            className="absolute -top-2.75 right-0 h-11 px-1 text-14 font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+          >
+            {passwordShown ? shell.hidePassword : shell.showPassword}
+          </button>
           {creating && (
             <p id={passwordHintId} className="text-13 leading-normal text-ink-soft">
               {shell.passwordHint(minPasswordLength)}

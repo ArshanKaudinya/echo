@@ -52,6 +52,7 @@ describe("SignInForm", () => {
     const user = userEvent.setup();
     render(<SignInForm nameMaxLength={60} minPasswordLength={8} next="/join?code=AB12CD" />);
 
+    await user.click(screen.getByRole("radio", { name: "Sign in" }));
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.type(screen.getByLabelText("Password"), "notebook-42");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -223,5 +224,77 @@ describe("SignInForm", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Too many tries. Wait a minute and try again.");
     expect(screen.getByRole("textbox", { name: "Email" }).getAttribute("aria-invalid")).toBeNull();
     expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("opens on Create account for a join link, with Sign in one tap away", () => {
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next="/join?code=AB12CD" />);
+
+    expect((screen.getByRole("radio", { name: "Create account" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: "Sign in" }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("radio", { name: "Student" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Create account" })).toBeDefined();
+  });
+
+  it("opens on Sign in for a lecture link", () => {
+    render(
+      <SignInForm
+        nameMaxLength={60}
+        minPasswordLength={8}
+        next="/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d/lectures/5a6b7c8d-1e2f-4a3b-8c4d-9e0f1a2b3c4d"
+      />,
+    );
+
+    expect((screen.getByRole("radio", { name: "Sign in" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("creates the account and returns to the join link with its destination", async () => {
+    stubFetch(signedInReply);
+    const user = userEvent.setup();
+    render(
+      <SignInForm
+        nameMaxLength={60}
+        minPasswordLength={8}
+        next="/join?code=AB12CD&next=/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d"
+      />,
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Your name" }), "Aarav");
+    await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
+    await user.type(screen.getByLabelText("Password"), "notebook-42");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(router.replace).toHaveBeenCalledWith("/join?code=AB12CD&next=/classes/0b3c7d2e-8f41-4a6b-9c5d-2e1f0a9b8c7d");
+  });
+
+  it("shows and hides the password with a toggle button", async () => {
+    const user = userEvent.setup();
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
+    const password = screen.getByLabelText("Password");
+    await user.type(password, "notebook-42");
+
+    const show = screen.getByRole("button", { name: "Show password" });
+    expect(show.getAttribute("aria-pressed")).toBe("false");
+    expect(password.getAttribute("type")).toBe("password");
+
+    await user.click(show);
+
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+    expect(password.getAttribute("type")).toBe("text");
+    expect((password as HTMLInputElement).value).toBe("notebook-42");
+
+    await user.click(hide);
+
+    expect(password.getAttribute("type")).toBe("password");
+  });
+
+  it("names the password toggle in Hindi", () => {
+    render(
+      <I18nProvider language="hi">
+        <SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "पासवर्ड दिखाएँ" }).getAttribute("aria-pressed")).toBe("false");
   });
 });

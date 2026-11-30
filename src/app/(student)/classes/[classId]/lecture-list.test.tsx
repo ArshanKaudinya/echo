@@ -137,4 +137,20 @@ describe("LectureList", () => {
 
     expect(screen.getByText("No lectures yet. When your teacher shares a lecture, it shows up here.")).toBeDefined();
   });
+
+  it("fills the width with the Continue card on top below lg, and becomes a fixed column only from lg", () => {
+    render(
+      <LectureList
+        lectures={[lecture({ id: "l2", title: "Halfway", positionMs: 260_000, durationMs: 2_520_000 })]}
+        selectedId={null}
+        showContinue
+      />,
+    );
+
+    const list = screen.getByRole("navigation", { name: "Lectures" });
+    expect(list.className.split(" ")).toEqual(expect.arrayContaining(["w-full", "lg:w-70", "lg:border-r"]));
+    expect(list.className).not.toMatch(/\bsm:/);
+    const continueCard = screen.getByRole("link", { name: "Resume" }).closest(".lg\\:hidden");
+    expect(continueCard).not.toBeNull();
+  });
 });

@@ -26,7 +26,7 @@ describe("JoinInvitedClassButton", () => {
     render(
       <I18nProvider language="en">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" />
+          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
         </ToastProvider>
       </I18nProvider>,
     );
@@ -52,7 +52,7 @@ describe("JoinInvitedClassButton", () => {
     render(
       <I18nProvider language="en">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" />
+          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
         </ToastProvider>
       </I18nProvider>,
     );
@@ -75,7 +75,7 @@ describe("JoinInvitedClassButton", () => {
     render(
       <I18nProvider language="hi">
         <ToastProvider>
-          <JoinInvitedClassButton code="3XAM8H" />
+          <JoinInvitedClassButton code="3XAM8H" destination="/classes/00000000-0000-4000-8000-000000000001" />
         </ToastProvider>
       </I18nProvider>,
     );
@@ -84,5 +84,43 @@ describe("JoinInvitedClassButton", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("इस कोड की कोई क्लास नहीं है। अपने टीचर से कोड जाँच लें।");
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("lands on the lecture the invite named once the student has joined", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          class: {
+            id: "00000000-0000-4000-8000-000000000001",
+            name: "Class 11-B",
+            subject: "Chemistry",
+            code: "3XAM8H",
+            teacherName: "Ms. Verma",
+          },
+          alreadyMember: false,
+        }),
+      ),
+    );
+    render(
+      <I18nProvider language="en">
+        <ToastProvider>
+          <JoinInvitedClassButton
+            code="3XAM8H"
+            destination="/classes/00000000-0000-4000-8000-000000000001/lectures/00000000-0000-4000-8000-000000000002"
+          />
+        </ToastProvider>
+      </I18nProvider>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Join class" }));
+
+    await vi.waitFor(
+      () =>
+        expect(router.replace).toHaveBeenCalledWith(
+          "/classes/00000000-0000-4000-8000-000000000001/lectures/00000000-0000-4000-8000-000000000002",
+        ),
+      { timeout: 3000 },
+    );
   });
 });

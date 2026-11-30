@@ -12,36 +12,60 @@ import { findClassPreviewByCode } from "@/server/classes/class-preview-by-code";
 import { listClasses } from "@/server/classes/classes";
 import { JoinClassForm } from "../join-class-form";
 import { JoinInvitedClassButton } from "./join-invited-class-button";
+import { joinPageView } from "./join-page-view";
+import { UnbrokenLabel } from "./unbroken-label";
 
 export async function generateMetadata(): Promise<Metadata> {
   const language = await viewerLanguage(await getSession()).catch((): AppLanguage => "en");
   return { title: getMessages(language).settings.joinPageTitle };
 }
 
-/** First run lands here with no classes. A join link (`?code=`) names its class and asks for one confirmation. */
+/** First run lands here with no classes. A join link (`?code=`, optional `?next=`) names its class and asks for one confirmation. */
 export default async function JoinPage({ searchParams }: PageProps<"/join">) {
-  const [{ code }, user] = await Promise.all([searchParams, requireSession()]);
+  const [{ code, next }, user] = await Promise.all([searchParams, requireSession()]);
   const linkCode = ClassCode.safeParse(code);
   const [classes, language, invitedClass] = await Promise.all([
     listClasses(user),
     viewerLanguage(user),
     linkCode.success ? findClassPreviewByCode(linkCode.data) : null,
   ]);
-  const { settings } = getMessages(language);
+  const { settings, home } = getMessages(language);
+  const view = joinPageView({
+    code: linkCode.success ? linkCode.data : null,
+    invitedClass,
+    joinedClassIds: classes.map((joined) => joined.id),
+    next,
+  });
 
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-110 flex-col gap-4 px-4 pt-10 pb-10">
         <Card padding={18} className="flex flex-col gap-4">
-          {linkCode.success && invitedClass ? (
+          {view.kind === "invited" ? (
             <>
               <div className="flex flex-col gap-1">
                 <h1 className="font-serif text-24 leading-tight font-semibold">
-                  {settings.joinInvitedTitle(classLabel(invitedClass))}
+                  <UnbrokenLabel
+                    text={
+                      view.isMember
+                        ? classLabel(view.invitedClass)
+                        : settings.joinInvitedTitle(classLabel(view.invitedClass))
+                    }
+                    label={classLabel(view.invitedClass)}
+                  />
                 </h1>
-                <p className="text-15 text-ink-soft">{settings.joinInvitedTeacher(invitedClass.teacherName)}</p>
+                <p className="text-15 text-ink-soft">{settings.joinInvitedTeacher(view.invitedClass.teacherName)}</p>
               </div>
-              <JoinInvitedClassButton code={linkCode.data} />
+              {view.isMember ? (
+                <>
+                  <p className="text-16 leading-normal">{home.alreadyInClass}</p>
+                  <Link href={view.destination} className={buttonClass({ size: 48 })}>
+                    {home.openClass}
+                  </Link>
+                </>
+              ) : (
+                <JoinInvitedClassButton code={view.code} destination={view.destination} />
+              )}
               <Link href="/join" className={buttonClass({ variant: "quiet", size: 44 })}>
                 {settings.joinDifferentCode}
               </Link>
@@ -50,7 +74,7 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
             <>
               <div className="flex flex-col gap-1">
                 <h1 className="font-serif text-24 font-semibold">{settings.joinTitle}</h1>
-                <p className="text-15 text-ink-soft">{linkCode.success ? settings.joinNotFound : settings.joinHint}</p>
+                <p className="text-15 text-ink-soft">{view.codeNotFound ? settings.joinNotFound : settings.joinHint}</p>
               </div>
               <JoinClassForm />
             </>

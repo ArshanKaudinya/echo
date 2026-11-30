@@ -71,4 +71,25 @@ describe("groupMyDoubts", () => {
   it("returns no groups when there are no doubts", () => {
     expect(groupMyDoubts([])).toEqual([]);
   });
+
+  it("keeps a doubt the teacher replied to in class", () => {
+    const replied = {
+      ...question("a", "unclear", true),
+      teacherReply: { text: "Count the moles on each side.", repliedAt: "2026-11-21T09:00:00.000Z" },
+    };
+
+    expect(groupMyDoubts([replied])).toEqual([{ group: "inClass", questions: [replied] }]);
+  });
+
+  it("keeps a replied doubt in class even after the teacher took it up", () => {
+    const repliedAndTakenUp = {
+      ...question("a", "cleared", true),
+      teacherReply: { text: "Count the moles on each side.", repliedAt: "2026-11-21T09:00:00.000Z" },
+    };
+
+    expect(groupMyDoubts([repliedAndTakenUp, question("b", "cleared", true)])).toEqual([
+      { group: "inClass", questions: [repliedAndTakenUp] },
+      { group: "done", questions: [question("b", "cleared", true)] },
+    ]);
+  });
 });

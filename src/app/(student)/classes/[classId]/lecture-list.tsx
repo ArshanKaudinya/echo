@@ -10,7 +10,7 @@ import { groupLecturesByWeek, type LectureGroupKey } from "./lecture-groups";
 import { continueCandidate } from "./lecture-progress";
 import { LectureRow } from "./lecture-row";
 
-/** The scrolling list column of one class: the phone-only Continue card and lectures grouped by week. `className` is for layout only. */
+/** The scrolling list column of one class: the Continue card below `lg` and lectures grouped by week. `className` is for layout only. */
 export function LectureList({
   lectures,
   selectedId,
@@ -37,31 +37,33 @@ export function LectureList({
     <nav
       aria-label={t.listLabel}
       className={cx(
-        "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto bg-canvas sm:w-75 sm:border-r sm:border-line lg:w-70",
+        "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto bg-canvas lg:w-70 lg:border-r lg:border-line",
         className,
       )}
     >
-      {lectures.length === 0 ? (
-        <p className="px-5 py-6 text-15 text-ink-soft">{t.noLectures}</p>
-      ) : (
-        <>
-          {candidate && <ContinueCard lecture={candidate} size="list" className="mx-4 mt-3.5 sm:hidden" />}
-          <div className="flex flex-col px-3 pt-1 pb-6">
-            {groups.map((group) => (
-              <section key={group.key}>
-                <SectionLabel className="px-2 pt-4 pb-1.5">{groupTitle[group.key]}</SectionLabel>
-                <ul className="flex flex-col gap-0.5">
-                  {group.lectures.map((lecture) => (
-                    <li key={lecture.id}>
-                      <LectureRow lecture={lecture} selected={lecture.id === selectedId} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </>
-      )}
+      <div className="mx-auto flex w-full max-w-160 flex-col">
+        {lectures.length === 0 ? (
+          <p className="px-5 py-6 text-15 text-ink-soft">{t.noLectures}</p>
+        ) : (
+          <>
+            {candidate && <ContinueCard lecture={candidate} size="list" className="mx-4 mt-3.5 lg:hidden" />}
+            <div className="flex flex-col px-3 pt-1 pb-6">
+              {groups.map((group) => (
+                <section key={group.key}>
+                  <SectionLabel className="px-2 pt-4 pb-1.5">{groupTitle[group.key]}</SectionLabel>
+                  <ul className="flex flex-col gap-0.5">
+                    {group.lectures.map((lecture) => (
+                      <li key={lecture.id}>
+                        <LectureRow lecture={lecture} selected={lecture.id === selectedId} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </nav>
   );
 }

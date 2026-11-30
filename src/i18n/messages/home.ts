@@ -9,6 +9,8 @@ const en = {
   homeHint: "Open a class to replay its lectures and ask about any line.",
   joinAnother: "Join another class",
   joinHint: "Type the code your teacher gave you.",
+  alreadyInClass: "You're already in this class.",
+  openClass: "Open class",
 };
 
 export const homeMessages: Catalog<typeof en> = {
@@ -22,5 +24,7 @@ export const homeMessages: Catalog<typeof en> = {
     homeHint: "लेक्चर दोबारा सुनने और किसी भी लाइन पर सवाल पूछने के लिए कोई क्लास खोलें।",
     joinAnother: "दूसरी क्लास जॉइन करें",
     joinHint: "टीचर से मिला कोड डालें।",
+    alreadyInClass: "आप इस क्लास में पहले से हैं।",
+    openClass: "क्लास खोलें",
   },
 };
