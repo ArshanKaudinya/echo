@@ -13,7 +13,7 @@ Real accounts replace guest sign-in, so the same classes and doubts follow a per
 - **Sign-out** is one tap from the account menu and Settings; the session row is deleted.
 - **Local versus online:** `docker compose` always uses its bundled Postgres and local disk; `.env` points dev and scripts at it (`127.0.0.1:5433`). Neon's values moved to the git-ignored `.env.neon`; the deployed app reads them from Vercel.
 - **Old guest accounts** stay in the database untouched; nothing can sign into them.
-- **e2e:** every scenario signs up real accounts; a new **accounts** scenario (`npm run e2e:accounts`) covers sign-up, a wrong password, sign-in, sign-out, a duplicate email and choosing a role. `scripts/visual/populate.ts` signs in fixed local accounts (`ms.verma@echo.local`, `aarav@echo.local`, `priya@echo.local`).
+- **e2e:** every scenario signs up real accounts; behind a proxy that overwrites `x-forwarded-for` (Vercel), the whole run is one client to the sign-in limits, so a limited auth request waits out `X-Retry-After` and goes again; a new **accounts** scenario (`npm run e2e:accounts`) covers sign-up, a wrong password, sign-in, sign-out, a duplicate email and choosing a role. `scripts/visual/populate.ts` signs in fixed local accounts (`ms.verma@echo.local`, `aarav@echo.local`, `priya@echo.local`).
 
 ### Verification
 
@@ -23,6 +23,7 @@ Real accounts replace guest sign-in, so the same classes and doubts follow a per
 | `npx vitest run` with `TEST_DATABASE_URL` | 1,152 tests in 165 files pass, including Better Auth sign-up against the database, the sign-in form and sign-out |
 | Clean clone, no `.env`, `docker compose up --build` | Builds and starts; health shows the bundled `db` and three "key not set"; sign-up, sign-out and sign-in work and the account lands in the compose Postgres |
 | `npm run e2e:all` against a local production build | 49 checks pass, twice in a row; nothing left behind |
+| Deployed 699285f to production (2026-11-30): migrations 0005–0009 applied on Neon, then `npm run e2e:all` against echo.arshankaudinya.com | 48 checks pass; Neon row counts match those taken before the deploy |
 
 ### Known gaps
 

@@ -71,7 +71,8 @@ export type Run = {
 };
 
 export function createRun(): Run {
-  const id = `e2e-${Date.now().toString(36)}`;
+  const startedAt = Date.now();
+  const id = `e2e-${startedAt.toString(36)}`;
   const journal: Reply[] = [];
   const members: Member[] = [];
   const lectureTeachers = new Map<string, Member>();
@@ -187,7 +188,10 @@ export function createRun(): Run {
           "delete from rate_limits where exists (select 1 from unnest($1::text[]) u where key like '%' || u || '%')",
           [userIds],
         );
-        await pool.query("delete from auth_rate_limits where split_part(key, '|', 1) = any($1::text[])", [[...deviceIps]]);
+        await pool.query(
+          "delete from auth_rate_limits where split_part(key, '|', 1) = any($1::text[]) or last_request >= $2",
+          [[...deviceIps], startedAt],
+        );
         const { rowCount } = await pool.query("delete from users where id = any($1::uuid[]) or email like $2", [
           userIds,
           runEmails,
@@ -227,7 +231,7 @@ function createClient(cookie: string | null, ip: string, journal: Reply[]): Clie
     if (init.method && init.method !== "GET") headers.set("origin", BASE_URL);
     if (cookie) headers.set("cookie", cookie);
     if (typeof init.body === "string") headers.set("content-type", "application/json");
-    const response = await fetch(`${BASE_URL}${route}`, { ...init, headers });
+    const response = await fetchWaitingOutAuthLimit(route, { ...init, headers });
     const text = await response.text();
     const reply = {
       route,
@@ -253,6 +257,22 @@ export function cookieOf(reply: Pick<Reply, "headers">): string {
     .getSetCookie()
     .map((header) => header.split(";")[0])
     .join("; ");
+}
+
+const MAX_AUTH_LIMIT_WAITS = 5;
+
+/**
+ * A proxy that overwrites `x-forwarded-for` (Vercel does) makes the whole run one client to Better Auth's sign-in
+ * limits, so an auth request that is limited waits out the window the server names and goes again.
+ */
+async function fetchWaitingOutAuthLimit(route: string, init: RequestInit): Promise<Response> {
+  for (let waits = 0; ; waits++) {
+    const response = await fetch(`${BASE_URL}${route}`, init);
+    const retryAfterSeconds = Number(response.headers.get("x-retry-after"));
+    if (response.status !== 429 || !route.startsWith(AUTH_ROUTES) || waits === MAX_AUTH_LIMIT_WAITS) return response;
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, (Math.max(retryAfterSeconds, 1) + 1) * 1000));
+  }
 }
 
 /**
