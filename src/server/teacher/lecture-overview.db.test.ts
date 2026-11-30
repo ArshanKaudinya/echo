@@ -6,6 +6,7 @@ import {
   classes,
   doubtVotes,
   doubts,
+  keyMoments,
   lectureProgress,
   lectures,
   memberships,
@@ -156,6 +157,23 @@ describe.skipIf(!testDatabaseUrl)("getLectureOverview against a real database", 
 
     expect(overview!.topMoments).toEqual([]);
     expect(overview!.asksByMinute).toEqual([0, 0, 0]);
+  });
+
+  it("gives the teacher every key moment, titled or marked while recording, in lecture order", async () => {
+    const { lectureId } = await lectureWithLines([{ startMs: 0, endMs: 5_000, text: "Plants make food." }]);
+    await getDb()
+      .insert(keyMoments)
+      .values([
+        { lectureId, atMs: 90_000, title: null },
+        { lectureId, atMs: 12_000, title: "Why leaves are green" },
+      ]);
+
+    const overview = await getLectureOverview(lectureId);
+
+    expect(overview!.keyMoments.map(({ atMs, title }) => ({ atMs, title }))).toEqual([
+      { atMs: 12_000, title: "Why leaves are green" },
+      { atMs: 90_000, title: null },
+    ]);
   });
 
   it("carries no student field or student value anywhere", async () => {

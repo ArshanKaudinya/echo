@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { classLabel } from "@/app/_shared/class-label";
 import { formatDayMonth } from "@/app/_shared/format";
 import { Id } from "@/contracts/common";
-import type { LectureOverview } from "@/contracts/teacher";
+import type { LectureOverview, TeacherPracticeSummary } from "@/contracts/teacher";
 import { getMessages, type Messages } from "@/i18n/messages";
 import { viewerLanguage } from "@/i18n/viewer-language";
 import { requireSession } from "@/server/auth/session";
@@ -16,9 +16,14 @@ import { listTeacherLectures } from "@/server/teacher/teacher-lectures";
 import { LectureListColumn } from "../../lecture-list-column";
 import { formatLectureDuration } from "./lecture-duration";
 import { LectureHeader } from "./lecture-header";
-import { parseLectureView } from "./lecture-view";
+import { parseLectureView, type LectureView } from "./lecture-view";
 import { LectureViewTabs } from "./lecture-view-tabs";
-import { OverviewTab } from "./overview-tab";
+import { ClassDoubtChecklist } from "./class-doubt-checklist";
+import { needsReply } from "./class-doubt-order";
+import { KeyMomentList } from "./key-moment-list";
+import { PracticeEditor } from "./practice-editor";
+import { PracticeSummary } from "./practice-summary";
+import { QuestionsByMinute } from "./questions-by-minute";
 import { TeacherTranscript } from "./teacher-transcript";
 import { UnsharedLectureBanner } from "./unshared-lecture-banner";
 
@@ -109,18 +114,69 @@ export default async function Page({ params, searchParams }: PageProps<"/teach/[
               coverage={overview.coverage}
             />
           )}
-          <LectureViewTabs lecturePath={lecturePath} view={view} />
-          {view === "overview" ? (
-            <OverviewTab overview={overview} practiceSummary={practiceSummary} />
-          ) : (
-            <TeacherTranscript
-              lines={overview.lines}
+          <LectureViewTabs
+            lecturePath={lecturePath}
+            view={view}
+            needsReplyCount={overview.classDoubts.filter(needsReply).length}
+            titledMomentCount={overview.keyMoments.filter((moment) => moment.title !== null).length}
+          >
+            <LectureViewContent
+              view={view}
+              overview={overview}
+              practiceSummary={practiceSummary}
               focusedLineId={typeof lineParam === "string" ? lineParam : null}
-              t={t}
+              copy={copy}
             />
-          )}
+          </LectureViewTabs>
         </div>
       </div>
     </div>
   );
+}
+
+type LectureViewContentProps = {
+  view: LectureView;
+  overview: LectureOverview;
+  practiceSummary: TeacherPracticeSummary;
+  focusedLineId: string | null;
+  copy: Messages;
+};
+
+function LectureViewContent({ view, overview, practiceSummary, focusedLineId, copy }: LectureViewContentProps) {
+  const { lecture, audio, lines, keyMoments } = overview;
+  switch (view) {
+    case "doubts": {
+      const doubtLineIds = new Set(overview.classDoubts.map((doubt) => doubt.line?.id));
+      const lineEndsMs = Object.fromEntries(
+        lines.filter((line) => doubtLineIds.has(line.id)).map((line) => [line.id, line.endMs]),
+      );
+      return <ClassDoubtChecklist doubts={overview.classDoubts} audio={audio} lineEndsMs={lineEndsMs} />;
+    }
+    case "practice":
+      return (
+        <PracticeEditor lectureId={lecture.id} practice={practiceSummary.practice} triedCount={practiceSummary.triedCount}>
+          <PracticeSummary summary={practiceSummary} />
+        </PracticeEditor>
+      );
+    case "moments":
+      return <KeyMomentList lectureId={lecture.id} moments={keyMoments} audio={audio} />;
+    case "transcript":
+      return (
+        <div className="flex flex-col gap-4">
+          <QuestionsByMinute
+            asksByMinute={overview.asksByMinute}
+            durationMs={lecture.durationMs}
+            mostAsked={overview.topMoments}
+          />
+          <TeacherTranscript
+            lectureId={lecture.id}
+            lines={lines}
+            audio={audio}
+            keyMoments={keyMoments}
+            focusedLineId={focusedLineId}
+            copy={copy}
+          />
+        </div>
+      );
+  }
 }

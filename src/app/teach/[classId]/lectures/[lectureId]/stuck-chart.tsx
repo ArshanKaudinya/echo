@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { formatClock } from "@/app/_shared/format";
 import { cx } from "@/components/ui/cx";
 import { getMessages } from "@/i18n/messages";
@@ -18,42 +17,35 @@ function axisLabels(axis: StuckAxis, lastMinuteLabel: (minutes: number) => strin
   return axis.ticks.map((minutes, index) => (index === lastIndex ? lastMinuteLabel(minutes) : String(minutes)));
 }
 
+/** One bar per minute, each the raw count of questions about that minute. */
 export function StuckChart({ asksByMinute, durationMs }: StuckChartProps) {
   const copy = getMessages("en").teacherOverview;
-  const headingId = useId();
   const max = Math.max(0, ...asksByMinute);
   const labels = axisLabels(stuckAxis(durationMs), copy.axisLastMinute);
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-17 font-semibold">
-          {copy.asksChartHeading}
-        </h2>
-        <p className="text-14 leading-normal text-ink-soft">{copy.asksChartNote}</p>
-      </div>
-      {asksByMinute.length > 0 && (
-        <div aria-hidden="true" className="flex flex-col gap-2.5">
-          <div className="flex h-24 items-end gap-0.75 border-b border-line pb-1">
-            {asksByMinute.map((value, minute) => {
-              const bar = stuckBar(value, max);
-              return (
-                <div
-                  key={minute}
-                  className={cx("min-w-0.5 flex-1 rounded-t-bar", toneClass[bar.tone])}
-                  style={{ height: bar.heightPx }}
-                />
-              );
-            })}
-          </div>
-          <div className="flex justify-between font-mono text-11 font-medium text-ink-soft">
-            {labels.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
-          </div>
+    <div className="flex flex-col gap-2.5">
+      <p className="text-14 leading-normal text-ink-soft">{copy.asksChartNote}</p>
+      <div aria-hidden="true" className="flex flex-col gap-2.5">
+        <div className="flex h-24 items-end gap-0.75 border-b border-line pb-1">
+          {asksByMinute.map((value, minute) => {
+            const bar = stuckBar(value, max);
+            return (
+              <div
+                key={minute}
+                className={cx("min-w-0.5 flex-1 rounded-t-bar", toneClass[bar.tone])}
+                style={{ height: bar.heightPx }}
+              />
+            );
+          })}
         </div>
-      )}
-      <table aria-labelledby={headingId} className="sr-only">
+        <div className="flex justify-between font-mono text-11 font-medium text-ink-soft">
+          {labels.map((label) => (
+            <span key={label}>{label}</span>
+          ))}
+        </div>
+      </div>
+      <table aria-label={copy.asksChartHeading} className="sr-only">
         <thead>
           <tr>
             <th scope="col">{copy.asksTableMinute}</th>
@@ -69,7 +61,6 @@ export function StuckChart({ asksByMinute, durationMs }: StuckChartProps) {
           ))}
         </tbody>
       </table>
-      {max === 0 && <p className="text-15 text-ink-soft">{copy.noDoubtsYet}</p>}
-    </section>
+    </div>
   );
 }

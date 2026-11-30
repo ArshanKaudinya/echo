@@ -2,7 +2,7 @@ import "server-only";
 import type { StartHereMoment } from "@/contracts/moments";
 import type { StudentLectureView } from "@/contracts/student";
 import { listClassDoubts } from "@/server/doubts/class-doubts";
-import { listKeyMoments } from "@/server/lectures/key-moments";
+import { listKeyMoments } from "@/server/moments/key-moments";
 import { countAsksByLine } from "@/server/lectures/line-ask-counts";
 import { listLectureLines } from "@/server/lectures/transcript-lines";
 import { getStudentPractice } from "@/server/practice/practice-attempts";

@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { lectureProgress, lectures, memberships, transcriptLines } from "@/db/schema";
 import { countClassMembers } from "@/server/classes/classes";
 import { readLectureCoverage } from "@/server/lectures/lectures";
-import { listKeyMoments } from "@/server/lectures/key-moments";
+import { listKeyMoments } from "@/server/moments/key-moments";
 import { countAsksByLine } from "@/server/lectures/line-ask-counts";
 import { listAudioChunks } from "@/server/student/audio-chunks";
 import { asksByMinute } from "./stuck-by-minute";

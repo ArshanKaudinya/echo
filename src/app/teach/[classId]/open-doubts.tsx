@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { OpenClassDoubt } from "@/contracts/teacher";
 import { cx } from "@/components/ui/cx";
+import { Pill } from "@/components/ui/pill";
 import type { Messages } from "@/i18n/messages";
 import { DoubtLineLink } from "./doubt-line-link";
 
@@ -11,7 +12,10 @@ type OpenDoubtsProps = {
   className?: string;
 };
 
-/** What the class needs explained next, across its lectures. Ticking one off happens on its lecture's page. */
+/**
+ * What the class needs explained next, across its lectures: every doubt not yet discussed in class, including those
+ * already replied to in Echo. Replying and ticking off happen on the lecture's page.
+ */
 export function OpenDoubts({ classId, doubts, copy, className }: OpenDoubtsProps) {
   const { teacher: t, teacherOverview } = copy;
 
@@ -35,8 +39,9 @@ export function OpenDoubts({ classId, doubts, copy, className }: OpenDoubtsProps
                     className="-mx-2 flex flex-col gap-0.5 rounded-row px-2 py-0.5 text-ink no-underline hover:bg-surface hover:text-ink"
                   >
                     <span className="text-15 leading-5.25 font-semibold">{doubt.text}</span>
-                    <span className="text-13 text-ink-soft">
+                    <span className="flex flex-wrap items-center gap-2 text-13 text-ink-soft">
                       {t.openDoubtMeta(teacherOverview.votes(doubt.voteCount), doubt.lectureTitle)}
+                      {doubt.teacherReply && <Pill variant="neutral">{teacherOverview.repliedInEcho}</Pill>}
                     </span>
                   </Link>
                   {doubt.line && (

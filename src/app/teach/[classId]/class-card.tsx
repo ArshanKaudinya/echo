@@ -5,6 +5,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 import type { Messages } from "@/i18n/messages";
 import { classLabel } from "@/app/_shared/class-label";
 import { CopyCodeButton } from "./copy-code-button";
+import { NewCodeButton } from "./new-code-button";
 import { RenameClassButton } from "./rename-class-button";
 import { ShareInviteButton } from "./share-invite-button";
 import { ShowCodeButton } from "./show-code-button";
@@ -16,7 +17,7 @@ type ClassCardProps = {
   className?: string;
 };
 
-/** Everything about the class itself: its code, who has joined, inviting more, and editing its name. One per screen. */
+/** Everything about the class itself: its code, who has joined, inviting more, editing its name and replacing its code. One per screen. */
 export function ClassCard({ taughtClass, studentCount, copy, className }: ClassCardProps) {
   const { teacher, teacherHome } = copy;
 
@@ -34,7 +35,10 @@ export function ClassCard({ taughtClass, studentCount, copy, className }: ClassC
         <CopyCodeButton code={taughtClass.code} size={44} />
         <ShowCodeButton code={taughtClass.code} classLabel={classLabel(taughtClass)} />
       </div>
-      <RenameClassButton classId={taughtClass.id} name={taughtClass.name} subject={taughtClass.subject} />
+      <div className="flex flex-wrap justify-center gap-x-1">
+        <RenameClassButton classId={taughtClass.id} name={taughtClass.name} subject={taughtClass.subject} />
+        <NewCodeButton classId={taughtClass.id} />
+      </div>
     </Card>
   );
 }

@@ -31,7 +31,7 @@ describe("PracticeEditor", () => {
       ok: true,
       data: { practice: { question: "Does pressure shift N2O4 ⇌ 2NO2?", answer: "Left: fewer moles." } },
     });
-    render(<PracticeEditor lectureId={LECTURE_ID} practice={null} />);
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={null} triedCount={0} />);
 
     await user.click(screen.getByRole("button", { name: "Add a practice question" }));
     await user.type(screen.getByRole("textbox", { name: "Question" }), "Does pressure shift N2O4 ⇌ 2NO2?");
@@ -49,7 +49,7 @@ describe("PracticeEditor", () => {
 
   it("says what is missing instead of saving an empty answer", async () => {
     const user = userEvent.setup();
-    render(<PracticeEditor lectureId={LECTURE_ID} practice={null} />);
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={null} triedCount={0} />);
 
     await user.click(screen.getByRole("button", { name: "Add a practice question" }));
     await user.type(screen.getByRole("textbox", { name: "Question" }), "Does pressure shift it?");
@@ -63,10 +63,10 @@ describe("PracticeEditor", () => {
     const user = userEvent.setup();
     callApi.mockResolvedValueOnce({
       ok: true,
-      data: { practice: { question: "Does adding pressure shift it?", answer: "Left." } },
+      data: { practice: { question: "Does adding pressure shift it?", answer: "Left." }, revision: 1 },
     });
     render(
-      <PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }}>
+      <PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={0}>
         <PracticeSummary
           summary={{
             practice: { question: "Does pressure shift it?", answer: "Left." },
@@ -99,10 +99,76 @@ describe("PracticeEditor", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
+  it("asks whether a reworded question students have tried is the same question, and keeps their tries on Fix the wording", async () => {
+    const user = userEvent.setup();
+    callApi.mockResolvedValueOnce({
+      ok: true,
+      data: { practice: { question: "Does adding pressure shift it?", answer: "Left." }, revision: 2 },
+    });
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={12} />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const question = screen.getByRole("textbox", { name: "Question" });
+    await user.clear(question);
+    await user.type(question, "Does adding pressure shift it?");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(callApi).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "You changed the question, and 12 students have tried it." })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Fix the wording (keep 12 tries)" }));
+
+    expect(JSON.parse(String(callApi.mock.calls[0]![1].body))).toEqual({
+      question: "Does adding pressure shift it?",
+      answer: "Left.",
+      change: "wording",
+    });
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("starts a new revision when the teacher says it is a new question", async () => {
+    const user = userEvent.setup();
+    callApi.mockResolvedValueOnce({
+      ok: true,
+      data: { practice: { question: "What does heat do to it?", answer: "Right." }, revision: 2 },
+    });
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={1} />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.clear(screen.getByRole("textbox", { name: "Question" }));
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "What does heat do to it?");
+    await user.clear(screen.getByRole("textbox", { name: "Answer students see after they try" }));
+    await user.type(screen.getByRole("textbox", { name: "Answer students see after they try" }), "Right.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "New question (students try again)" }));
+
+    expect(JSON.parse(String(callApi.mock.calls[0]![1].body))).toEqual({
+      question: "What does heat do to it?",
+      answer: "Right.",
+      change: "new_question",
+    });
+  });
+
+  it("saves a changed answer straight away when the question text is the same", async () => {
+    const user = userEvent.setup();
+    callApi.mockResolvedValueOnce({
+      ok: true,
+      data: { practice: { question: "Does pressure shift it?", answer: "Left, to fewer moles." }, revision: 1 },
+    });
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={5} />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.type(screen.getByRole("textbox", { name: "Answer students see after they try" }), ", to fewer moles");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(JSON.parse(String(callApi.mock.calls[0]![1].body))).toMatchObject({ change: "wording" });
+  });
+
   it("deletes the question only after the teacher confirms", async () => {
     const user = userEvent.setup();
     callApi.mockResolvedValueOnce({ ok: true, data: null });
-    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} />);
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={0} />);
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
@@ -123,7 +189,7 @@ describe("PracticeEditor", () => {
       ok: false,
       failure: { status: 404, code: "not_found", message: "That lecture doesn't exist." },
     });
-    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} />);
+    render(<PracticeEditor lectureId={LECTURE_ID} practice={{ question: "Does pressure shift it?", answer: "Left." }} triedCount={0} />);
 
     await user.click(screen.getByRole("button", { name: "Edit" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -149,5 +215,22 @@ describe("PracticeSummary", () => {
     );
 
     expect(screen.getByText("No one has tried it yet.")).toBeTruthy();
+  });
+
+  it("says the counts cover only the current question once it has been replaced", () => {
+    render(
+      <PracticeSummary
+        summary={{
+          practice: { question: "What does heat do to it?", answer: "Right." },
+          revision: 2,
+          triedCount: 3,
+          gotItCount: 1,
+          partlyCount: 1,
+          notYetCount: 1,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("These counts are for the current question only.")).toBeTruthy();
   });
 });

@@ -1,10 +1,12 @@
-export type LectureView = "overview" | "transcript";
+export const LECTURE_VIEWS = ["doubts", "practice", "moments", "transcript"] as const;
+export type LectureView = (typeof LECTURE_VIEWS)[number];
 
+/** Needs a reply is the default, so a missing or unknown view lands there. */
 export function parseLectureView(param: string | string[] | undefined): LectureView {
-  return param === "transcript" ? "transcript" : "overview";
+  return LECTURE_VIEWS.find((view) => view === param) ?? "doubts";
 }
 
-/** Overview is the default, so its URL stays bare. */
+/** The default view keeps the URL bare. */
 export function lectureViewHref(lecturePath: string, view: LectureView): string {
-  return view === "overview" ? lecturePath : `${lecturePath}?view=${view}`;
+  return view === "doubts" ? lecturePath : `${lecturePath}?view=${view}`;
 }

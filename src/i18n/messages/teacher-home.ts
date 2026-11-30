@@ -28,6 +28,14 @@ const en = {
   save: "Save",
   classSaved: "Class updated.",
   invalidClass: "Give the class a name of up to 80 characters and a subject of up to 40.",
+  newCode: "New code",
+  newCodeTitle: "Make a new class code?",
+  newCodeBody: "The old code stops working; students already in the class stay in.",
+  newCodeConfirm: "Make a new code",
+  newCodeCancel: "Keep this code",
+  newCodeReady: "Your new class code",
+  newCodeShare: "Share it with students who still need to join. The old code no longer works.",
+  done: "Done",
 };
 
 const hiCounted = (count: number, noun: string) => `${count} ${noun}`;
@@ -60,5 +68,13 @@ export const teacherHomeMessages: Catalog<typeof en> = {
     save: "सेव करें",
     classSaved: "क्लास अपडेट हो गई।",
     invalidClass: "क्लास का नाम 80 अक्षरों तक और विषय 40 अक्षरों तक रखें।",
+    newCode: "नया कोड",
+    newCodeTitle: "क्लास का नया कोड बनाएँ?",
+    newCodeBody: "पुराना कोड काम करना बंद कर देगा; जो छात्र क्लास में हैं, वे बने रहेंगे।",
+    newCodeConfirm: "नया कोड बनाएँ",
+    newCodeCancel: "यही कोड रखें",
+    newCodeReady: "क्लास का नया कोड",
+    newCodeShare: "इसे उन छात्रों के साथ शेयर करें जिन्हें अभी जुड़ना है। पुराना कोड अब काम नहीं करता।",
+    done: "हो गया",
   },
 };

@@ -38,6 +38,39 @@ describe("OpenDoubts", () => {
     ).toBe("/teach/c1/lectures/l1?view=transcript&line=line-7");
   });
 
+  it("marks a doubt already replied to in Echo, which still waits to be discussed in class", () => {
+    render(
+      <OpenDoubts
+        classId={CLASS_ID}
+        copy={COPY}
+        doubts={[
+          {
+            id: "d1",
+            text: "Why do leaves need stomata?",
+            voteCount: 4,
+            line: null,
+            lectureId: "l1",
+            lectureTitle: "Nutrition in Plants",
+            teacherReply: { text: "To let gases in and out.", repliedAt: "2026-11-21T10:00:00.000Z" },
+          },
+          {
+            id: "d2",
+            text: "What is a stoma?",
+            voteCount: 1,
+            line: null,
+            lectureId: "l1",
+            lectureTitle: "Nutrition in Plants",
+            teacherReply: null,
+          },
+        ]}
+      />,
+    );
+
+    const [replied, open] = screen.getAllByRole("listitem");
+    expect(within(replied!).getByText("Replied in Echo")).toBeDefined();
+    expect(within(open!).queryByText("Replied in Echo")).toBeNull();
+  });
+
   it("tells apart two identical doubts asked about different lines", () => {
     render(
       <OpenDoubts

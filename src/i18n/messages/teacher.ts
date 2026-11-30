@@ -9,8 +9,8 @@ const en = {
   listMetaRecording: "Recording…",
   backToLectures: "All lectures",
   durationMinutes: (minutes: number) => `${minutes} min`,
-  publishedMeta: (date: string, duration: string, listened: number, members: number) =>
-    `${date} · ${duration} · ${listened} of ${members} ${members === 1 ? "student" : "students"} listened`,
+  publishedMeta: (date: string, duration: string, startedReplay: number, members: number) =>
+    `${date} · ${duration} · Started replay: ${startedReplay} of ${members}`,
   publishedMetaNoStudents: (date: string, duration: string) => `${date} · ${duration} · No students have joined yet`,
   doubtsAskedCount: (count: number) => (count === 1 ? "1 doubt asked" : `${count} doubts asked`),
   draftMeta: (duration: string) => `Draft · ${duration}`,
@@ -54,7 +54,7 @@ const en = {
   noTranscript: "No transcript yet.",
   noLectures: "No lectures yet.",
   openDoubtsHeading: "Doubts to take up in class",
-  openDoubtsHint: "Doubts students asked the class, without their names, most votes first. Open one to tick it off once you've explained it.",
+  openDoubtsHint: "Doubts students asked the class, without their names, most votes first. Open one to reply in Echo, or tick it off once you've discussed it in class.",
   openDoubtsEmpty: "No open doubts. When a student asks the class about a lecture, it shows up here.",
   openDoubtMeta: (votes: string, lectureTitle: string) => `${votes} · ${lectureTitle}`,
   firstLectureTitle: "Record your first lecture",
@@ -85,8 +85,8 @@ export const teacherMessages: Catalog<typeof en> = {
     listMetaRecording: "रिकॉर्ड हो रहा है…",
     backToLectures: "सभी लेक्चर",
     durationMinutes: (minutes) => `${minutes} मिनट`,
-    publishedMeta: (date, duration, listened, members) =>
-      `${date} · ${duration} · ${members} में से ${listened} छात्रों ने सुना`,
+    publishedMeta: (date, duration, startedReplay, members) =>
+      `${date} · ${duration} · रीप्ले शुरू किया: ${members} में से ${startedReplay}`,
     publishedMetaNoStudents: (date, duration) => `${date} · ${duration} · अभी किसी छात्र ने क्लास जॉइन नहीं की`,
     draftMeta: (duration) => `ड्राफ़्ट · ${duration}`,
     recordingMeta: (duration) => `रिकॉर्ड हो रहा है… · ${duration}`,
@@ -130,7 +130,7 @@ export const teacherMessages: Catalog<typeof en> = {
     noTranscript: "अभी कोई ट्रांसक्रिप्ट नहीं है।",
     noLectures: "अभी कोई लेक्चर नहीं है।",
     openDoubtsHeading: "क्लास में समझाने वाले डाउट",
-    openDoubtsHint: "छात्रों ने बिना नाम के जो डाउट क्लास से पूछे, सबसे ज़्यादा वोट वाले पहले। समझाने के बाद लेक्चर खोलकर उस पर टिक करें।",
+    openDoubtsHint: "छात्रों ने बिना नाम के जो डाउट क्लास से पूछे, सबसे ज़्यादा वोट वाले पहले। Echo में जवाब देने के लिए खोलें, या क्लास में समझाने के बाद उस पर टिक करें।",
     openDoubtsEmpty: "कोई खुला डाउट नहीं। जब कोई छात्र किसी लेक्चर पर क्लास से डाउट पूछेगा, वह यहाँ दिखेगा।",
     openDoubtMeta: (votes, lectureTitle) => `${votes} · ${lectureTitle}`,
     firstLectureTitle: "अपना पहला लेक्चर रिकॉर्ड करें",

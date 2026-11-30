@@ -53,7 +53,7 @@ export function RenameClassButton({ classId, name, subject }: RenameClassButtonP
       <button
         type="button"
         onClick={() => changeOpen(true)}
-        className="-mb-2 min-h-11 self-center px-2 text-14 font-semibold text-ink-soft underline decoration-control-edge underline-offset-4 hover:text-ink hover:decoration-ink"
+        className="-mb-2 min-h-11 px-2 text-14 font-semibold text-ink-soft underline decoration-control-edge underline-offset-4 hover:text-ink hover:decoration-ink"
       >
         {t.editClass}
       </button>
