@@ -117,7 +117,7 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob token, for a Blob store outside Vercel |
 | `BLOB_STORE_ID` | | Vercel Blob store id. On Vercel, a connected store sets it and Echo authenticates with the deployment's OIDC token. Not passed through by compose. |
 
-Used only by scripts and tests: `E2E_BASE_URL` (default `http://localhost:3000`), `TEST_DATABASE_URL` (a disposable, migrated Postgres; never Neon) and `MIGRATIONS_DIR` (default `drizzle`).
+Used only by scripts and tests: `E2E_BASE_URL` (default `http://localhost:3000`), `TEST_DATABASE_URL` (a disposable, migrated Postgres; never Neon) and `MIGRATIONS_DIR` (default `drizzle`). Set by Vercel itself, never locally: `VERCEL`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL` and `VERCEL_OIDC_TOKEN`.
 
 ### The session secret
 
