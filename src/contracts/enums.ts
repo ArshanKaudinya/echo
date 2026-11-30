@@ -30,8 +30,8 @@ export const TRANSCRIPTION_OUTCOMES = ["transcribed", "key_not_set", "failed"] a
 export type TranscriptionOutcome = (typeof TRANSCRIPTION_OUTCOMES)[number];
 
 /**
- * The recorder stops and restarts on this interval so every chunk is a complete, playable file. Sarvam transcribes at
- * most 30 s per request and refuses 30.3 s, so chunks stay well under it.
+ * The recorder stops and restarts on this interval so every chunk is a complete, playable file. Chunks stay well under
+ * the 30 s Sarvam, the speech-to-text fallback, takes per request (it refuses 30.3 s).
  */
 export const RECORDING_CHUNK_MS = 25_000;
 

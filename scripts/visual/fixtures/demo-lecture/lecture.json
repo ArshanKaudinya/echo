@@ -1,0 +1,25 @@
+{
+  "speaker": "bulbul:v4-flash ritu_hi_edtech",
+  "parts": [
+    {
+      "file": "part-1.m4a",
+      "durationMs": 22480,
+      "text": "Good morning, class. आज हम पढ़ेंगे Nutrition in Plants. हर living organism को energy चाहिए, और वो energy आती है food से. हम तो खाना खाते हैं, लेकिन plants अपना खाना खुद बनाते हैं. इसलिए plants को autotrophs कहते हैं, और हम जैसे जो दूसरों पर depend करते हैं, उन्हें heterotrophs."
+    },
+    {
+      "file": "part-2.m4a",
+      "durationMs": 24820,
+      "text": "Plants खाना बनाते हैं photosynthesis से. इसके लिए चार चीज़ें चाहिए: sunlight, पानी, carbon dioxide, और chlorophyll. Chlorophyll वो green pigment है जो पत्तियों में होता है, और वही sunlight की energy को capture करता है. पानी roots से आता है, और carbon dioxide पत्तियों के छोटे छेदों से, जिन्हें stomata कहते हैं."
+    },
+    {
+      "file": "part-3.m4a",
+      "durationMs": 20720,
+      "text": "तो photosynthesis में carbon dioxide और पानी मिलकर glucose बनाते हैं, और oxygen बाहर निकलती है. वही oxygen हम साँस में लेते हैं. Glucose बाद में starch बनकर store होता है. इसीलिए अगर किसी पत्ती पर iodine डालो, तो वो blue-black हो जाती है, क्योंकि वहाँ starch है."
+    },
+    {
+      "file": "part-4.m4a",
+      "durationMs": 18720,
+      "text": "लेकिन सब plants autotrophs नहीं होते. Cuscuta, यानी अमरबेल, के पास chlorophyll नहीं होता, तो वो दूसरे plant से खाना लेता है. ऐसे plants को parasites कहते हैं. और pitcher plant कीड़ों को पकड़कर खाता है, क्योंकि उसकी मिट्टी में nitrogen कम होता है."
+    }
+  ]
+}

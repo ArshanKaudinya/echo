@@ -10,12 +10,11 @@ import { UploadSegmentResponse } from "../../src/contracts/segments";
 import { ClassDoubtResponse, MyQuestionResponse, PracticeAttemptResponse } from "../../src/contracts/student";
 import { KeyMomentResponse } from "../../src/contracts/moments";
 import { PracticePutResponse, TeacherClassDoubtResponse } from "../../src/contracts/teacher";
-import { cookieOf, fixtureAudio, HttpError, step } from "../e2e/harness";
+import { cookieOf, HttpError, step } from "../e2e/harness";
+import { demoLectureClips, type DemoLectureClip } from "./demo-lecture";
 import { writeSessionCookies, type SessionCookies } from "./sessions";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
-const FIXTURE_DURATION_MS = 15_900;
-const SEGMENT_COUNT = 4;
 const CLASS_NAME = "Class 7-B";
 const LECTURE_TOPIC = "Nutrition in Plants";
 
@@ -126,28 +125,28 @@ function isKeyNotSet(error: unknown): boolean {
   return parsed.success && parsed.data.error.code === "key_not_set";
 }
 
-async function uploadFixtureSegments(teacher: SignedIn, lectureId: string): Promise<void> {
-  for (let position = 0; position < SEGMENT_COUNT; position++) {
+async function uploadDemoLecture(teacher: SignedIn, lectureId: string, clips: DemoLectureClip[]): Promise<void> {
+  for (const [position, clip] of clips.entries()) {
     const form = new FormData();
-    form.set("audio", await fixtureAudio(), `segment-${position}.m4a`);
+    form.set("audio", clip.audio, `part-${position + 1}.m4a`);
     form.set("position", String(position));
-    form.set("startMs", String(position * FIXTURE_DURATION_MS));
-    form.set("endMs", String((position + 1) * FIXTURE_DURATION_MS));
+    form.set("startMs", String(clip.startMs));
+    form.set("endMs", String(clip.endMs));
     const upload = await teacher.call(UploadSegmentResponse, `/api/lectures/${lectureId}/segments`, {
       method: "POST",
       body: form,
     });
     if (upload.transcription === "key_not_set") {
-      throw new Error("Transcription returned key_not_set: start the server with DEEPGRAM_API_KEY set (see .env).");
+      throw new Error("Transcription returned key_not_set: start the server with a speech-to-text key set (see .env).");
     }
-    step(`segment ${position} uploaded`, `${upload.transcription}: "${upload.segment.text}"`);
+    step(`part ${position + 1} uploaded`, `${upload.transcription}: "${upload.segment.text}"`);
   }
 }
 
-async function publishLecture(teacher: SignedIn, lectureId: string): Promise<Lecture> {
+async function publishLecture(teacher: SignedIn, lectureId: string, recordedParts: number): Promise<Lecture> {
   await teacher.call(LectureResponse, `/api/lectures/${lectureId}/end`, {
     method: "POST",
-    body: JSON.stringify({ recordedParts: SEGMENT_COUNT }),
+    body: JSON.stringify({ recordedParts }),
   });
   try {
     const { lecture } = await teacher.call(LectureResponse, `/api/lectures/${lectureId}/publish`, {
@@ -264,8 +263,9 @@ async function seedScene(teacher: SignedIn, aarav: SignedIn, priya: SignedIn): P
     method: "POST",
     body: JSON.stringify({ topic: LECTURE_TOPIC }),
   });
-  await uploadFixtureSegments(teacher, started.id);
-  const published = await publishLecture(teacher, started.id);
+  const clips = await demoLectureClips();
+  await uploadDemoLecture(teacher, started.id, clips);
+  const published = await publishLecture(teacher, started.id, clips.length);
   step("lecture published", `${published.topic} · ${published.segmentCount} segment(s) · ${published.id}`);
   return {
     teacher,
@@ -312,20 +312,30 @@ async function ensure(label: string, present: () => Promise<boolean>, add: () =>
 /** Every answer and doubt state the lecture and doubts screens show, each added only when it is missing. */
 async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): Promise<void> {
   const lines = await lectureLines(lectureId);
+  const clips = await demoLectureClips();
+  const linesOfPart = (part: number): [TranscriptLine, ...TranscriptLine[]] => {
+    const clip = clips[part - 1];
+    const inPart = lines.filter((line) => clip && line.startMs >= clip.startMs && line.startMs < clip.endMs);
+    const [first, ...rest] = inPart;
+    if (!first) throw new Error(`Part ${part} of the demo lecture has no transcript lines.`);
+    return [first, ...rest];
+  };
+  const firstLineOfPart = (part: number) => linesOfPart(part)[0];
+  const lastLineOfPart = (part: number) => linesOfPart(part).at(-1);
 
   const asked = (text: string) =>
     exists("select 1 from questions where lecture_id = $1 and final_text = $2", [lectureId, text]);
 
-  const aaravText = "Why does pressure push it towards fewer moles?";
-  const priyaText = "What is the Haber process making?";
+  const aaravText = "Why do plants need chlorophyll to make food?";
+  const priyaText = "What are stomata?";
   await ensure(
     "shared doubts with a vote each",
     () => exists("select 1 from doubts where lecture_id = $1 and text = $2", [lectureId, aaravText]),
     async () => {
-      const aaravQuestion = await ask(aarav, lectureId, lines[1], aaravText);
+      const aaravQuestion = await ask(aarav, lectureId, firstLineOfPart(2), aaravText);
       await rate(aarav, aaravQuestion.id, "still_unclear");
       await share(aarav, aaravQuestion.id, aaravText);
-      const priyaQuestion = await ask(priya, lectureId, lines[3], priyaText);
+      const priyaQuestion = await ask(priya, lectureId, lastLineOfPart(2), priyaText);
       await share(priya, priyaQuestion.id, priyaText);
       await priya.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(aaravQuestion.id)}/vote`, { method: "PUT" });
       await aarav.call(ClassDoubtResponse, `/api/doubts/${await doubtIdOf(priyaQuestion.id)}/vote`, { method: "PUT" });
@@ -338,24 +348,24 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
     "an understood answer",
     () => asked(understoodText),
     async () => {
-      const question = await ask(aarav, lectureId, lines[2], understoodText);
+      const question = await ask(aarav, lectureId, firstLineOfPart(3), understoodText);
       await rate(aarav, question.id, "understood");
       return `"${question.text}"`;
     },
   );
 
-  const privateText = "Why does more pressure make more ammonia?";
+  const privateText = "Why does iodine turn the leaf blue-black?";
   await ensure(
     "a private still-unclear question",
     () => asked(privateText),
     async () => {
-      const question = await ask(aarav, lectureId, lines[2], privateText);
+      const question = await ask(aarav, lectureId, lastLineOfPart(3), privateText);
       await rate(aarav, question.id, "still_unclear");
       return `"${question.text}", not shared`;
     },
   );
 
-  const offTopicText = "How do plants make food from sunlight?";
+  const offTopicText = "Why do leaves change colour in autumn?";
   await ensure(
     "a question the lecture doesn't cover",
     () => asked(offTopicText),
@@ -374,10 +384,9 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
       const { practice, revision } = await teacher.call(PracticePutResponse, `/api/lectures/${lectureId}/practice`, {
         method: "PUT",
         body: JSON.stringify({
-          question:
-            "A gas reaction has 4 moles on the left and 2 on the right. Which way does it shift when you raise the pressure?",
+          question: "Cuscuta has no chlorophyll. How does it get its food, and what do we call plants like it?",
           answer:
-            "To the right: that side has fewer moles of gas, so the system eases the pressure by making more of it.",
+            "It takes its food from the plant it grows on, because without chlorophyll it can't make its own. Plants like it are parasites.",
           change: "wording",
         }),
       });
@@ -386,7 +395,7 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
         method: "POST",
         body: JSON.stringify({
           revision,
-          response: "To the right, because there are fewer moles there.",
+          response: "It takes food from another plant.",
         }),
       });
       await priya.call(PracticeAttemptResponse, attemptRoute, {
@@ -397,7 +406,7 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
     },
   );
 
-  const replyText = "Ammonia, for fertiliser. Listen again at this line: the pressure part comes right after.";
+  const replyText = "Tiny pores on the leaf. Listen to this line again: carbon dioxide comes in through them.";
   await ensure(
     "a teacher reply on Priya's shared doubt",
     () =>
@@ -420,8 +429,8 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
   );
 
   const moments = [
-    { line: lines[1], title: "Why pressure matters" },
-    { line: lines[3], title: "What the Haber process makes" },
+    { line: firstLineOfPart(2), title: "What a plant needs to make food" },
+    { line: firstLineOfPart(4), title: "Plants that can't make their own food" },
   ];
   await ensure(
     "two titled key moments",
@@ -430,7 +439,7 @@ async function addLearningStates({ teacher, aarav, priya, lectureId }: Scene): P
       for (const { line, title } of moments) {
         await teacher.call(KeyMomentResponse, `/api/lectures/${lectureId}/moments`, {
           method: "POST",
-          body: JSON.stringify({ atMs: line?.startMs ?? 0, title }),
+          body: JSON.stringify({ atMs: line.startMs, title }),
         });
       }
       return moments.map(({ title }) => `"${title}"`).join(" and ");

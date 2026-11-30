@@ -12,7 +12,7 @@ flowchart LR
   AU --> ST
   SRV --> DB[("Postgres + pgvector")]
   SRV --> ST[("Audio storage<br/>S3 / Vercel Blob / disk")]
-  SRV --> DG["Sarvam Saaras v4, then Deepgram Nova-3<br/>speech-to-text"]
+  SRV --> DG["Deepgram Nova-3, then Sarvam Saaras v4<br/>speech-to-text"]
   SRV --> GM["Gemini<br/>answers, glossary, embeddings"]
 ```
 
@@ -47,12 +47,12 @@ Module paths below are under `src/server/` unless they start with `src/`. Record
 ### Record and upload
 
 1. **Start.** On the record screen (`use-recording-session.ts`) the teacher types a topic and taps record. The browser opens the mic, then `POST /api/classes/[classId]/lectures` creates the lecture with status `recording`. Each start attempt takes a token that unmount and stop invalidate; after each await, a stale attempt stops its tracks, closes its `AudioContext` and, if the lecture was created, ends it as a draft.
-2. **Chunk.** `chunked-recorder.ts` stops and restarts `MediaRecorder` every `RECORDING_CHUNK_MS` (25 s), so each chunk is a complete, playable file at 64 kbps and stays under Sarvam's 30 s limit per request.
+2. **Chunk.** `chunked-recorder.ts` stops and restarts `MediaRecorder` every `RECORDING_CHUNK_MS` (25 s), so each chunk is a complete, playable file at 64 kbps and stays under the 30 s Sarvam, the fallback, takes per request.
 3. **Queue.** `upload-queue.ts` saves each chunk to IndexedDB (`pending-chunks.ts`), then uploads it (`send-chunk.ts`, 75 s timeout), at most `MAX_CONCURRENT_UPLOADS` (2) at a time per queue. No status, 5xx, 408 and 429 retry with backoff from 1 s doubling to 30 s (`src/app/_shared/retry.ts`), waking on the browser's `online` event. Any other refusal marks the chunk rejected and keeps it in IndexedDB until the teacher retries it or leaves it out. A 401 pauses the whole queue and keeps every chunk: `send-chunk.ts` calls `callApi` with `onSessionExpiry: "report"`, so the page stays, and the record screen says why uploads stopped. A chunk leaves IndexedDB only once the server has it or the teacher leaves it out.
 4. **Upload.** `POST /api/lectures/[lectureId]/segments` checks role, `Content-Length` and file type, then ownership and that the lecture isn't published, then the `segmentUpload` rate limit, then `lectures/upload-segment.ts`:
    1. If a segment already exists at this position, return it, transcribing it now if it never was (a retry carries the same bytes).
    2. Store the audio under this attempt's own key, `lectures/<lectureId>/<position>-<attemptId>.<ext>` (`lectures/segment-audio.ts`, `storage/`).
-   3. Transcribe with Sarvam, or Deepgram if Sarvam fails or has no key (`adapters/speech-to-text.ts`), sending the class glossary as key terms (`glossary/match-glossary.ts` `selectKeyTerms`: at most 50 terms and 1,000 characters). Transcription and embedding share the request's 55 s deadline (see [Provider deadline](#provider-deadline)); running out saves the segment as `failed`, audio kept.
+   3. Transcribe with Deepgram, or Sarvam if Deepgram fails or has no key (`adapters/speech-to-text.ts`), sending the class glossary as key terms (`glossary/match-glossary.ts` `selectKeyTerms`: at most 50 terms and 1,000 characters). Transcription and embedding share the request's 55 s deadline (see [Provider deadline](#provider-deadline)); running out saves the segment as `failed`, audio kept.
    4. Embed the segment text (purpose `document`). A failure leaves the vector null; publish fills it.
    5. Split the punctuated, timed words into lines (`lectures/split-into-lines.ts`): a line ends at a sentence end (`.`, `?`, `!`, `।`), before it would pass 12 s, or at 28 words. Word times are clamped to the segment and made monotonic. A transcript without word timings becomes one line spanning the segment.
    6. Insert the segment, with this attempt's key in `audio_path`, and its lines in one transaction that locks the lecture row (`lectures/lectures.ts` `insertSegment`, `lectures/transcript-lines.ts`). If another attempt won the position or the lecture is published, the attempt queues its own key for deletion in that transaction; if the attempt throws, it queues its key outside one. The winner's audio is never touched. Each upload also drains a batch of the queue after the response (see [Storage deletion queue](#storage-deletion-queue)).
@@ -96,7 +96,7 @@ Silence is derived from an empty transcript, not stored as its own transcription
 
 1. The student taps the mic in the ask bar (`use-voice-question.ts` on `src/app/_shared/use-hold-to-talk.ts`) and taps again to stop. Recordings with no detected speech are not uploaded.
 2. `POST /api/classes/[classId]/questions/transcribe` checks membership and the upload size, then the `transcription` rate limit.
-3. It reads the student's answer language and the class glossary. Sarvam detects the language itself and gets the glossary as `keyterms`. If Deepgram answers instead, it gets `language_hint=en`, plus `hi` when the answer language is Hindi or Hinglish (`users/speech-language-hints.ts`), and the glossary as `keyterm`s; on a 400 with hints or key terms, it retries once without them.
+3. It reads the student's answer language and the class glossary. Deepgram gets `language_hint=en`, plus `hi` when the answer language is Hindi or Hinglish (`users/speech-language-hints.ts`), and the glossary as `keyterm`s; on a 400 with hints or key terms, it retries once without them. If Sarvam answers instead, it detects the language itself and gets the glossary as `keyterms`.
 4. `glossary/match-glossary.ts` `correctTranscript` replaces runs of heard words that sound like a glossary term with the term's spelling. A run that sounds equally like two terms is left as heard.
 5. The corrected text lands in the ask field, still editable.
 
@@ -222,7 +222,7 @@ Schema: `src/db/schema.ts`. Migrations: `drizzle/0000`–`0010`. `0003_lecture_r
 
 ## Player
 
-The student lecture screen plays a lecture made of many 25 s files (30 s in lectures recorded before Sarvam) as one timeline (`use-lecture-player.ts`).
+The student lecture screen plays a lecture made of many 25 s files (30 s in lectures recorded before 2026-11-30) as one timeline (`use-lecture-player.ts`).
 
 - **One `<audio>` element.** `timeline.ts` `locate` binary-searches the chunks (`AudioChunk[]` from the server) to turn a lecture position into a chunk and an offset. When a chunk ends, the next one loads and keeps playing.
 - **Blob chunks.** MediaRecorder WebM has no cues, so seeking inside a file is only reliable once the whole file is loaded. Each chunk is fetched whole and played from an object URL. A seek into a chunk that isn't loaded waits for its download; a generation counter drops downloads that a newer seek has overtaken.
@@ -259,8 +259,8 @@ Providers sit behind the interfaces in `src/contracts/adapters.ts` and are retur
 
 | Interface | Implementation | Notes |
 | --- | --- | --- |
-| `SpeechToText` | `adapters/speech-to-text.ts` | Sarvam first, then Deepgram: the first provider with a key transcribes, and on a provider error the next configured one tries the same audio. With no key at all, `key_not_set` names both keys. |
-| | `adapters/sarvam.ts` | `POST https://api.sarvam.ai/speech-to-text` with `model` (`saaras:v4`), `mode` (`codemix`), `language_code=unknown` (detected), `timestamp_granularity=word` and `keyterms` (the glossary, at most 50 terms of 64 characters). At most 30 s of audio per request; longer audio is refused and falls to Deepgram. Returns text and timed words; a word without a time takes its neighbour's. 40 s timeout, cut short by a provider deadline. |
+| `SpeechToText` | `adapters/speech-to-text.ts` | Deepgram first, then Sarvam: the first provider with a key transcribes, and on a provider error the next configured one tries the same audio. With no key at all, `key_not_set` names both keys. |
+| | `adapters/sarvam.ts` | `POST https://api.sarvam.ai/speech-to-text` with `model` (`saaras:v4`), `mode` (`codemix`), `language_code=unknown` (detected), `timestamp_granularity=word` and `keyterms` (the glossary, at most 50 terms of 64 characters). At most 30 s of audio per request; longer audio is refused. Returns text and timed words; a word without a time takes its neighbour's. 40 s timeout, cut short by a provider deadline. |
 | | `adapters/deepgram.ts` | Pre-recorded `POST /v1/listen` with `model` (`nova-3`), `language` (`multi`), `smart_format`, optional `language_hint` and `keyterm`. Returns text and punctuated timed words. 40 s timeout, cut short by a provider deadline. One retry without hints and key terms on a 400, if at least 10 s remain. |
 | `LanguageModel` | `adapters/gemini.ts` | JSON schema output when requested, `maxOutputTokens` from the caller, thinking level from `GEMINI_THINKING_LEVEL`. 30 s timeout. |
 | `Embeddings` | `adapters/gemini.ts` | One request per text, 4 at a time, 1536 dimensions, with the query or document prefix for the purpose. 30 s timeout, cut short by a provider deadline. |

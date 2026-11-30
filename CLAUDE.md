@@ -16,7 +16,7 @@ This is Next.js 16, which differs from older versions: read `AGENTS.md` and the 
 
 ## Stack
 
-Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Sarvam Saaras with Deepgram as fallback (speech-to-text), Google Gemini (language model and embeddings), S3-compatible or Vercel Blob audio storage, Vitest. One repo, one container (also deployed to Vercel), Node 24.
+Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4, zod 4, Postgres with pgvector through Drizzle ORM and node-postgres, Deepgram with Sarvam Saaras as fallback (speech-to-text), Google Gemini (language model and embeddings), S3-compatible or Vercel Blob audio storage, Vitest. One repo, one container (also deployed to Vercel), Node 24.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/i18n` | `messages/<feature>.ts` copy catalogs (`{ en, hi }`), `useMessages()` for client components, `getMessages()` and `viewerLanguage()` for server ones |
 | `src/contracts` | zod schemas for API shapes, closed enums and spec-visible constants (`enums.ts`), adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
-| `src/server/adapters` | Sarvam and Deepgram (`speech-to-text.ts` tries them in that order) and Gemini, behind the contract interfaces |
+| `src/server/adapters` | Deepgram and Sarvam (`speech-to-text.ts` tries them in that order) and Gemini, behind the contract interfaces |
 | `src/server/auth` | Better Auth config (`auth.ts`, Drizzle adapter, email and password only), `getSession`/`requireSession`, session secret |
 | `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes and rotating them (`rotateClassCode`), `findAccessibleClass` |
 | `src/server/doubts` | Class doubts on a lecture (no author answer), votes, removal by the author or hiding by the teacher (`remove-doubt.ts`), teacher replies (`teacher-reply.ts`), `taught-by.ts` |
@@ -70,7 +70,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `drizzle/` | Generated SQL migrations and drizzle-kit metadata |
 | `scripts/` | `migrate.ts` (also bundled into the image) and `db-smoke.ts` |
 | `scripts/e2e/` | End-to-end scenarios against a running server, and their harness |
-| `scripts/visual/` | Screenshot tooling for visual checks against the design references |
+| `scripts/visual/` | Screenshot tooling for visual checks against the design references, and the demo lecture `populate.ts` uploads (voiced by Sarvam Bulbul, `render-demo-lecture.ts`) |
 | `public/icons/` | PWA icons for the manifest, rendered from `src/app/icon.svg` |
 
 ## Conventions
@@ -93,7 +93,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 - `cacheComponents` is intentionally off. Cache Components forces a Suspense boundary around every session read and fails the build otherwise. Revisit when Next makes it the default.
 - Schema changes go through `npm run db:generate` and a new migration. Never edit an applied migration.
 - `EMBEDDING_DIMENSIONS` in `src/contracts/enums.ts` is tied to the `segments.embedding` vector column; changing it needs a migration and a matching embeddings model.
-- Speech-to-text is Sarvam Saaras v4 in `codemix` mode, with Deepgram Nova-3 multilingual when Sarvam fails or has no key; both replace the "Wispr Flow API" named in the product spec. Sarvam takes at most 30 s of audio per request, so `RECORDING_CHUNK_MS` stays under it.
+- Speech-to-text is Deepgram Nova-3 multilingual, with Sarvam Saaras v4 (`codemix` mode) when Deepgram fails or has no key; both replace the "Wispr Flow API" named in the product spec. Sarvam takes at most 30 s of audio per request, so `RECORDING_CHUNK_MS` stays under it.
 - Gemini Embedding 2 merges several inputs into one vector, so the adapter embeds each text in its own request. Questions and lecture text use different prefixes; pass the right `EmbeddingPurpose`.
 - Tests are DAMP: each test states its own inputs. Inject dependencies or use `vi.stubEnv`; no real network.
 - Multipart test requests must set a `content-length` header: upload routes refuse a request without one before reading the body.

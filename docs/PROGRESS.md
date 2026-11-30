@@ -2,11 +2,11 @@
 
 Current state of the `ui-rebuild` branch (the Lecture Replay rebuild), as of 2026-11-30. Flows and the data model are in [ARCHITECTURE.md](ARCHITECTURE.md), routes in [API.md](API.md), and the reasons behind them in [DECISIONS.md](DECISIONS.md).
 
-## Sarvam speech-to-text (2026-11-30)
+## Sarvam: speech-to-text fallback and a natural demo voice (2026-11-30)
 
-- **Shipped:** Sarvam Saaras v4 (`codemix`) transcribes lecture parts and spoken questions, with Deepgram Nova-3 as the fallback (`src/server/adapters/sarvam.ts`, `speech-to-text.ts`). Recording parts are 25 s, under Sarvam's 30 s limit. `SARVAM_API_KEY`, `SARVAM_STT_MODEL` and `SARVAM_STT_MODE` in `.env.example` and compose.
-- **Verified:** a 29.9 s clip transcribes and a 30.3 s clip is refused by Sarvam; adapter and fallback unit tests; `npm run e2e:all` passes (64 checks) on a local build with the Sarvam key, with no fallback to Deepgram in the server log; a spoken question through `/api/classes/[classId]/questions/transcribe` took 0.56 s of speech-to-text.
-- **Not yet:** Hindi and Hinglish audio checked by ear on a real phone; `SARVAM_API_KEY` in Vercel production.
+- **Shipped:** Deepgram Nova-3 still transcribes lecture parts and spoken questions; Sarvam Saaras v4 (`codemix`) takes over when Deepgram fails or has no key (`src/server/adapters/sarvam.ts`, `speech-to-text.ts`). Recording parts are 25 s, under Sarvam's 30 s limit. `SARVAM_API_KEY`, `SARVAM_STT_MODEL` and `SARVAM_STT_MODE` in `.env.example` and compose. The demo lecture `scripts/visual/populate.ts` uploads is now a Hinglish "Nutrition in Plants" in four distinct parts, voiced by Sarvam Bulbul v4 (`ritu_hi_edtech`, rendered once by `scripts/visual/render-demo-lecture.ts`), in place of one macOS `say` clip about Le Chatelier repeated four times; the populated questions, practice, reply and key moments follow its content.
+- **Verified:** a 29.9 s clip transcribes and a 30.3 s clip is refused by Sarvam; adapter and fallback unit tests; Deepgram `multi` and Sarvam `codemix` both transcribe a Bulbul Hinglish sample word for word.
+- **Not yet:** Hindi and Hinglish audio checked by ear on a real phone; `SARVAM_API_KEY` in Vercel production (optional, for the fallback). The e2e fixture `scripts/e2e/fixtures/lecture-chunk.m4a` is still the `say` clip; nobody listens to it and its English text is what the e2e checks expect.
 
 ## Second review (2026-11-30)
 

@@ -49,7 +49,7 @@ Then open http://localhost:3000. This works from a clean clone with no `.env` an
 - without `SESSION_SECRET`, the entrypoint generates one once and keeps it on the `secrets` volume, so sessions survive restarts;
 - every feature that needs an API key shows "key not set" until you add it. The status banner (on teacher screens, and on sign-in when the database is down) and `GET /api/health` show what is configured.
 
-To turn on transcription and answers, copy `.env.example` to `.env`, set `SARVAM_API_KEY` (or `DEEPGRAM_API_KEY`) and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads provider keys from `.env`, but always uses its own Postgres and local disk: local runs never touch Neon or Vercel Blob.
+To turn on transcription and answers, copy `.env.example` to `.env`, set `DEEPGRAM_API_KEY` (or `SARVAM_API_KEY`) and `GEMINI_API_KEY`, and run `docker compose up --build` again. Compose reads provider keys from `.env`, but always uses its own Postgres and local disk: local runs never touch Neon or Vercel Blob.
 
 ### Local development
 
@@ -67,7 +67,7 @@ Neon is for the deployed app only. Keep its URLs out of `.env`; for a deliberate
 
 ## Stack
 
-One Next.js 16 App Router app (React 19, TypeScript, Tailwind CSS v4, zod 4), shipped as one container or deployed to Vercel. Postgres 17 with pgvector through Drizzle ORM. Sarvam Saaras v4 for speech-to-text, built for Indian languages and Hinglish, with Deepgram Nova-3 as the fallback; both in place of the Wispr Flow API the product brief named. Google Gemini for answers, glossaries and embeddings. Lecture audio on S3-compatible storage, Vercel Blob or local disk. Vitest, Testing Library and Playwright for tests and visual checks.
+One Next.js 16 App Router app (React 19, TypeScript, Tailwind CSS v4, zod 4), shipped as one container or deployed to Vercel. Postgres 17 with pgvector through Drizzle ORM. Deepgram Nova-3 for speech-to-text, with Sarvam Saaras v4, built for Indian languages and Hinglish, as the fallback; both in place of the Wispr Flow API the product brief named. Google Gemini for answers, glossaries and embeddings. Lecture audio on S3-compatible storage, Vercel Blob or local disk. Vitest, Testing Library and Playwright for tests and visual checks.
 
 ## Commands
 
@@ -90,7 +90,7 @@ One Next.js 16 App Router app (React 19, TypeScript, Tailwind CSS v4, zod 4), sh
 | `npm run e2e:review` | The second review: a private answer never reaches another student, remove and hide, a teacher reply reaches the author, practice revisions, publishing with gaps, code rotation, key moments, follow-ups |
 | `npm run e2e:all` | Every scenario, including `e2e:accounts` (`e2e:features` is an alias) |
 
-The e2e scripts call the server at `E2E_BASE_URL` (default `http://localhost:3000`), which needs a real speech-to-text key (Sarvam or Deepgram) and a Gemini key. They also connect to `DATABASE_URL` directly to read lines and delete the users they created, so it must be the server's database. Every row they create is named with an `e2e-` run prefix and deleted afterwards.
+The e2e scripts call the server at `E2E_BASE_URL` (default `http://localhost:3000`), which needs a real speech-to-text key (Deepgram or Sarvam) and a Gemini key. They also connect to `DATABASE_URL` directly to read lines and delete the users they created, so it must be the server's database. Every row they create is named with an `e2e-` run prefix and deleted afterwards.
 
 ## Environment variables
 
@@ -102,12 +102,12 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 | `DATABASE_URL_UNPOOLED` | Falls back to `DATABASE_URL` | Direct connection used only for migrations |
 | `SESSION_SECRET` | See below | Better Auth's secret for sessions |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | Where Echo is served, for sign-in redirects; production sets `https://echo.arshankaudinya.com` |
-| `SARVAM_API_KEY` | | Speech-to-text, tried first |
-| `SARVAM_STT_MODEL` | `saaras:v4` | Sarvam model |
-| `SARVAM_STT_MODE` | `codemix` | Hindi in Devanagari, English words in English; `transcribe`, `verbatim` or `translit` also work |
-| `DEEPGRAM_API_KEY` | | Speech-to-text when Sarvam fails or has no key |
+| `DEEPGRAM_API_KEY` | | Speech-to-text, tried first |
 | `DEEPGRAM_MODEL` | `nova-3` | Deepgram model |
 | `DEEPGRAM_LANGUAGE` | `multi` | Deepgram language; `multi` handles English code-mixed with Indian languages |
+| `SARVAM_API_KEY` | | Speech-to-text when Deepgram fails or has no key |
+| `SARVAM_STT_MODEL` | `saaras:v4` | Sarvam model |
+| `SARVAM_STT_MODE` | `codemix` | Hindi in Devanagari, English words in English; `transcribe`, `verbatim` or `translit` also work |
 | `GEMINI_API_KEY` | | Language model and embeddings (free key at https://aistudio.google.com/apikey) |
 | `GEMINI_CHAT_MODEL` | `gemini-3.5-flash-lite` | Model that answers questions and builds glossaries |
 | `GEMINI_THINKING_LEVEL` | `low` | `minimal`, `low`, `medium`, `high` or `xhigh` (support varies by model) |
