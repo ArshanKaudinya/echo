@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { JoinClassRequest } from "./classes";
-import { ChooseRoleRequest } from "./session";
 import { AskAboutLectureRequest, ClassDoubt, PracticeAttemptRequest } from "./student";
 import { TeacherPracticeSummary } from "./teacher";
 
@@ -12,13 +11,6 @@ describe("JoinClassRequest", () => {
   it("rejects codes that are not six letters or digits", () => {
     expect(JoinClassRequest.safeParse({ code: "AB12" }).success).toBe(false);
     expect(JoinClassRequest.safeParse({ code: "AB12C!" }).success).toBe(false);
-  });
-});
-
-describe("ChooseRoleRequest", () => {
-  it("accepts only a real role", () => {
-    expect(ChooseRoleRequest.safeParse({ role: "teacher" }).success).toBe(true);
-    expect(ChooseRoleRequest.safeParse({ role: "parent" }).success).toBe(false);
   });
 });
 

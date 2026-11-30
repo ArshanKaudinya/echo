@@ -51,23 +51,26 @@ describe.skipIf(!testDatabaseUrl)("Better Auth against a real database", () => {
     expect(account?.password).not.toContain("correct horse");
   });
 
-  it("keeps English for a teacher and drops a role that isn't real", async () => {
-    const teacherEmail = uniqueEmail("verma");
+  it("keeps English for a teacher", async () => {
+    const email = uniqueEmail("verma");
+
+    await signUp({ name: "Ms Verma", email, password: "correct horse", role: "teacher", appLanguage: "hi" });
+
+    const [user] = await getDb().select().from(users).where(eq(users.email, email));
+    expect(user).toMatchObject({ role: "teacher", appLanguage: "en" });
+  });
+
+  it("refuses a sign-up without a real role and creates no account", async () => {
     const parentEmail = uniqueEmail("parent");
+    const noRoleEmail = uniqueEmail("norole");
 
-    await signUp({ name: "Ms Verma", email: teacherEmail, password: "correct horse", role: "teacher", appLanguage: "hi" });
-    await signUp({ name: "Parent", email: parentEmail, password: "correct horse", role: "parent" });
+    const parent = await signUp({ name: "Parent", email: parentEmail, password: "correct horse", role: "parent" });
+    const noRole = await signUp({ name: "Nobody", email: noRoleEmail, password: "correct horse" });
 
-    const rows = await getDb()
-      .select({ email: users.email, role: users.role, appLanguage: users.appLanguage })
-      .from(users)
-      .where(inArray(users.email, [teacherEmail, parentEmail]));
-    expect(rows).toEqual(
-      expect.arrayContaining([
-        { email: teacherEmail, role: "teacher", appLanguage: "en" },
-        { email: parentEmail, role: null, appLanguage: "en" },
-      ]),
-    );
+    expect([parent.status, noRole.status]).toEqual([400, 400]);
+    expect(parent.headers.get("set-cookie") ?? "").not.toContain("session_token");
+    const rows = await getDb().select().from(users).where(inArray(users.email, [parentEmail, noRoleEmail]));
+    expect(rows).toEqual([]);
   });
 
   it("refuses a second account with the same email and a short password", async () => {

@@ -9,7 +9,7 @@ Real accounts replace guest sign-in, so the same classes and doubts follow a per
 ### Shipped
 
 - **Better Auth, self-hosted:** accounts, sessions, linked sign-in methods, verifications and sign-in rate limits live in Echo's own Postgres (migration 0008, additive). Sessions last 30 days behind the `echo.session_token` cookie. `GET`/`POST /api/auth/*` is Better Auth's handler.
-- **Sign-in screen:** **Sign in** and **Create account** tabs; email and password (at least 8 characters); name and Teacher or Student when creating. **Continue with Google** appears only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; a first Google sign-in picks a role once on `/welcome` (`POST /api/me/role`).
+- **Sign-in screen:** **Sign in** and **Create account** tabs; email and password (at least 8 characters); name and Teacher or Student when creating. A sign-up without a real role is refused, so every account has one (migration 0009). Google sign-in was removed: email and password only.
 - **Sign-out** is one tap from the account menu and Settings; the session row is deleted.
 - **Local versus online:** `docker compose` always uses its bundled Postgres and local disk; `.env` points dev and scripts at it (`127.0.0.1:5433`). Neon's values moved to the git-ignored `.env.neon`; the deployed app reads them from Vercel.
 - **Old guest accounts** stay in the database untouched; nothing can sign into them.
@@ -20,8 +20,8 @@ Real accounts replace guest sign-in, so the same classes and doubts follow a per
 | Check | Result |
 | --- | --- |
 | `npm run typecheck`, `npm run lint`, `npm run build` at e920cb9 | Pass |
-| `npx vitest run` with `TEST_DATABASE_URL` | 1,152 tests in 165 files pass, including Better Auth sign-up against the database, `POST /api/me/role`, the sign-in form, the welcome form and sign-out |
-| Clean clone, no `.env`, `docker compose up --build` | Builds and starts; health shows the bundled `db` and three "key not set"; sign-up, sign-out and sign-in work and the account lands in the compose Postgres; no Google button without keys |
+| `npx vitest run` with `TEST_DATABASE_URL` | 1,152 tests in 165 files pass, including Better Auth sign-up against the database, the sign-in form and sign-out |
+| Clean clone, no `.env`, `docker compose up --build` | Builds and starts; health shows the bundled `db` and three "key not set"; sign-up, sign-out and sign-in work and the account lands in the compose Postgres |
 | `npm run e2e:all` against a local production build | 49 checks pass, twice in a row; nothing left behind |
 
 ### Known gaps

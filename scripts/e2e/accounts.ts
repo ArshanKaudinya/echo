@@ -4,8 +4,8 @@ import { expect, expectStatus, runScenarios, step, withDatabase, type Reply, typ
 const SESSION_COOKIE = /^(__Secure-)?echo\.session_token=/;
 
 /**
- * Accounts through Better Auth: sign up, a wrong password, signing in again, signing out, a taken email, and an account
- * that has not chosen a role yet.
+ * Accounts through Better Auth: sign up, a wrong password, signing in again, signing out, a taken email, and a sign-up
+ * without a real role.
  */
 export async function accounts(run: Run): Promise<void> {
   const person = await run.signUp("account holder", "student");
@@ -45,22 +45,23 @@ export async function accounts(run: Run): Promise<void> {
   expect(accountsWithEmail === 1, `${accountsWithEmail} accounts hold ${person.email}`);
   step("a second sign-up with the same email is refused (422)", "still one account for that email");
 
-  const undecided = await run.signUp("undecided", null);
-  const roleRoutes: [string, RequestInit][] = [
-    ["/api/classes", { method: "GET" }],
-    ["/api/classes", { method: "POST", body: JSON.stringify({ name: `${run.id} Never created`, subject: "Maths" }) }],
-    ["/api/classes/join", { method: "POST", body: JSON.stringify({ code: "ABC123" }) }],
-    ["/api/me/preferences", { method: "PATCH", body: JSON.stringify({ answerLanguage: "hi" }) }],
+  const roleless = [
+    { name: `${run.id} parent`, email: `${run.id}-parent@example.com`, password: "a long password", role: "parent" },
+    { name: `${run.id} nobody`, email: `${run.id}-nobody@example.com`, password: "a long password" },
   ];
-  for (const [route, init] of roleRoutes) expectStatus(await undecided.request(route, init), 401);
-  step("an account without a role is refused on student and teacher routes (401)", `${roleRoutes.length} routes`);
-
-  const chooseRole = (role: string) =>
-    undecided.request("/api/me/role", { method: "POST", body: JSON.stringify({ role }) });
-  expectStatus(await chooseRole("teacher"), 204);
-  await undecided.call(ListClassesResponse, "/api/classes");
-  expectStatus(await chooseRole("student"), 409);
-  step("choosing a role opens the routes (204)", "/api/classes reads; choosing again → 409");
+  for (const body of roleless) {
+    const reply = await run.anonymous.request("/api/auth/sign-up/email", { method: "POST", body: JSON.stringify(body) });
+    expectStatus(reply, 400);
+    expect(!setsSessionCookie(reply), "a sign-up without a real role set a session cookie");
+  }
+  const rolelessAccounts = await withDatabase(async (pool) => {
+    const { rows } = await pool.query<{ count: number }>("select count(*)::int as count from users where email = any($1)", [
+      roleless.map((body) => body.email),
+    ]);
+    return rows[0]?.count;
+  });
+  expect(rolelessAccounts === 0, `${rolelessAccounts} accounts were created without a real role`);
+  step("a sign-up without a real role is refused (400)", "a made-up role and a missing one; no account created");
 }
 
 function setsSessionCookie(reply: Reply): boolean {

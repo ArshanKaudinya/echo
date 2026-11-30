@@ -12,8 +12,7 @@ Live: https://echo-pi-eight.vercel.app
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Sign in | `/` | What Echo does, an English/हिंदी toggle, then Sign in or Create account with email and password (name and Teacher or Student when creating), and Continue with Google when it's configured. Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
-| Welcome | `/welcome` | After a first Google sign-in: choose Teacher or Student, once |
+| Sign in | `/` | What Echo does, an English/हिंदी toggle, then Sign in or Create account with email and password (name and Teacher or Student when creating). Signed-in visitors go to their home. A shared class or lecture link comes back after sign-in. |
 | Join | `/join` | Join a class with its 6-character code. A teacher's invite link (`/join?code=…`) names the class and its teacher and asks for one tap, through sign-in if needed. |
 | Your classes | `/classes` | Home: one card per joined class with its lecture count, new lectures and a Continue link |
 | Class | `/classes/[classId]` | That class's shared lectures: This week / Last week, Continue, New, progress, Done |
@@ -103,7 +102,6 @@ Every variable is optional. Copy `.env.example` to `.env`; docker compose reads 
 | `DATABASE_URL_UNPOOLED` | Falls back to `DATABASE_URL` | Direct connection used only for migrations |
 | `SESSION_SECRET` | See below | Better Auth's secret for sessions |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | Where Echo is served, for sign-in redirects; production sets `https://echo.arshankaudinya.com` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Show "Continue with Google". The OAuth client's redirect URI is `<BETTER_AUTH_URL>/api/auth/callback/google` |
 | `DEEPGRAM_API_KEY` | | Speech-to-text |
 | `DEEPGRAM_MODEL` | `nova-3` | Deepgram model |
 | `DEEPGRAM_LANGUAGE` | `multi` | Deepgram language; `multi` handles English code-mixed with Indian languages |
@@ -130,7 +128,7 @@ Accounts persist: signing in again, on any device, finds the same classes and do
 
 - **Neon:** the deployed app's database. Its `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) are set in Vercel, never in `.env`. If migrations fail in the container, it exits and compose restarts it, so it never serves a schema behind the code; `/api/health` reports a schema that is behind.
 - **Cloudflare R2 or S3:** set all five `S3_*` variables. For R2, `S3_ENDPOINT` is `https://<account-id>.r2.cloudflarestorage.com` and `S3_REGION` is `auto`. Storage is chosen in this order: complete `S3_*`, then Vercel Blob, then local disk; a partial S3 configuration shows a warning.
-- **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `BETTER_AUTH_URL`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`, plus `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Google sign-in. Previews have no database variables, so they never migrate production.
+- **Vercel:** pushes to `main` deploy to production and other branches get previews. `vercel.json` runs `npm run db:migrate` before `npm run build`, so a failing migration fails the deploy; functions run in `sin1`, next to the Neon database. Audio goes to a private Vercel Blob store and is served only through `/api/audio`. Production needs `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`, `BETTER_AUTH_URL`, `DEEPGRAM_API_KEY` and `GEMINI_API_KEY`. Previews have no database variables, so they never migrate production.
 
 `GET /api/health` always returns 200 with JSON (`HealthResponse` in `src/contracts/health.ts`): database status, active audio storage, whether each provider key and the session secret are set, and `ok` when all are healthy. It never returns secrets. The compose healthcheck polls it.
 

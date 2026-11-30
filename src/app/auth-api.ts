@@ -47,16 +47,6 @@ export function signInWithEmail(credentials: { email: string; password: string }
   return postAuth("sign-in/email", { ...credentials, rememberMe: true });
 }
 
-/** Resolves with Google's consent page to send the browser to. A new account picks its role on /welcome in `language`. */
-export async function startGoogleSignIn(destination: string, language: AppLanguage): Promise<AuthCall<{ url: string }>> {
-  return postAuth<{ url: string }>("sign-in/social", {
-    provider: "google",
-    callbackURL: destination,
-    newUserCallbackURL: `/welcome?lang=${language}`,
-    errorCallbackURL: "/?google=failed",
-  });
-}
-
 export function signOut(): Promise<AuthCall<unknown>> {
   return postAuth("sign-out", {});
 }

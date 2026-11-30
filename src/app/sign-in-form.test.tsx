@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/i18n-provider";
@@ -35,7 +35,7 @@ describe("SignInForm", () => {
   it("signs in with email and password, then lets the server pick the home", async () => {
     const fetchMock = stubFetch(signedInReply);
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "verma@school.in");
     await user.type(screen.getByLabelText("Password"), "chalk-and-board");
@@ -50,7 +50,7 @@ describe("SignInForm", () => {
   it("goes back to the join link it arrived from after signing in", async () => {
     stubFetch(signedInReply);
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next="/join?code=AB12CD" />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next="/join?code=AB12CD" />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.type(screen.getByLabelText("Password"), "notebook-42");
@@ -62,7 +62,7 @@ describe("SignInForm", () => {
   it("creates a teacher account with the name, email, password and role typed", async () => {
     const fetchMock = stubFetch(signedInReply);
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.click(screen.getByRole("radio", { name: "Create account" }));
     await user.type(screen.getByRole("textbox", { name: "Your name" }), "Ms. Verma");
@@ -88,7 +88,7 @@ describe("SignInForm", () => {
     const user = userEvent.setup();
     render(
       <I18nProvider language="hi">
-        <SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />
+        <SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />
       </I18nProvider>,
     );
 
@@ -110,7 +110,7 @@ describe("SignInForm", () => {
 
   it("asks for a name and gives the password hint only when creating an account", async () => {
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     expect(screen.queryByRole("textbox", { name: "Your name" })).toBeNull();
     expect(screen.queryByText("At least 8 characters.")).toBeNull();
@@ -127,7 +127,7 @@ describe("SignInForm", () => {
 
   it("keeps focus on the mode switch and keeps the typed email when switching modes", async () => {
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.click(screen.getByRole("radio", { name: "Create account" }));
@@ -141,7 +141,7 @@ describe("SignInForm", () => {
       Response.json({ code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" }, { status: 401 }),
     );
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.type(screen.getByLabelText("Password"), "wrong-guess");
@@ -162,7 +162,7 @@ describe("SignInForm", () => {
       Response.json({ code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" }, { status: 401 }),
     );
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.type(screen.getByLabelText("Password"), "wrong-guess");
@@ -179,7 +179,7 @@ describe("SignInForm", () => {
       Response.json({ code: "USER_ALREADY_EXISTS", message: "User already exists" }, { status: 422 }),
     );
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.click(screen.getByRole("radio", { name: "Create account" }));
     await user.type(screen.getByRole("textbox", { name: "Your name" }), "Aarav");
@@ -199,7 +199,7 @@ describe("SignInForm", () => {
   it("names the minimum length when the server finds the password too short", async () => {
     stubFetch(() => Response.json({ code: "PASSWORD_TOO_SHORT", message: "Password too short" }, { status: 400 }));
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.click(screen.getByRole("radio", { name: "Create account" }));
     await user.type(screen.getByRole("textbox", { name: "Your name" }), "Aarav");
@@ -214,7 +214,7 @@ describe("SignInForm", () => {
   it("asks to wait after too many tries, without blaming a field", async () => {
     stubFetch(() => new Response(null, { status: 429 }));
     const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
+    render(<SignInForm nameMaxLength={60} minPasswordLength={8} next={null} />);
 
     await user.type(screen.getByRole("textbox", { name: "Email" }), "aarav@school.in");
     await user.type(screen.getByLabelText("Password"), "notebook-42");
@@ -223,48 +223,5 @@ describe("SignInForm", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Too many tries. Wait a minute and try again.");
     expect(screen.getByRole("textbox", { name: "Email" }).getAttribute("aria-invalid")).toBeNull();
     expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it("offers Google only when it is set up", () => {
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled={false} next={null} />);
-
-    expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
-    expect(screen.queryByText("or with email")).toBeNull();
-  });
-
-  it("sends the browser to Google's page and asks to come back to the join link", async () => {
-    const fetchMock = stubFetch(() =>
-      Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=echo", redirect: true }),
-    );
-    const assign = vi.fn();
-    vi.stubGlobal("location", { origin: "http://localhost:3000", assign });
-    const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled next="/join?code=AB12CD" />);
-
-    expect(screen.getByText("or with email")).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Continue with Google" }));
-
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?client_id=echo"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/auth/sign-in/social", expect.objectContaining({ method: "POST" }));
-    expect(sentBody(fetchMock)).toMatchObject({
-      provider: "google",
-      callbackURL: "/join?code=AB12CD",
-      newUserCallbackURL: "/welcome?lang=en",
-    });
-  });
-
-  it("says so when Google can't be reached", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
-    );
-    const user = userEvent.setup();
-    render(<SignInForm nameMaxLength={60} minPasswordLength={8} googleEnabled next={null} />);
-
-    await user.click(screen.getByRole("button", { name: "Continue with Google" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Couldn't reach Echo. Check your connection and try again.",
-    );
   });
 });

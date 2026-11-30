@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAuth } from "./auth";
-import { getAccount, getSession, requireSession } from "./session";
+import { getSession, requireSession } from "./session";
 
-type SessionReply = { user: { id: string; name: string; email: string; role: string | null } } | null;
+type SessionReply = { user: { id: string; name: string; email: string; role: string } } | null;
 
 const request = vi.hoisted(() => ({ headers: new Headers(), session: null as SessionReply }));
 
@@ -44,22 +44,9 @@ describe("requireSession", () => {
     await expect(requireSession()).rejects.toThrow("redirect /");
   });
 
-  it("sends someone who signed up with Google but hasn't chosen a role to choose one", async () => {
-    request.headers = new Headers({ cookie: SESSION_COOKIE });
-    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: null } };
-
-    await expect(requireSession()).rejects.toThrow("redirect /welcome");
-  });
 });
 
 describe("getSession", () => {
-  it("treats an account without a role as signed out", async () => {
-    request.headers = new Headers({ cookie: SESSION_COOKIE });
-    request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: null } };
-
-    expect(await getSession()).toBeNull();
-  });
-
   it("treats an unknown role as no role", async () => {
     request.headers = new Headers({ cookie: SESSION_COOKIE });
     request.session = { user: { id: RIYA_ID, name: "Riya", email: "riya@example.com", role: "parent" } };
@@ -68,18 +55,18 @@ describe("getSession", () => {
   });
 });
 
-describe("getAccount", () => {
+describe("getSession without a usable cookie", () => {
   it("answers a visitor without a session cookie without building auth, so no database is needed", async () => {
     request.headers = new Headers({ cookie: "theme=dark" });
 
-    expect(await getAccount()).toBeNull();
+    expect(await getSession()).toBeNull();
     expect(getAuth).not.toHaveBeenCalled();
   });
 
   it("treats a cookie the database no longer knows as signed out", async () => {
     request.headers = new Headers({ cookie: SESSION_COOKIE });
 
-    expect(await getAccount()).toBeNull();
+    expect(await getSession()).toBeNull();
     expect(getAuth).toHaveBeenCalled();
   });
 });

@@ -43,8 +43,7 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
 /**
- * Accounts, also Better Auth's user model. `email` is null only for guest accounts made before sign-in had passwords;
- * `role` is null until someone who signed up with Google says whether they teach or learn.
+ * Accounts, also Better Auth's user model. `email` is null only for guest accounts made before sign-in had passwords.
  */
 export const users = pgTable(
   "users",
@@ -54,7 +53,7 @@ export const users = pgTable(
     email: text("email"),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
-    role: roleEnum("role"),
+    role: roleEnum("role").notNull(),
     appLanguage: appLanguageEnum("app_language").notNull().default("en"),
     answerLanguage: answerLanguageEnum("answer_language").notNull().default("en"),
     textSize: textSizeEnum("text_size").notNull().default("M"),
@@ -82,7 +81,7 @@ export const authSessions = pgTable(
   (t) => [uniqueIndex("auth_sessions_token_unique").on(t.token), index("auth_sessions_user_idx").on(t.userId)],
 );
 
-/** Better Auth's account model: how someone signs in, an email password (`credential`) or Google. */
+/** Better Auth's account model: how someone signs in; Echo has only email and password (`credential`). */
 export const authAccounts = pgTable(
   "auth_accounts",
   {

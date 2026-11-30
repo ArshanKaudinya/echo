@@ -48,14 +48,14 @@ export type Client = {
 
 export type Credentials = { email: string; password: string };
 
-/** A signed-in account on its own device. `role` is null for an account that hasn't chosen one yet. */
-export type Member = Client & Credentials & { userId: string; role: Role | null };
+/** A signed-in account on its own device. */
+export type Member = Client & Credentials & { userId: string; role: Role };
 
 /** Everything one e2e run creates, so it can all be deleted afterwards. */
 export type Run = {
   id: string;
   anonymous: Client;
-  signUp: (name: string, role: Role | null) => Promise<Member>;
+  signUp: (name: string, role: Role) => Promise<Member>;
   /** Signs in again from the member's device, sending `password`; the reply is not checked. */
   requestSignIn: (member: Member, password: string) => Promise<Reply>;
   /** A new session for the member, on the same device. */
@@ -83,7 +83,7 @@ export function createRun(): Run {
     deviceIps.add(ip);
     return ip;
   };
-  const memberFrom = (reply: Reply, ip: string, credentials: Credentials, role: Role | null): Member => {
+  const memberFrom = (reply: Reply, ip: string, credentials: Credentials, role: Role): Member => {
     const { user } = AuthReply.parse(okBody(reply));
     return { ...createClient(cookieOf(reply), ip, journal), ...credentials, userId: user.id, role };
   };
@@ -97,7 +97,7 @@ export function createRun(): Run {
       const credentials = { email: `${id}-${members.length}-${slug(name)}@example.com`, password: randomUUID() };
       const reply = await device.request(`${AUTH_ROUTES}sign-up/email`, {
         method: "POST",
-        body: JSON.stringify({ name: `${id} ${name}`, ...credentials, appLanguage: "en", ...(role ? { role } : {}) }),
+        body: JSON.stringify({ name: `${id} ${name}`, ...credentials, appLanguage: "en", role }),
       });
       const member = memberFrom(reply, device.ip, credentials, role);
       members.push(member);

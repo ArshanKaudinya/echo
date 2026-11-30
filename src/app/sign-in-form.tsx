@@ -1,14 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import type { Role } from "@/contracts/enums";
 import { useLanguage, useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TextField } from "@/components/ui/text-field";
-import { signInWithEmail, signUpWithEmail, startGoogleSignIn, type AuthFailure } from "./auth-api";
+import { signInWithEmail, signUpWithEmail, type AuthFailure } from "./auth-api";
 
 export type SignInMode = "sign_in" | "create_account";
 
@@ -24,7 +24,6 @@ const INITIAL_STATE: FormState = { failure: null, name: "", email: "" };
 type SignInFormProps = {
   nameMaxLength: number | undefined;
   minPasswordLength: number;
-  googleEnabled: boolean;
   /** Where to go after signing in; already checked by `safeNextPath`. */
   next: string | null;
 };
@@ -48,15 +47,13 @@ function describeFailure(failure: AuthFailure, shell: Messages["shell"], minPass
   }
 }
 
-export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, next }: SignInFormProps) {
+export function SignInForm({ nameMaxLength, minPasswordLength, next }: SignInFormProps) {
   const { shell } = useMessages();
   const appLanguage = useLanguage();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<SignInMode>("sign_in");
   const [role, setRole] = useState<Role>("student");
-  const [googleError, setGoogleError] = useState<string | null>(null);
-  const [isStartingGoogle, startGoogle] = useTransition();
   const passwordHintId = useId();
   const errorId = useId();
 
@@ -82,18 +79,6 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
   // React resets the form after each action, so the submitted values come back as defaults.
   const [state, formAction, isPending] = useActionState(submit, INITIAL_STATE);
 
-  function continueWithGoogle() {
-    setGoogleError(null);
-    startGoogle(async () => {
-      const started = await startGoogleSignIn(next ?? "/", appLanguage);
-      if (!started.ok) {
-        setGoogleError(describeFailure(started.failure, shell, minPasswordLength).message);
-        return;
-      }
-      window.location.assign(started.data.url);
-    });
-  }
-
   const creating = mode === "create_account";
   const failure = state.failure?.mode === mode ? state.failure : null;
 
@@ -116,23 +101,6 @@ export function SignInForm({ nameMaxLength, minPasswordLength, googleEnabled, ne
         value={mode}
         onChange={setMode}
       />
-      {googleEnabled && (
-        <>
-          <div className="flex flex-col gap-2">
-            <Button variant="outline" size={48} pending={isStartingGoogle} onClick={continueWithGoogle}>
-              {shell.continueWithGoogle}
-            </Button>
-            {googleError && (
-              <p role="alert" className="text-14 leading-normal text-danger">
-                {googleError}
-              </p>
-            )}
-          </div>
-          <p className="flex items-center gap-3 text-13 text-ink-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-            {shell.orWithEmail}
-          </p>
-        </>
-      )}
       <form ref={formRef} action={formAction} className="flex flex-col gap-5">
         {creating && (
           <TextField

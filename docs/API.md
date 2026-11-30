@@ -22,13 +22,10 @@ Contracts: `src/contracts/session.ts`, `src/contracts/health.ts`.
 
 | Method | Path | Caller | Request → response | Errors |
 | --- | --- | --- | --- | --- |
-| POST | `/api/auth/sign-up/email` | Anyone | Better Auth: `{name, email, password, role, appLanguage}` → `200`, creates the account and signs in. Passwords need 8+ characters. A role that isn't `teacher` or `student` is stored as none; only a student keeps `appLanguage`. | 400 short password or bad email; 422 email taken; 429 |
+| POST | `/api/auth/sign-up/email` | Anyone | Better Auth: `{name, email, password, role, appLanguage}` → `200`, creates the account and signs in. Passwords need 8+ characters. `role` must be `teacher` or `student`; only a student keeps `appLanguage`. | 400 short password, bad email, or a missing or made-up role; 422 email taken; 429 |
 | POST | `/api/auth/sign-in/email` | Anyone | Better Auth: `{email, password}` → `200`, sets the cookie | 401 wrong email or password; 429 |
-| POST | `/api/auth/sign-in/social` | Anyone | Better Auth: `{provider: "google", callbackURL, newUserCallbackURL}` → `{url}` to send the browser to. Only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. A new Google account has no role and lands on `/welcome`. | 404 provider not configured |
-| GET | `/api/auth/callback/google` | Google | Better Auth's OAuth callback | |
 | POST | `/api/auth/sign-out` | Signed in | Better Auth → `200`, deletes the session row and clears the cookie | |
 | GET | `/api/auth/get-session` | Anyone | Better Auth → the session and user, or `null` | |
-| POST | `/api/me/role` | Signed in, no role yet | `ChooseRoleRequest` (`role`, optional `appLanguage`, kept only for a student) → `204`. A role is chosen once and never changes. | 400; 401; 409 already has a role |
 | PATCH | `/api/me/preferences` | Student | `UpdatePreferencesRequest` (any non-empty subset of `appLanguage`, `answerLanguage`, `textSize`) → `200 PreferencesResponse` | 400; 403; 404 when the user no longer exists |
 | GET | `/api/health` | Anyone | → `200 HealthResponse`, always 200, `Cache-Control: no-store` | |
 

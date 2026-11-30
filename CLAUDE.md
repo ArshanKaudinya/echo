@@ -44,7 +44,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/app/teach` | Teacher screens: `/teach` (home, class cards), `/teach/new`, `/teach/[classId]` (class page: lecture column with the class card, doubts to take up in class), `/teach/[classId]/lectures/[lectureId]` (overview, questions-by-minute chart, class doubts, practice question, transcript; rename, copy student link, unshare, discard), `/teach/[classId]/record` (chunked recorder, upload queue, IndexedDB pending chunks, coverage review, wake lock) |
 | `src/app/_shared` | Helpers both roles use: `class-label.ts` (`classLabel`, the one way to name a class), `format.ts` (clock, dates in Asia/Kolkata), `retry.ts`, `audio-capture.ts` (speech detector), `use-hold-to-talk.ts` |
 | `src/app/call-api.ts` | `callApi`, the browser's fetch helper for Echo's routes; a 401 sends the browser to `/?expired=1` unless `onSessionExpiry` is `"report"` (the recorder) |
-| `src/app/auth-api.ts` | The browser's calls to Better Auth (`/api/auth/*`): email sign-up and sign-in, Google, sign-out; `src/app/welcome` picks a role after a first Google sign-in |
+| `src/app/auth-api.ts` | The browser's calls to Better Auth (`/api/auth/*`): email sign-up and sign-in, sign-out |
 | `src/proxy.ts` | Matches `/join` and `/classes/:path*`: sends a visitor without a session cookie to `/?next=<path>`, else passes the path on for `requireSession()`; never verifies the cookie |
 | `src/components/ui` | Design-system building blocks (button, dropdown, menu, sheet, toast, segmented control, nav tabs, …); restyle only here |
 | `src/components` | `app-header.tsx` (the one header), `account-menu.tsx`, `sign-out-button.tsx` (`useSignOut`), status banner (sign-in and teacher screens), notices (key not set, database unavailable) |
@@ -52,7 +52,7 @@ Next.js 16 App Router, React 19, TypeScript (strict, `noUncheckedIndexedAccess`)
 | `src/contracts` | zod schemas for API shapes, closed enums and spec-visible constants (`enums.ts`), adapter interfaces |
 | `src/db` | Drizzle schema (`schema.ts`) and lazy pool (`client.ts`) |
 | `src/server/adapters` | Deepgram and Gemini behind the contract interfaces |
-| `src/server/auth` | Better Auth config (`auth.ts`, Drizzle adapter, Google when configured), `getAccount`/`getSession`/`requireSession`, session secret |
+| `src/server/auth` | Better Auth config (`auth.ts`, Drizzle adapter, email and password only), `getSession`/`requireSession`, session secret |
 | `src/server/classes` | Class creation, rename, join by code (`alreadyMember`), leave, class codes, `findAccessibleClass` |
 | `src/server/doubts` | Class doubts on a lecture and votes |
 | `src/server/glossary` | Glossary extraction (after publish) and store, phonetic matcher (`match-glossary.ts`) that corrects question transcripts |
