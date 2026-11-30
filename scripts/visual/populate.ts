@@ -15,7 +15,11 @@ import {
   MyQuestionResponse,
   PracticeAttemptResponse,
 } from "../../src/contracts/student";
-import { PracticePutResponse } from "../../src/contracts/teacher";
+import { KeyMomentResponse } from "../../src/contracts/moments";
+import {
+  PracticePutResponse,
+  TeacherClassDoubtResponse,
+} from "../../src/contracts/teacher";
 import { cookieOf, fixtureAudio, HttpError, step } from "../e2e/harness";
 import { writeSessionCookies, type SessionCookies } from "./sessions";
 
@@ -520,6 +524,59 @@ async function addLearningStates({
         body: JSON.stringify({ revision, selfAssessment: "partly" }),
       });
       return `"${practice.question}"; Priya tried it and rated partly, Aarav hasn't tried`;
+    },
+  );
+
+  const replyText =
+    "Ammonia, for fertiliser. Listen again at this line: the pressure part comes right after.";
+  await ensure(
+    "a teacher reply on Priya's shared doubt",
+    () =>
+      exists(
+        "select 1 from doubts where lecture_id = $1 and text = $2 and teacher_reply is not null",
+        [lectureId, priyaText],
+      ),
+    async () => {
+      const [doubt] = await queryLocal<{ id: string }>(
+        "select id from doubts where lecture_id = $1 and text = $2",
+        [lectureId, priyaText],
+      );
+      if (!doubt) throw new Error(`No shared doubt "${priyaText}" to reply to`);
+      await teacher.call(
+        TeacherClassDoubtResponse,
+        `/api/doubts/${doubt.id}/reply`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ text: replyText }),
+        },
+      );
+      return `"${replyText}"`;
+    },
+  );
+
+  const moments = [
+    { line: lines[1], title: "Why pressure matters" },
+    { line: lines[3], title: "What the Haber process makes" },
+  ];
+  await ensure(
+    "two titled key moments",
+    () =>
+      exists(
+        "select 1 from key_moments where lecture_id = $1 and title is not null",
+        [lectureId],
+      ),
+    async () => {
+      for (const { line, title } of moments) {
+        await teacher.call(
+          KeyMomentResponse,
+          `/api/lectures/${lectureId}/moments`,
+          {
+            method: "POST",
+            body: JSON.stringify({ atMs: line?.startMs ?? 0, title }),
+          },
+        );
+      }
+      return moments.map(({ title }) => `"${title}"`).join(" and ");
     },
   );
 }
