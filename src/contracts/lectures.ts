@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LECTURE_STATUSES } from "./enums";
 import { Id, IsoDateTime } from "./common";
 import { Segment } from "./segments";
+import { LectureCoverage } from "./teacher";
 
 export const LectureTopic = z.string().trim().min(1).max(120);
 
@@ -42,6 +43,12 @@ export const EndLectureRequest = z.object({
   recordedParts: z.number().int().nonnegative().max(2000),
 });
 export type EndLectureRequest = z.infer<typeof EndLectureRequest>;
+
+/** What POST /end answers: the sealed lecture and the server's coverage of it. */
+export const EndLectureResponse = LectureResponse.extend({
+  coverage: LectureCoverage,
+});
+export type EndLectureResponse = z.infer<typeof EndLectureResponse>;
 
 /**
  * POST /api/lectures/[lectureId]/publish (teacher) → LectureResponse, embeds segments, status becomes "published".

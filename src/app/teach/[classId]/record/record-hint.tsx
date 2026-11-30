@@ -28,13 +28,16 @@ function hintOf(state: RecordingState, quiet: boolean, copy: Messages["record"])
   }
 }
 
-function problemOf(state: RecordingState): string | null {
+function problemOf(state: RecordingState, copy: Messages["record"]): string | null {
   switch (state.phase) {
     case "idle":
-    case "processing":
       return state.error;
+    case "processing":
+      if (state.error) return state.error;
+      if (state.interruption === "microphone_ended") return copy.interruptedByMicrophone;
+      if (state.interruption === "recorder_failed") return copy.interruptedByRecorder;
+      return null;
     case "recording":
-      return state.problem;
     case "review":
     case "done":
       return null;
@@ -53,7 +56,7 @@ export function RecordHint({
 }: RecordHintProps) {
   const { record: copy } = useMessages();
   const isProcessing = state.phase === "processing";
-  const problem = problemOf(state);
+  const problem = problemOf(state, copy);
 
   return (
     <>

@@ -58,9 +58,84 @@ describe("UnsharedLectureBanner", () => {
     expect(screen.getByText("Not shared yet. Only you can see this lecture.")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "Share with Class 7-B" }));
 
-    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/publish`, { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acceptGaps: false }),
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Shared with Class 7-B.");
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("names a missing part and shares with the gap only after the teacher confirms", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => lectureReply("published"));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ expectedParts: 5, receivedParts: 4, captionedParts: 3, silentParts: 1, failedParts: 0, missingPositions: [2] }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(within(screen.getByRole("list")).getByText("Part 3 of 5 is missing")).toBeDefined();
+    expect(within(screen.getByRole("list")).getByText("1 part had no speech")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Share with Class 7-B" }));
+    const dialog = screen.getByRole("dialog", { name: "Share with gaps?" });
+    expect(within(dialog).getByText("Part 3 of 5 is missing")).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Share with gaps" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acceptGaps: true }),
+    });
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the draft when the teacher backs out of sharing with gaps", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 1, silentParts: 0, failedParts: 1, missingPositions: [] }}
+        />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Share with Class 7-B" }));
+    await user.click(screen.getByRole("button", { name: "Keep checking" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shares a draft whose only odd part had no speech without asking", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => lectureReply("published"));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ToastProvider>
+        <UnsharedLectureBanner classId={CLASS_ID} lectureId={LECTURE_ID} status="draft" classLabel="Class 7-B"
+          coverage={{ expectedParts: 2, receivedParts: 2, captionedParts: 1, silentParts: 1, failedParts: 0, missingPositions: [] }}
+        />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Share with Class 7-B" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acceptGaps: false }),
+    });
   });
 
   it("shows the server's message when the embeddings key is not set, and keeps the draft", async () => {
@@ -103,7 +178,11 @@ describe("UnsharedLectureBanner", () => {
     expect(screen.getByText("This recording was never finished.")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "Finish recording" }));
 
-    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/end`, { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/end`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recordedParts: 0 }),
+    });
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
@@ -179,7 +258,7 @@ describe("UnsharedLectureBanner", () => {
       </ToastProvider>,
     );
 
-    expect(screen.getByText("1 of 3 parts have a transcript. Students can still play every part.")).toBeDefined();
+    expect(within(screen.getByRole("list")).getByText("2 parts have no captions")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Retry captions" }));
 
     expect(fetchMock).toHaveBeenCalledWith(`/api/lectures/${LECTURE_ID}/retranscribe`, { method: "POST" });

@@ -163,7 +163,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/lectures/[lectureId]/unpublish agai
   }
 
   function publish(lectureId: string) {
-    return publishLecture(new Request("http://echo.test", { method: "POST" }), lectureParams(lectureId));
+    return publishLecture(new Request("http://echo.test", { method: "POST", body: JSON.stringify({ acceptGaps: false }) }), lectureParams(lectureId));
   }
 
   async function storedLecture(lectureId: string) {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createUploadQueue,
+  devicePartsOf,
   isStalled,
   MAX_CONCURRENT_UPLOADS,
   uploadFailureOf,
@@ -165,6 +166,26 @@ describe("createUploadQueue setting stalled chunks aside", () => {
     await queue.settled();
 
     expect(latest[0]?.state).toEqual({ kind: "uploaded", transcription: "transcribed" });
+  });
+});
+
+describe("devicePartsOf", () => {
+  it("counts the parts still sending and the refused parts kept on this device, with the first refusal's reason", () => {
+    expect(
+      devicePartsOf([
+        { position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "transcribed" } },
+        { position: 1, startMs: 30_000, endMs: 60_000, state: { kind: "rejected", message: "That recording is empty." } },
+        { position: 2, startMs: 60_000, endMs: 90_000, state: { kind: "retrying", attempt: 2, retryInMs: 4_000, message: "offline" } },
+        { position: 3, startMs: 90_000, endMs: 120_000, state: { kind: "rejected", message: "That recording is over 8 MB." } },
+        { position: 4, startMs: 120_000, endMs: 150_000, state: { kind: "left_out" } },
+      ]),
+    ).toEqual({ sending: 1, refused: { count: 2, reason: "That recording is empty." } });
+  });
+
+  it("knows of nothing once every part has arrived", () => {
+    expect(
+      devicePartsOf([{ position: 0, startMs: 0, endMs: 30_000, state: { kind: "uploaded", transcription: "failed" } }]),
+    ).toEqual({ sending: 0, refused: null });
   });
 });
 

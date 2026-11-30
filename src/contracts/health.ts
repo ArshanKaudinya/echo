@@ -28,6 +28,8 @@ export const HealthResponse = z.object({
   storage: z.object({
     active: z.enum(STORAGE_KINDS),
     warning: z.string().nullable(),
+    /** Age of the oldest audio still queued for deletion; null when the queue is empty or unreadable */
+    oldestQueuedDeletionSeconds: z.number().int().nonnegative().nullable(),
   }),
   adapters: z.object({
     speechToText: AdapterStatus,

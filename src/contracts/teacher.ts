@@ -79,6 +79,11 @@ export const LectureCoverage = z.object({
 });
 export type LectureCoverage = z.infer<typeof LectureCoverage>;
 
+/** Parts students won't get, or won't get captions for. A part with no speech is complete, so it is never a gap. */
+export function hasRecordingGaps(coverage: LectureCoverage): boolean {
+  return coverage.missingPositions.length > 0 || coverage.failedParts > 0;
+}
+
 /** POST /api/lectures/[lectureId]/retranscribe (teacher, unpublished lecture): transcribes failed parts again from their stored audio */
 export const RetranscribeResponse = z.object({ coverage: LectureCoverage });
 export type RetranscribeResponse = z.infer<typeof RetranscribeResponse>;

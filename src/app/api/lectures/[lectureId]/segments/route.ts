@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { Id } from "@/contracts/common";
 import { UploadSegmentFields, type UploadSegmentResponse } from "@/contracts/segments";
 import { getSession } from "@/server/auth/session";
@@ -8,6 +9,7 @@ import { checkAudioUpload, isUploadWithinLimit, MAX_AUDIO_UPLOAD_BYTES } from "@
 import { failureResponse } from "@/server/http/route-failure";
 import { findLecture } from "@/server/lectures/lectures";
 import { AudioSaveError, uploadSegment } from "@/server/lectures/upload-segment";
+import { drainStorageDeletionsInBackground } from "@/server/storage/deletion-queue";
 
 export const maxDuration = 60;
 
@@ -54,6 +56,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/lect
     const limited = await enforceRateLimit("segmentUpload", `${user.userId}:${lectureId}`);
     if (limited) return limited;
 
+    after(drainStorageDeletionsInBackground);
     const outcome = await uploadSegment(lecture, fields.data, {
       bytes: new Uint8Array(await audio.arrayBuffer()),
       contentType: check.contentType,

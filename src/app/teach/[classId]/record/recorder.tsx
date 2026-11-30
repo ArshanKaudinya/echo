@@ -7,10 +7,10 @@ import { LectureTopic } from "@/contracts/lectures";
 import { useMessages } from "@/i18n/i18n-provider";
 import { DoneCard } from "./done-card";
 import { LiveTranscript } from "./live-transcript";
+import { MarkMomentButton } from "./mark-moment-button";
 import { RecordCard } from "./record-card";
 import { RecordHint } from "./record-hint";
 import { ResendNotice } from "./resend-notice";
-import { recordingCoverageOf } from "./recording-coverage";
 import { ReviewCard } from "./review-card";
 import { useRecordingSession } from "./use-recording-session";
 
@@ -86,12 +86,15 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
           <RecordHint
             state={state}
             quiet={session.quiet}
-            unsentParts={session.unsentParts}
+            unsentParts={session.deviceParts.sending}
             uploadsPaused={session.uploadsPaused}
             canFinishWithoutMissing={session.canFinishWithoutMissing}
             onFinishWithoutMissing={session.finishWithoutMissing}
             onRetryEnd={session.retryEnd}
           />
+          {state.phase === "recording" && (
+            <MarkMomentButton lectureId={state.recording.lecture.id} elapsedMs={session.elapsedMs} />
+          )}
         </RecordCard>
       </form>
       {session.liveLines.length > 0 && (
@@ -101,7 +104,9 @@ export function Recorder({ classroom, classroomLabel }: { classroom: Classroom; 
         <ReviewCard
           classroomLabel={classroomLabel}
           classroomName={classroom.name}
-          coverage={recordingCoverageOf(state.recording.uploads, state.recoveredCaptions)}
+          coverage={state.coverage}
+          device={session.deviceParts}
+          interruption={state.interruption}
           error={state.error}
           actions={session}
         />

@@ -1,7 +1,9 @@
 import { after } from "next/server";
 import { Id } from "@/contracts/common";
-import type { Lecture, LectureResponse } from "@/contracts/lectures";
+import { PublishLectureRequest, type Lecture, type LectureResponse } from "@/contracts/lectures";
+import type { LectureCoverage } from "@/contracts/teacher";
 import { getSession } from "@/server/auth/session";
+import { routeDeadline } from "@/server/deadline";
 import { buildLectureGlossary } from "@/server/glossary/build-lecture-glossary";
 import { glossaryDependencies } from "@/server/glossary/glossary-dependencies";
 import { apiError } from "@/server/http/api-error";
@@ -14,7 +16,8 @@ export const maxDuration = 60;
 
 const LECTURE_NOT_FOUND = "That lecture doesn't exist.";
 
-export async function POST(_request: Request, { params }: RouteContext<"/api/lectures/[lectureId]/publish">) {
+export async function POST(request: Request, { params }: RouteContext<"/api/lectures/[lectureId]/publish">) {
+  const deadline = routeDeadline();
   const user = await getSession();
   if (!user) return apiError(401, "unauthenticated", "Sign in to publish this lecture.");
   if (user.role !== "teacher") return apiError(403, "forbidden", "Only teachers can publish a lecture.");
@@ -22,13 +25,16 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
   const { lectureId } = await params;
   if (!Id.safeParse(lectureId).success) return apiError(404, "not_found", LECTURE_NOT_FOUND);
 
+  const body = PublishLectureRequest.safeParse(await request.json().catch(() => null));
+  if (!body.success) return apiError(400, "invalid_request", "Say whether the teacher accepted any gaps, as `acceptGaps`.");
+
   try {
     const lecture = await findLecture(lectureId, user);
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     const limited = await enforceRateLimit("teacherModelCall", user.userId);
     if (limited) return limited;
 
-    const outcome = await publishLecture(lecture);
+    const outcome = await publishLecture(lecture, { acceptGaps: body.data.acceptGaps, deadline });
     if (outcome.ok) {
       after(() => learnGlossary(outcome.lecture));
       return Response.json({ lecture: outcome.lecture } satisfies LectureResponse);
@@ -38,6 +44,8 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
         return apiError(409, "conflict", "End the class before publishing it.");
       case "empty_lecture":
         return apiError(409, "conflict", "This lecture has no recorded audio to share.");
+      case "recording_has_gaps":
+        return apiError(409, "conflict", gapsMessage(outcome.coverage));
       case "key_not_set":
         return apiError(
           503,
@@ -51,6 +59,16 @@ export async function POST(_request: Request, { params }: RouteContext<"/api/lec
   } catch (error) {
     return failureResponse("lectures", error);
   }
+}
+
+/** e.g. "This recording has 1 part missing and 2 parts without captions. Confirm the gaps to share it anyway." */
+function gapsMessage({ missingPositions, failedParts }: LectureCoverage): string {
+  const parts = (count: number) => `${count} ${count === 1 ? "part" : "parts"}`;
+  const gaps = [
+    missingPositions.length > 0 ? `${parts(missingPositions.length)} missing` : null,
+    failedParts > 0 ? `${parts(failedParts)} without captions` : null,
+  ].filter((gap) => gap !== null);
+  return `This recording has ${gaps.join(" and ")}. Confirm the gaps to share it anyway.`;
 }
 
 /** Runs after the response, so a slow or failing language model never holds up or undoes publishing. */

@@ -2,13 +2,16 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
+import type { LectureCoverage } from "@/contracts/teacher";
 import { useMessages } from "@/i18n/i18n-provider";
+import type { Interruption } from "./chunked-recorder";
 import { ConfirmSheet } from "./confirm-sheet";
 import { CoverageSummary } from "./coverage-summary";
-import { formatTimeRanges, hasGaps, type RecordingCoverage } from "./recording-coverage";
+import { recordingGaps } from "./recording-gaps";
+import type { DeviceParts } from "./upload-queue";
 
 export type ReviewActions = {
-  share: () => Promise<boolean>;
+  share: (acceptGaps: boolean) => Promise<boolean>;
   saveDraft: () => void;
   discard: () => Promise<boolean>;
   retryCaptions: () => Promise<boolean>;
@@ -19,14 +22,16 @@ export type ReviewActions = {
 type ReviewCardProps = {
   classroomLabel: string;
   classroomName: string;
-  coverage: RecordingCoverage;
+  coverage: LectureCoverage;
+  device: DeviceParts;
+  interruption: Interruption | null;
   error: string | null;
   actions: ReviewActions;
 };
 
 type Confirming = "share_with_gaps" | "discard" | null;
 
-export function ReviewCard({ classroomLabel, classroomName, coverage, error, actions }: ReviewCardProps) {
+export function ReviewCard({ classroomLabel, classroomName, coverage, device, interruption, error, actions }: ReviewCardProps) {
   const { record: copy } = useMessages();
   const showToast = useToast();
   const titleId = useId();
@@ -35,14 +40,15 @@ export function ReviewCard({ classroomLabel, classroomName, coverage, error, act
   const [isSharing, startSharing] = useTransition();
   const [isDiscarding, startDiscarding] = useTransition();
   const isBusy = isSharing || isDiscarding;
-  const isEmpty = coverage.received === 0 && coverage.sending === 0;
+  const isEmpty = coverage.receivedParts === 0 && device.sending === 0;
+  const gaps = recordingGaps(coverage, copy);
 
   useEffect(() => titleRef.current?.focus(), []);
 
-  function share() {
+  function share(acceptGaps: boolean) {
     setConfirming(null);
     startSharing(async () => {
-      if (await actions.share()) showToast(copy.sharedToast(classroomName));
+      if (await actions.share(acceptGaps)) showToast(copy.sharedToast(classroomName));
     });
   }
 
@@ -58,9 +64,15 @@ export function ReviewCard({ classroomLabel, classroomName, coverage, error, act
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-17 font-semibold">
         {copy.reviewTitle}
       </h2>
+      {interruption && (
+        <p className="text-15 leading-normal text-danger">
+          {interruption === "microphone_ended" ? copy.interruptedByMicrophone : copy.interruptedByRecorder}
+        </p>
+      )}
       <p className="text-15 leading-normal text-ink-soft">{isEmpty ? copy.emptyBody : copy.reviewBody(classroomLabel)}</p>
       <CoverageSummary
         coverage={coverage}
+        device={device}
         onRetryCaptions={actions.retryCaptions}
         onRetryRefused={actions.retryRefusedParts}
         onLeaveOutRefused={actions.leaveOutRefusedParts}
@@ -77,8 +89,8 @@ export function ReviewCard({ classroomLabel, classroomName, coverage, error, act
               variant="primary"
               size={44}
               pending={isSharing}
-              disabled={isBusy || coverage.sending > 0}
-              onClick={hasGaps(coverage) ? () => setConfirming("share_with_gaps") : share}
+              disabled={isBusy || device.sending > 0}
+              onClick={gaps.length > 0 ? () => setConfirming("share_with_gaps") : () => share(false)}
             >
               {copy.shareWith(classroomName)}
             </Button>
@@ -96,13 +108,14 @@ export function ReviewCard({ classroomLabel, classroomName, coverage, error, act
         title={copy.shareGapsTitle}
         confirmLabel={copy.shareGapsConfirm}
         cancelLabel={copy.shareGapsCancel}
-        onConfirm={share}
+        onConfirm={() => share(true)}
         onCancel={() => setConfirming(null)}
       >
-        <p>{copy.shareGapsReceived(coverage.received, coverage.recorded)}</p>
-        {coverage.missing.length > 0 && <p>{copy.missingRanges(formatTimeRanges(coverage.missing))}</p>}
-        {coverage.captioned < coverage.received && <p>{copy.shareGapsUncaptioned(coverage.received - coverage.captioned)}</p>}
-        {coverage.refused && <p>{copy.shareGapsDeletesRefused}</p>}
+        {gaps.map((gap) => (
+          <p key={gap}>{gap}</p>
+        ))}
+        <p>{copy.shareGapsConsequence}</p>
+        {device.refused && <p>{copy.shareGapsDeletesRefused}</p>}
       </ConfirmSheet>
       <ConfirmSheet
         open={confirming === "discard"}

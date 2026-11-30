@@ -4,18 +4,17 @@ import { z } from "zod";
 import { callApi, jsonPost } from "@/app/call-api";
 import { createSpeechDetector, pickRecorderMimeType, SPEECH_DETECTION } from "@/app/_shared/audio-capture";
 import { QUIET_RECORDING_WARNING_MS, RECORDING_CHUNK_MS } from "@/contracts/enums";
-import { LectureResponse, type Lecture } from "@/contracts/lectures";
-import { RetranscribeResponse } from "@/contracts/teacher";
-import { captionedOnUpload } from "./recording-coverage";
+import { EndLectureResponse, LectureResponse, type Lecture } from "@/contracts/lectures";
+import { LectureCoverage, RetranscribeResponse } from "@/contracts/teacher";
 import { useMessages } from "@/i18n/i18n-provider";
 import type { Messages } from "@/i18n/messages";
-import { startChunkedRecorder, type ChunkedRecorder, type RecordedChunk } from "./chunked-recorder";
+import { startChunkedRecorder, type ChunkedRecorder, type Interruption, type RecordedChunk } from "./chunked-recorder";
 import { startLevelMeter } from "./level-meter";
 import { openPendingChunkStore, type PendingChunk } from "./pending-chunks";
 import { INITIAL_RECORDING_STATE, liveLinesOf, recordingReducer } from "./recording-state";
 import { holdScreenWakeLock } from "./screen-wake-lock";
 import { sendChunk, uploadOutcomeOf } from "./send-chunk";
-import { createUploadQueue, isSettled, isStalled, type UploadQueue } from "./upload-queue";
+import { createUploadQueue, devicePartsOf, isStalled, type UploadQueue } from "./upload-queue";
 import { useResends } from "./use-resends";
 
 const ELAPSED_REFRESH_MS = 250;
@@ -27,6 +26,8 @@ type Capture = {
   audioContext: AudioContext;
   recorder: ChunkedRecorder;
   queue: UploadQueue<PendingChunk>;
+  stopping: boolean;
+  sealed: boolean;
   finishedWithoutMissing: boolean;
 };
 
@@ -51,7 +52,15 @@ function releaseMicrophone(stream: MediaStream, audioContext: AudioContext) {
 }
 
 function endAbandonedLecture(lectureId: string) {
-  void callApi(`/api/lectures/${lectureId}/end`, { method: "POST", keepalive: true }, LectureResponse);
+  void callApi(`/api/lectures/${lectureId}/end`, { ...jsonPost({ recordedParts: 0 }), keepalive: true }, LectureResponse);
+}
+
+function sealRecording(capture: Capture) {
+  return callApi(
+    `/api/lectures/${capture.lectureId}/end`,
+    jsonPost({ recordedParts: capture.recorder.recordedParts() }),
+    EndLectureResponse,
+  );
 }
 
 function pendingChunkOf(lecture: Lecture, chunk: RecordedChunk): PendingChunk {
@@ -73,9 +82,9 @@ export function useRecordingSession(classId: string) {
   const isRecording = state.phase === "recording";
   const holdsMicrophone = state.phase === "recording" || state.phase === "processing";
   const uploads = state.phase === "idle" ? [] : state.recording.uploads;
-  const unsentParts = uploads.filter((upload) => !isSettled(upload.state)).length;
+  const deviceParts = devicePartsOf(uploads);
   const uploadsPaused = uploads.some((upload) => upload.state.kind === "paused");
-  const guardsUnload = holdsMicrophone || unsentParts > 0;
+  const guardsUnload = holdsMicrophone || deviceParts.sending > 0;
   const canFinishWithoutMissing =
     state.phase === "processing" && !state.ending && !state.error && uploads.some((upload) => isStalled(upload.state));
 
@@ -162,7 +171,11 @@ export function useRecordingSession(classId: string) {
     const queue = createUploadQueue<PendingChunk>({
       upload: async (chunk) => {
         const sent = await sendChunk(chunk);
-        if (sent.ok) dispatch({ type: "chunk_transcribed", lectureId: lecture.id, position: chunk.position, lines: sent.data.lines });
+        if (sent.ok) {
+          dispatch({ type: "chunk_transcribed", lectureId: lecture.id, position: chunk.position, lines: sent.data.lines });
+          const capture = captureRef.current;
+          if (capture?.lectureId === lecture.id && capture.sealed) void readCoverage(capture);
+        }
         return uploadOutcomeOf(sent);
       },
       onChange: (lectureUploads) => dispatch({ type: "uploads_changed", lectureId: lecture.id, uploads: lectureUploads }),
@@ -175,7 +188,7 @@ export function useRecordingSession(classId: string) {
         mimeType: pickRecorderMimeType((mimeType) => MediaRecorder.isTypeSupported(mimeType)),
         chunkMs: RECORDING_CHUNK_MS,
         onChunk: (chunk) => queue.add(pendingChunkOf(lecture, chunk)),
-        onError: () => dispatch({ type: "recording_problem", message: copy.recordingProblem }),
+        onInterrupted: (interruption) => void finishCapture(interruption),
       });
     } catch {
       releaseMicrophone(stream, audioContext);
@@ -183,26 +196,34 @@ export function useRecordingSession(classId: string) {
       return;
     }
 
-    for (const track of stream.getAudioTracks()) {
-      track.addEventListener("ended", () => dispatch({ type: "recording_problem", message: copy.microphoneStopped }));
-    }
-    captureRef.current = { lectureId: lecture.id, stream, audioContext, recorder, queue, finishedWithoutMissing: false };
+    captureRef.current = {
+      lectureId: lecture.id,
+      stream,
+      audioContext,
+      recorder,
+      queue,
+      stopping: false,
+      sealed: false,
+      finishedWithoutMissing: false,
+    };
     setElapsedMs(0);
     setQuiet(false);
     dispatch({ type: "started", lecture });
   }
 
-  async function stop() {
+  /** Stops the microphone and recorder, waits for this device's uploads, then seals the recording on the server. */
+  async function finishCapture(interruption: Interruption | null) {
     const capture = captureRef.current;
-    if (!capture || state.phase !== "recording") return;
+    if (!capture || capture.stopping) return;
+    capture.stopping = true;
     startAttemptRef.current++;
-    dispatch({ type: "stop_requested" });
+    dispatch({ type: "stop_requested", interruption });
     await capture.recorder.stop();
     setElapsedMs(capture.recorder.elapsedMs());
     releaseMicrophone(capture.stream, capture.audioContext);
     await capture.queue.settled();
     if (capture.finishedWithoutMissing) return;
-    await end(capture.lectureId);
+    await end(capture);
   }
 
   function finishWithoutMissing() {
@@ -210,22 +231,38 @@ export function useRecordingSession(classId: string) {
     if (!capture || !canFinishWithoutMissing) return;
     capture.finishedWithoutMissing = true;
     capture.queue.setAsideStalled();
-    void end(capture.lectureId);
+    void end(capture);
   }
 
-  async function end(lectureId: string) {
+  async function end(capture: Capture) {
     dispatch({ type: "end_requested" });
-    const ended = await callApi(`/api/lectures/${lectureId}/end`, { method: "POST" }, LectureResponse);
-    dispatch(ended.ok ? { type: "ended" } : { type: "end_failed", message: ended.failure.message });
+    const ended = await sealRecording(capture);
+    if (!ended.ok) {
+      dispatch({ type: "end_failed", message: ended.failure.message });
+      return;
+    }
+    capture.sealed = true;
+    dispatch({ type: "ended", coverage: ended.data.coverage });
+  }
+
+  /** A part that arrives after the seal changes the server's coverage; sealing again is harmless and returns it. */
+  async function readCoverage(capture: Capture) {
+    const read = await sealRecording(capture);
+    if (read.ok) dispatch({ type: "coverage_read", coverage: read.data.coverage });
   }
 
   function retryEnd() {
-    if (state.phase === "processing" && state.error) void end(state.recording.lecture.id);
+    const capture = captureRef.current;
+    if (state.phase === "processing" && state.error && capture) void end(capture);
   }
 
-  async function share(): Promise<boolean> {
+  async function share(acceptGaps: boolean): Promise<boolean> {
     if (state.phase !== "review") return false;
-    const shared = await callApi(`/api/lectures/${state.recording.lecture.id}/publish`, { method: "POST" }, LectureResponse);
+    const shared = await callApi(
+      `/api/lectures/${state.recording.lecture.id}/publish`,
+      jsonPost({ acceptGaps }),
+      LectureResponse,
+    );
     if (!shared.ok) {
       dispatch({ type: "review_failed", message: shared.failure.message });
       return false;
@@ -244,9 +281,7 @@ export function useRecordingSession(classId: string) {
       dispatch({ type: "review_failed", message: retried.failure.message });
       return false;
     }
-    const { receivedParts, failedParts } = retried.data.coverage;
-    const recoveredCaptions = Math.max(0, receivedParts - failedParts - captionedOnUpload(state.recording.uploads));
-    dispatch({ type: "captions_retried", recoveredCaptions });
+    dispatch({ type: "coverage_read", coverage: retried.data.coverage });
     return true;
   }
 
@@ -292,14 +327,14 @@ export function useRecordingSession(classId: string) {
     elapsedMs,
     quiet: isRecording && quiet,
     liveLines: liveLinesOf(state),
-    unsentParts,
+    deviceParts,
     uploadsPaused,
     canFinishWithoutMissing,
     resends,
     retryResend,
     leaveOutResend,
     start,
-    stop,
+    stop: () => finishCapture(null),
     finishWithoutMissing,
     retryEnd,
     share,

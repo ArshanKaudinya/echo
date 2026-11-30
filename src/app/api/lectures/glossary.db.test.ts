@@ -68,7 +68,7 @@ describe.skipIf(!testDatabaseUrl)("the glossary learnt after publishing, against
   }
 
   function post(lectureId: string) {
-    return [new Request("http://echo.test", { method: "POST" }), { params: Promise.resolve({ lectureId }) }] as const;
+    return [new Request("http://echo.test", { method: "POST", body: JSON.stringify({ acceptGaps: false }) }), { params: Promise.resolve({ lectureId }) }] as const;
   }
 
   it("learns the glossary after publishing responds, and a failure there leaves the lecture published", async () => {

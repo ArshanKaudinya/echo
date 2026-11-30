@@ -15,13 +15,20 @@ export interface HealthSources {
   languageModel(): ConfigurableAdapter;
   embeddings(): ConfigurableAdapter;
   sessionSecret(): SessionSecretStatus;
+  oldestQueuedDeletionSeconds(): Promise<number | null>;
 }
 
 /** Never rejects: a source that throws is reported in its least healthy state. */
 export async function buildHealth(sources: HealthSources): Promise<HealthResponse> {
-  const [reachability, schema] = await Promise.all([
+  const [reachability, schema, oldestQueuedDeletionSeconds] = await Promise.all([
     probeOrDown(() => sources.probeDatabase()),
     probeOrUnknown(() => sources.probeSchema()),
+    Promise.resolve()
+      .then(() => sources.oldestQueuedDeletionSeconds())
+      .catch((error: unknown) => {
+        console.error("[health] storage deletion queue could not be read", error);
+        return null;
+      }),
   ]);
   const storage = readOr<ActiveStorage>(() => sources.activeStorage(), {
     kind: "local",
@@ -46,7 +53,7 @@ export async function buildHealth(sources: HealthSources): Promise<HealthRespons
   return {
     ok,
     database,
-    storage: { active: storage.kind, warning: storage.warning },
+    storage: { active: storage.kind, warning: storage.warning, oldestQueuedDeletionSeconds },
     adapters,
     session: { secret },
   };

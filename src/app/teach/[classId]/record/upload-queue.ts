@@ -44,6 +44,17 @@ export function isSettled(state: ChunkUploadState): boolean {
   return state.kind === "uploaded" || state.kind === "rejected" || state.kind === "paused" || state.kind === "left_out";
 }
 
+/** What only this device knows about a recording: parts still being sent, and refused parts kept for the teacher to decide on. */
+export type DeviceParts = { sending: number; refused: { count: number; reason: string } | null };
+
+export function devicePartsOf(uploads: readonly ChunkUpload[]): DeviceParts {
+  const refusals = uploads.flatMap((upload) => (upload.state.kind === "rejected" ? [upload.state.message] : []));
+  return {
+    sending: uploads.filter((upload) => !isSettled(upload.state)).length,
+    refused: refusals[0] === undefined ? null : { count: refusals.length, reason: refusals[0] },
+  };
+}
+
 export function isStalled(state: ChunkUploadState): boolean {
   const failedAttempts = state.kind === "retrying" ? state.attempt : state.kind === "uploading" ? state.attempt - 1 : 0;
   return failedAttempts >= FAILED_ATTEMPTS_BEFORE_FINISH_OFFER;

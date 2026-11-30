@@ -2,14 +2,14 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { lectures, segments } from "@/db/schema";
-import { getAudioStorage } from "@/server/storage";
+import { enqueueStorageDeletions } from "@/server/storage/deletion-queue";
 
 export type DiscardOutcome = "discarded" | "published" | "not_found";
 
 /**
  * Holds the lecture's row lock, which publishing and segment uploads also take, so the lecture can't be published
- * and no segment can slip in while its audio is deleted. Audio goes first: if storage fails, the lecture remains to
- * discard again.
+ * and no segment can slip in while it goes. Its audio is queued for deletion in the same transaction; the caller
+ * drains the queue once the rows are gone, so a storage failure never keeps a discarded lecture alive.
  */
 export async function discardLecture(lectureId: string): Promise<DiscardOutcome> {
   return getDb().transaction(async (tx) => {
@@ -22,9 +22,10 @@ export async function discardLecture(lectureId: string): Promise<DiscardOutcome>
     if (lecture.status === "published") return "published";
 
     const audio = await tx.select({ audioPath: segments.audioPath }).from(segments).where(eq(segments.lectureId, lectureId));
-    const storage = getAudioStorage();
-    await Promise.all(audio.map(({ audioPath }) => storage.delete(audioPath)));
-
+    await enqueueStorageDeletions(
+      tx,
+      audio.map(({ audioPath }) => audioPath),
+    );
     await tx.delete(lectures).where(eq(lectures.id, lectureId));
     return "discarded";
   });

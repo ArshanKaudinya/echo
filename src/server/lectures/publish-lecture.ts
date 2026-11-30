@@ -2,27 +2,39 @@ import "server-only";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import type { AdapterFailure } from "@/contracts/adapters";
 import type { Lecture } from "@/contracts/lectures";
+import { hasRecordingGaps, type LectureCoverage } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { lectures, segments } from "@/db/schema";
 import { getEmbeddings } from "@/server/adapters";
-import { readLecture } from "./lectures";
+import type { Deadline } from "@/server/deadline";
+import { readLecture, readLectureCoverage } from "./lectures";
 
 export type PublishOutcome =
   | { ok: true; lecture: Lecture }
   | { ok: false; reason: "still_recording" | "empty_lecture" }
+  | { ok: false; reason: "recording_has_gaps"; coverage: LectureCoverage }
   | AdapterFailure;
 
 /**
- * Embeds any segment that upload couldn't, then marks the lecture published. Publishing again embeds segments that
- * are still missing, so it also repairs a published lecture. A lecture with no recorded audio can't be published;
- * segments are never removed from a lecture, so a count above zero can't go stale.
+ * Embeds any segment that upload couldn't, then marks the lecture published. A draft with missing or uncaptioned
+ * parts is published only once the teacher has accepted the gaps. Publishing again embeds segments that are still
+ * missing, so it also repairs a published lecture. A lecture with no recorded audio can't be published; segments are
+ * never removed from a lecture, so a count above zero can't go stale. Nothing is written until every embedding is in
+ * hand, so running out of time leaves the lecture as it was.
  */
-export async function publishLecture(lecture: Lecture): Promise<PublishOutcome> {
+export async function publishLecture(
+  lecture: Lecture,
+  { acceptGaps, deadline }: { acceptGaps: boolean; deadline: Deadline },
+): Promise<PublishOutcome> {
   if (lecture.status === "recording") return { ok: false, reason: "still_recording" };
   if (lecture.segmentCount === 0) return { ok: false, reason: "empty_lecture" };
+  if (lecture.status === "draft" && !acceptGaps) {
+    const coverage = await readLectureCoverage(lecture.id);
+    if (hasRecordingGaps(coverage)) return { ok: false, reason: "recording_has_gaps", coverage };
+  }
 
   const missing = await listSegmentsMissingEmbeddings(lecture.id);
-  const embedded = missing.length === 0 ? { ok: true as const, value: [] } : await embed(missing);
+  const embedded = missing.length === 0 ? { ok: true as const, value: [] } : await embed(missing, deadline);
   if (!embedded.ok) return embedded;
 
   await getDb().transaction(async (tx) => {
@@ -52,8 +64,11 @@ function listSegmentsMissingEmbeddings(lectureId: string): Promise<MissingEmbedd
     .orderBy(segments.position);
 }
 
-async function embed(missing: MissingEmbedding[]): Promise<{ ok: true; value: SegmentEmbedding[] } | AdapterFailure> {
-  const result = await getEmbeddings().embed(
+async function embed(
+  missing: MissingEmbedding[],
+  deadline: Deadline,
+): Promise<{ ok: true; value: SegmentEmbedding[] } | AdapterFailure> {
+  const result = await getEmbeddings(deadline).embed(
     missing.map((segment) => segment.text),
     "document",
   );

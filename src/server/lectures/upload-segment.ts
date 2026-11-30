@@ -8,7 +8,9 @@ import { getEmbeddings, getSpeechToText } from "@/server/adapters";
 import type { Deadline } from "@/server/deadline";
 import { listClassTerms } from "@/server/glossary/glossary-store";
 import { selectKeyTerms } from "@/server/glossary/match-glossary";
+import { getDb } from "@/db/client";
 import { getAudioStorage } from "@/server/storage";
+import { enqueueStorageDeletions } from "@/server/storage/deletion-queue";
 import { findSegmentAt, insertSegment, saveSegmentTranscript, type SegmentInsert } from "./lectures";
 import { segmentAudioKey, type SegmentAudio } from "./segment-audio";
 import { splitIntoLines, type UnsavedLine } from "./split-into-lines";
@@ -35,7 +37,7 @@ export function transcriptionOf(result: AdapterResult<Transcript>): { transcript
  * Stores, transcribes and embeds one chunk, listening for the class glossary, and saves its transcript lines.
  * Uploading the same position twice returns the segment saved the first time, transcribing it now if it couldn't be
  * then, e.g. because the key was missing. Each attempt stores its audio under its own key, and an attempt that loses
- * the position deletes only that key. A chunk whose transcription runs out of time is saved as failed, keeping its
+ * the position queues only that key for deletion. A chunk whose transcription runs out of time is saved as failed, keeping its
  * audio to transcribe again; one whose embedding fails is still saved, and publishing embeds whatever is missing.
  */
 export async function uploadSegment(
@@ -59,22 +61,16 @@ export async function uploadSegment(
     const { columns, lines } = await transcribeAndEmbed(lecture, audio, fields, audioPath, deadline);
     insert = await insertSegment({ lectureId: lecture.id, ...fields, ...columns, audioPath }, lines);
   } catch (error) {
-    await deleteAttemptAudio(audioPath);
+    await enqueueStorageDeletions(getDb(), [audioPath]).catch((queueError: unknown) =>
+      console.error(`[segments] couldn't queue orphaned audio ${audioPath} for deletion`, queueError),
+    );
     throw error;
   }
   if (insert.kind === "inserted") return { ok: true, segment: insert.segment, lines: insert.lines };
-
-  await deleteAttemptAudio(audioPath);
   if (insert.kind === "lecture_closed") return { ok: false, reason: "lecture_closed" };
   const raced = await findSegmentAt(lecture.id, fields.position);
   if (!raced) throw new Error(`Segment ${fields.position} of lecture ${lecture.id} vanished after a conflict.`);
   return { ok: true, ...(await withLines(raced)) };
-}
-
-async function deleteAttemptAudio(audioPath: string): Promise<void> {
-  await getAudioStorage()
-    .delete(audioPath)
-    .catch((error: unknown) => console.error(`[segments] couldn't delete orphaned audio ${audioPath}`, error));
 }
 
 /** The retried upload carries the same bytes that were stored, so they are transcribed directly. */

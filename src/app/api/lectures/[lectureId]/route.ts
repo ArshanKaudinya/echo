@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { Id } from "@/contracts/common";
 import { UpdateLectureRequest, type GetLectureResponse, type LectureResponse } from "@/contracts/lectures";
 import { getSession } from "@/server/auth/session";
@@ -6,6 +7,7 @@ import { failureResponse } from "@/server/http/route-failure";
 import { discardLecture } from "@/server/lectures/discard-lecture";
 import { findLecture, listSegments } from "@/server/lectures/lectures";
 import { renameLecture } from "@/server/lectures/rename-lecture";
+import { drainStorageDeletionsInBackground } from "@/server/storage/deletion-queue";
 
 const LECTURE_NOT_FOUND = "That lecture doesn't exist.";
 
@@ -59,6 +61,7 @@ export async function DELETE(_request: Request, { params }: RouteContext<"/api/l
     if (!lecture) return apiError(404, "not_found", LECTURE_NOT_FOUND);
     switch (await discardLecture(lecture.id)) {
       case "discarded":
+        after(drainStorageDeletionsInBackground);
         return new Response(null, { status: 204 });
       case "published":
         return apiError(409, "conflict", "Shared lectures can't be discarded.");

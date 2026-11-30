@@ -13,10 +13,18 @@ function allConfiguredSources(): HealthSources {
     languageModel: () => configured,
     embeddings: () => configured,
     sessionSecret: () => "configured",
+    oldestQueuedDeletionSeconds: async () => null,
   };
 }
 
 describe("buildHealth", () => {
+  it("reports how long the oldest queued audio deletion has waited, without marking Echo unhealthy", async () => {
+    const health = await buildHealth({ ...allConfiguredSources(), oldestQueuedDeletionSeconds: async () => 7_200 });
+
+    expect(health.storage.oldestQueuedDeletionSeconds).toBe(7_200);
+    expect(health.ok).toBe(true);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -27,7 +35,7 @@ describe("buildHealth", () => {
     expect(health).toEqual({
       ok: true,
       database: { status: "connected", host: "db", schema: "current" },
-      storage: { active: "s3", warning: null },
+      storage: { active: "s3", warning: null, oldestQueuedDeletionSeconds: null },
       adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
       session: { secret: "configured" },
     });
@@ -102,7 +110,7 @@ describe("buildHealth", () => {
     });
 
     expect(health.ok).toBe(false);
-    expect(health.storage).toEqual({ active: "local", warning });
+    expect(health.storage).toEqual({ active: "local", warning, oldestQueuedDeletionSeconds: null });
   });
 
   it("is ok with local storage when no S3 variable is set", async () => {
@@ -112,7 +120,7 @@ describe("buildHealth", () => {
     });
 
     expect(health.ok).toBe(true);
-    expect(health.storage).toEqual({ active: "local", warning: null });
+    expect(health.storage).toEqual({ active: "local", warning: null, oldestQueuedDeletionSeconds: null });
   });
 
   it("is not ok when the session secret is ephemeral", async () => {
@@ -136,6 +144,7 @@ describe("buildHealth", () => {
       languageModel: () => ({ isConfigured: explode }),
       embeddings: () => configured,
       sessionSecret: explode,
+      oldestQueuedDeletionSeconds: explode,
     });
 
     expect(health.ok).toBe(false);

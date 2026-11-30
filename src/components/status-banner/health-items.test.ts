@@ -7,7 +7,7 @@ describe("healthItems", () => {
     const health: HealthResponse = {
       ok: false,
       database: { status: "not_configured" },
-      storage: { active: "local", warning: null },
+      storage: { active: "local", warning: null , oldestQueuedDeletionSeconds: null },
       adapters: { speechToText: "key_not_set", languageModel: "configured", embeddings: "configured" },
       session: { secret: "configured" },
     };
@@ -26,7 +26,7 @@ describe("healthItems", () => {
     const health: HealthResponse = {
       ok: false,
       database: { status: "connected", host: "db", schema: "behind" },
-      storage: { active: "local", warning: null },
+      storage: { active: "local", warning: null , oldestQueuedDeletionSeconds: null },
       adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
       session: { secret: "configured" },
     };
@@ -44,7 +44,7 @@ describe("healthItems", () => {
     const health: HealthResponse = {
       ok: false,
       database: { status: "down", host: "db", error: "ECONNREFUSED" },
-      storage: { active: "local", warning: "S3_BUCKET is not set; using local storage." },
+      storage: { active: "local", warning: "S3_BUCKET is not set; using local storage." , oldestQueuedDeletionSeconds: null },
       adapters: { speechToText: "configured", languageModel: "configured", embeddings: "configured" },
       session: { secret: "ephemeral" },
     };

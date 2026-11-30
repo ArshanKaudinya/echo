@@ -8,6 +8,7 @@ import type { LectureCoverage } from "@/contracts/teacher";
 import { getDb } from "@/db/client";
 import { classes, lectures, memberships, segments } from "@/db/schema";
 import { audioUrl } from "@/server/storage";
+import { enqueueStorageDeletions } from "@/server/storage/deletion-queue";
 import type { UnsavedLine } from "./split-into-lines";
 import { insertSegmentLines, replaceSegmentLines } from "./transcript-lines";
 import { visibleLectureStatuses } from "./visibility";
@@ -103,33 +104,34 @@ export async function canPlaySegmentAudio(lectureId: string, key: string, user: 
   return row !== undefined;
 }
 
+type PartState = "captioned" | "silent" | "failed";
+
+/** A part is silent when speech-to-text succeeded and heard nothing; failed when it has no transcript at all. */
+const partState = sql<PartState>`case
+  when ${segments.transcription} <> 'transcribed' then 'failed'
+  when ${segments.text} = '' then 'silent'
+  else 'captioned' end`;
+
 export async function readLectureCoverage(lectureId: string): Promise<LectureCoverage> {
-  const [[lecture], [counts], storedPositions] = await Promise.all([
+  const [[lecture], parts] = await Promise.all([
     getDb().select({ recordedParts: lectures.recordedParts }).from(lectures).where(eq(lectures.id, lectureId)),
     getDb()
-      .select({
-        receivedParts: sql<number>`count(*)::int`,
-        captionedParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed' and ${segments.text} <> '')::int`,
-        silentParts: sql<number>`count(*) filter (where ${segments.transcription} = 'transcribed' and ${segments.text} = '')::int`,
-        failedParts: sql<number>`count(*) filter (where ${segments.transcription} <> 'transcribed')::int`,
-      })
+      .select({ position: segments.position, state: partState })
       .from(segments)
       .where(eq(segments.lectureId, lectureId)),
-    getDb().select({ position: segments.position }).from(segments).where(eq(segments.lectureId, lectureId)),
   ]);
   const expectedParts = lecture?.recordedParts ?? null;
-  const stored = new Set(storedPositions.map((segment) => segment.position));
-  const missingPositions =
-    expectedParts === null
-      ? []
-      : Array.from({ length: expectedParts }, (_, position) => position).filter((position) => !stored.has(position));
+  const stored = new Set(parts.map((part) => part.position));
+  const countOf = (state: PartState) => parts.filter((part) => part.state === state).length;
   return {
     expectedParts,
-    receivedParts: counts?.receivedParts ?? 0,
-    captionedParts: counts?.captionedParts ?? 0,
-    silentParts: counts?.silentParts ?? 0,
-    failedParts: counts?.failedParts ?? 0,
-    missingPositions,
+    receivedParts: parts.length,
+    captionedParts: countOf("captioned"),
+    silentParts: countOf("silent"),
+    failedParts: countOf("failed"),
+    missingPositions: Array.from({ length: expectedParts ?? 0 }, (_, position) => position).filter(
+      (position) => !stored.has(position),
+    ),
   };
 }
 
@@ -159,6 +161,7 @@ export type SegmentInsert =
 /**
  * Locks the lecture row so a segment can't slip in while the lecture is being published; publishing takes the
  * same lock. A published or missing lecture accepts no new segments. The segment's transcript lines are written with it.
+ * An attempt that isn't inserted queues its own audio for deletion in the same transaction.
  */
 export async function insertSegment(
   values: typeof segments.$inferInsert,
@@ -170,14 +173,20 @@ export async function insertSegment(
       .from(lectures)
       .where(eq(lectures.id, values.lectureId))
       .for("update");
-    if (!lecture || lecture.status === "published") return { kind: "lecture_closed" };
+    if (!lecture || lecture.status === "published") {
+      await enqueueStorageDeletions(tx, [values.audioPath]);
+      return { kind: "lecture_closed" };
+    }
 
     const [row] = await tx
       .insert(segments)
       .values(values)
       .onConflictDoNothing({ target: [segments.lectureId, segments.position] })
       .returning(segmentColumns);
-    if (!row) return { kind: "position_taken" };
+    if (!row) {
+      await enqueueStorageDeletions(tx, [values.audioPath]);
+      return { kind: "position_taken" };
+    }
     return { kind: "inserted", segment: toSegment(row), lines: await insertSegmentLines(tx, row, lines) };
   });
 }
@@ -218,13 +227,22 @@ export async function startLecture(classId: string, topic: string): Promise<Lect
   return toLecture({ ...row, segmentCount: 0 });
 }
 
-/** Moves a recording lecture to draft; any other status is left as it is. */
-export async function endLecture(lecture: Lecture): Promise<Lecture> {
-  if (lecture.status !== "recording") return lecture;
+/**
+ * Seals a recording: moves it to draft and records how many parts it has. The count only ever grows and never falls
+ * below the parts stored, so a device that knows less (another device finishing the class) can't hide a gap the
+ * recorder reported. A published lecture is left as it is.
+ */
+export async function endLecture(lecture: Lecture, recordedParts: number): Promise<Lecture> {
+  if (lecture.status === "published") return lecture;
+  const storedParts = sql`(select coalesce(max(${segments.position}) + 1, 0) from ${segments} where ${qualified(segments, segments.lectureId)} = ${qualified(lectures, lectures.id)})`;
   const [row] = await getDb()
     .update(lectures)
-    .set({ status: "draft", endedAt: new Date() })
-    .where(and(eq(lectures.id, lecture.id), eq(lectures.status, "recording")))
+    .set({
+      status: "draft",
+      endedAt: sql`coalesce(${lectures.endedAt}, now())`,
+      recordedParts: sql`greatest(${lectures.recordedParts}, ${recordedParts}::int, ${storedParts})`,
+    })
+    .where(and(eq(lectures.id, lecture.id), ne(lectures.status, "published")))
     .returning(lectureColumns);
   return row ? toLecture(row) : ((await readLecture(lecture.id)) ?? lecture);
 }

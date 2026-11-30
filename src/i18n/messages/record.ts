@@ -1,5 +1,11 @@
 import type { Catalog } from "../catalog";
 
+/** Zero-based positions as the teacher counts parts, e.g. [1, 3, 4] → "2, 4 and 5". */
+function listOfParts(positions: readonly number[], and: string): string {
+  const numbers = positions.map((position) => String(position + 1));
+  return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} ${and} ${numbers.at(-1)}`;
+}
+
 const en = {
   pageTitle: (className: string) => `Record · ${className}`,
   title: "Record a lecture",
@@ -26,8 +32,13 @@ const en = {
   microphoneMissing: "No microphone was found on this device.",
   microphoneFailed: "Couldn't start the microphone. Close other apps using it and try again.",
   recorderUnsupported: "This browser couldn't start recording. Try an up-to-date Chrome or Safari.",
-  recordingProblem: "Recording hit a problem. Tap stop to save what was recorded.",
-  microphoneStopped: "The microphone stopped, perhaps because another app took it. Tap stop to save what was recorded.",
+  interruptedByMicrophone:
+    "Recording stopped by itself because the microphone stopped, perhaps because another app took it. Everything recorded until then is kept.",
+  interruptedByRecorder:
+    "Recording stopped by itself because the recorder hit a problem. Everything recorded until then is kept.",
+  markMoment: "Mark moment",
+  momentMarked: "Moment marked",
+  momentNotMarked: "Couldn't mark that moment.",
   uploadsPaused:
     "Uploads paused because you were signed out. Echo accounts live only in this browser's session, so signing in again starts a new account that can't open this lecture. Every recorded part is still saved on this device.",
   liveTranscript: "Live transcript",
@@ -37,8 +48,12 @@ const en = {
   emptyBody: "None of this recording reached Echo, so there's nothing to share. Discard it and record again.",
   partsReceived: (received: number, recorded: number) =>
     `${received} of ${recorded} ${recorded === 1 ? "part" : "parts"} received`,
-  partsCaptioned: (captioned: number, recorded: number) => `${captioned} of ${recorded} with captions`,
-  missingRanges: (ranges: string) => `Missing: ${ranges}`,
+  partsMissing: (positions: readonly number[], recorded: number) =>
+    positions.length === 1
+      ? `Part ${positions[0]! + 1} of ${recorded} is missing`
+      : `Parts ${listOfParts(positions, "and")} of ${recorded} are missing`,
+  partsUncaptioned: (count: number) => (count === 1 ? "1 part has no captions" : `${count} parts have no captions`),
+  partsSilent: (count: number) => (count === 1 ? "1 part had no speech" : `${count} parts had no speech`),
   partsRefused: (count: number, reason: string) =>
     `${count === 1 ? "1 part wasn't" : `${count} parts weren't`} accepted: ${reason} ${count === 1 ? "It's" : "They're"} still saved on this device.`,
   retryRefused: "Retry unsent parts",
@@ -50,12 +65,8 @@ const en = {
   retryCaptions: "Retry captions",
   shareWith: (className: string) => `Share with ${className}`,
   shareGapsTitle: "Share with gaps?",
-  shareGapsReceived: (received: number, recorded: number) =>
-    `Students will get ${received} of the ${recorded} recorded ${recorded === 1 ? "part" : "parts"}.`,
-  shareGapsUncaptioned: (uncaptioned: number) =>
-    uncaptioned === 1
-      ? "1 part has no captions: students can play it but can't read it or ask doubts about it."
-      : `${uncaptioned} parts have no captions: students can play them but can't read them or ask doubts about them.`,
+  shareGapsConsequence:
+    "Students get everything else. They can play a part without captions, but can't read it or ask doubts about it.",
   shareGapsDeletesRefused: "The unsent parts will be deleted from this device.",
   shareGapsConfirm: "Share with gaps",
   shareGapsCancel: "Keep checking",
@@ -116,9 +127,12 @@ export const recordMessages: Catalog<typeof en> = {
     microphoneMissing: "इस डिवाइस पर कोई माइक्रोफ़ोन नहीं मिला।",
     microphoneFailed: "माइक्रोफ़ोन शुरू नहीं हो सका। इसे इस्तेमाल कर रहे दूसरे ऐप बंद करके फिर से कोशिश करें।",
     recorderUnsupported: "यह ब्राउज़र रिकॉर्डिंग शुरू नहीं कर सका। नया Chrome या Safari आज़माएँ।",
-    recordingProblem: "रिकॉर्डिंग में दिक्कत आई। जितना रिकॉर्ड हुआ उसे सेव करने के लिए रोकें पर टैप करें।",
-    microphoneStopped:
-      "माइक्रोफ़ोन बंद हो गया, शायद किसी दूसरे ऐप ने उसे ले लिया। जितना रिकॉर्ड हुआ उसे सेव करने के लिए रोकें पर टैप करें।",
+    interruptedByMicrophone:
+      "रिकॉर्डिंग अपने आप रुक गई, क्योंकि माइक्रोफ़ोन बंद हो गया, शायद किसी दूसरे ऐप ने उसे ले लिया। तब तक जो रिकॉर्ड हुआ, वह सेव है।",
+    interruptedByRecorder: "रिकॉर्डिंग अपने आप रुक गई, क्योंकि रिकॉर्डर में दिक्कत आई। तब तक जो रिकॉर्ड हुआ, वह सेव है।",
+    markMoment: "पल मार्क करें",
+    momentMarked: "पल मार्क हो गया",
+    momentNotMarked: "यह पल मार्क नहीं हो सका।",
     uploadsPaused:
       "आप साइन आउट हो गए, इसलिए अपलोड रुक गए हैं। Echo अकाउंट सिर्फ़ इसी ब्राउज़र के सेशन में रहता है, इसलिए दोबारा साइन इन करने पर नया अकाउंट बनेगा जो यह लेक्चर नहीं खोल पाएगा। रिकॉर्ड किया हर हिस्सा इस डिवाइस पर अभी भी सेव है।",
     liveTranscript: "लाइव ट्रांसक्रिप्ट",
@@ -127,8 +141,12 @@ export const recordMessages: Catalog<typeof en> = {
       `अभी छात्रों को कुछ नहीं भेजा गया है। शेयर करने के बाद ${classLabel} इसे दोबारा सुन सकेगी, ट्रांसक्रिप्ट पढ़ सकेगी और डाउट पूछ सकेगी।`,
     emptyBody: "इस रिकॉर्डिंग का कोई भी हिस्सा Echo तक नहीं पहुँचा, इसलिए शेयर करने को कुछ नहीं है। इसे हटाकर फिर से रिकॉर्ड करें।",
     partsReceived: (received: number, recorded: number) => `${recorded} में से ${received} हिस्से मिले`,
-    partsCaptioned: (captioned: number, recorded: number) => `${recorded} में से ${captioned} के कैप्शन बने`,
-    missingRanges: (ranges: string) => `छूटे हुए हिस्से: ${ranges}`,
+    partsMissing: (positions: readonly number[], recorded: number) =>
+      positions.length === 1
+        ? `${recorded} में से हिस्सा ${positions[0]! + 1} नहीं मिला`
+        : `${recorded} में से हिस्से ${listOfParts(positions, "और")} नहीं मिले`,
+    partsUncaptioned: (count: number) => (count === 1 ? "1 हिस्से का कैप्शन नहीं है" : `${count} हिस्सों के कैप्शन नहीं हैं`),
+    partsSilent: (count: number) => (count === 1 ? "1 हिस्से में कोई नहीं बोला" : `${count} हिस्सों में कोई नहीं बोला`),
     partsRefused: (count: number, reason: string) =>
       count === 1
         ? `1 हिस्सा स्वीकार नहीं हुआ: ${reason} यह अभी भी इस डिवाइस पर सेव है।`
@@ -142,12 +160,8 @@ export const recordMessages: Catalog<typeof en> = {
     retryCaptions: "कैप्शन फिर से बनाएँ",
     shareWith: (className: string) => `${className} के साथ शेयर करें`,
     shareGapsTitle: "कुछ हिस्सों के बिना शेयर करें?",
-    shareGapsReceived: (received: number, recorded: number) =>
-      `छात्रों को रिकॉर्ड किए ${recorded} में से ${received} हिस्से मिलेंगे।`,
-    shareGapsUncaptioned: (uncaptioned: number) =>
-      uncaptioned === 1
-        ? "1 हिस्से का कैप्शन नहीं है: छात्र उसे सुन सकते हैं, पर पढ़ नहीं सकते और उस पर डाउट नहीं पूछ सकते।"
-        : `${uncaptioned} हिस्सों के कैप्शन नहीं हैं: छात्र उन्हें सुन सकते हैं, पर पढ़ नहीं सकते और उन पर डाउट नहीं पूछ सकते।`,
+    shareGapsConsequence:
+      "बाकी सब छात्रों को मिलेगा। बिना कैप्शन वाला हिस्सा वे सुन सकते हैं, पर पढ़ नहीं सकते और उस पर डाउट नहीं पूछ सकते।",
     shareGapsDeletesRefused: "न भेजे गए हिस्से इस डिवाइस से मिटा दिए जाएँगे।",
     shareGapsConfirm: "इनके बिना शेयर करें",
     shareGapsCancel: "अभी जाँचते हैं",

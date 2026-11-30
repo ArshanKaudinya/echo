@@ -82,11 +82,11 @@ describe.skipIf(!testDatabaseUrl)("lecture routes refuse anyone but the class's 
   }
 
   function end(lectureId: string) {
-    return endLecture(new Request("http://echo.test", { method: "POST" }), { params: Promise.resolve({ lectureId }) });
+    return endLecture(new Request("http://echo.test", { method: "POST", body: JSON.stringify({ recordedParts: 1 }) }), { params: Promise.resolve({ lectureId }) });
   }
 
   function publish(lectureId: string) {
-    return publishLecture(new Request("http://echo.test", { method: "POST" }), { params: Promise.resolve({ lectureId }) });
+    return publishLecture(new Request("http://echo.test", { method: "POST", body: JSON.stringify({ acceptGaps: false }) }), { params: Promise.resolve({ lectureId }) });
   }
 
   function retranscribe(lectureId: string) {
